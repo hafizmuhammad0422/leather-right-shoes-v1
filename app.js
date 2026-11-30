@@ -548,12 +548,18 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
       break;
     }catch(e){
       console.warn(`Critical cloud save attempt ${attempt+1} failed:`, e?.message||e);
-      const isConflict=String(e?.message||'').toLowerCase().includes('conflict') || e?.status===409;
+      const msg=String(e?.message||'').toLowerCase();
+      const isConflict=msg.includes('conflict') || e?.status===409;
+      const isTransientNetwork=!e?.status && (e?.name==='AbortError' || msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('load failed'));
       if(attempt===0 && isConflict && cloudReady){
         const refreshed=await refreshAuthoritativeBaselines(targetScope);
         if(refreshed){
           continue;
         }
+      }
+      if(attempt===0 && isTransientNetwork && cloudReady && !cloudNeedsReload){
+        await new Promise(resolve=>setTimeout(resolve, 300));
+        continue;
       }
       console.error('Critical cloud save failed permanently', e);
       if(!nonBlocking){
