@@ -223,6 +223,24 @@ function captureCloudState(serialized=false){
   return serialized ? snapshot : JSON.parse(snapshot);
 }
 
+async function fetchWithTimeout(url, options={}, timeoutMs=15000){
+  if(typeof AbortController!=='function') return fetch(url, options);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(), timeoutMs);
+  try{
+    return await fetch(url, {...options, signal:controller.signal});
+  }catch(err){
+    if(err && err.name==='AbortError'){
+      const timeoutErr=new Error('D1 request timed out.');
+      timeoutErr.name='AbortError';
+      throw timeoutErr;
+    }
+    throw err;
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
 async function performCloudWrite(snapshot){
   if(!cloudReady || cloudNeedsReload)throw new Error('Authoritative cloud reconciliation is required.');
   if(snapshot?.partial){
@@ -231,14 +249,15 @@ async function performCloudWrite(snapshot){
     for(const name of Object.keys(updates))if(JSON.stringify(updates[name])===cloudBaselineValues[name])delete updates[name];
     for(const root of Object.keys(set))if(JSON.stringify(set[root])===cloudBaselineValues['settings/'+root])delete set[root];
     if(!Object.keys(updates).length&&!Object.keys(set).length)return true;
+    const sections=Object.keys(set).length>0;
     const expected={};
     for(const key of [...scope.reads,...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root)]){
+      if(sections && key==='settings' && !Object.prototype.hasOwnProperty.call(updates,'settings')) continue;
       if(!cloudBaselines[key])throw new Error('Missing authoritative baseline: '+key);
       expected[key]=cloudBaselines[key];
     }
-    const sections=Object.keys(set).length>0;
     const body={version:1,updates,expected,...(sections?{set}:{})};
-    const res=await fetch(CLOUD_API+'?mode='+(sections?'settings-sections':'patch'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const res=await fetchWithTimeout(CLOUD_API+'?mode='+(sections?'settings-sections':'patch'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},20000);
     const payload=await res.json().catch(()=>null);
     if(!res.ok || payload?.ok!==true || !Array.isArray(payload.saved) || !validCloudBaselines(payload.baselines,[...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root),...(sections?['settings']:[])]) || [...Object.keys(updates),...(sections?['settings']:[])].some(name=>!payload.saved.includes(name))){
       const err=new Error((res.status===409||payload?.error==='conflict')?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
@@ -257,7 +276,7 @@ async function performCloudWrite(snapshot){
     if(!validCloudBaselines(expected,Object.keys(expected)))throw new Error('Runtime save baselines are incomplete.');
     headers['X-State-Baselines']=JSON.stringify(expected);
   }
-  const res=await fetch(RUNTIME_CLOUD_API,{method:'PUT',headers,body});
+  const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{method:'PUT',headers,body},20000);
   const payload=await res.json().catch(()=>null);
   if(!res.ok){
     const err=new Error((res.status===409||payload?.error==='conflict')?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
@@ -344,7 +363,7 @@ async function syncCloudNow(snapshot, revision){
     return true;
   }catch(e){
     console.error('Cloud sync failed',e);
-    setD1SafeIndicator('bad');
+    setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
     toast('Cloud save failed. Retrying automatically; do not close the app yet.');
     if(!cloudNeedsReload)scheduleCloudRetry();
     return false;
@@ -394,7 +413,7 @@ function autoDetectSaveScope(){
 
 async function refreshAuthoritativeBaselines(scopeName=null){
   try{
-    const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
+    const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
     if(!res.ok) return false;
     const payload=await res.json();
     if(!payload?.state) return false;
@@ -569,14 +588,14 @@ async function syncVoucherInBackground(scope, voucherDesc='Voucher'){
       pendingBackgroundSyncScopes.delete(scopeKey);
       setD1SafeIndicator(pendingBackgroundSyncScopes.size?'busy':'ok');
     }else{
-      setD1SafeIndicator('bad');
+      setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
       console.warn(`Background sync for ${voucherDesc} queued/deferred; retrying automatically.`);
       toast(`${voucherDesc} is pending D1 sync (retrying). Please wait before refreshing.`);
       if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
     }
     return ok;
   }catch(err){
-    setD1SafeIndicator('bad');
+    setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
     console.warn(`Background sync error for ${voucherDesc}:`, err?.message||err);
     toast(`${voucherDesc} failed to sync to D1 (retrying). Please wait before refreshing.`);
     if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
@@ -594,7 +613,7 @@ async function reconcileCloudAfterCriticalRollback(){
     try{
       await cloudWriteChain;
       const droppedPending=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc);
-      const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
+      const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
       if(!res.ok)throw new Error('Authoritative reload failed: '+res.status);
       const payload=await res.json();
       if(!isCompleteCloudState(payload.state))throw new Error('Invalid authoritative reload.');
@@ -640,54 +659,72 @@ function isCompleteCloudState(state){
   return arrayDatasets.every(name=>Array.isArray(state[name]));
 }
 
-async function hydrateCloud(startupLocalSignature){
+async function hydrateCloud(startupLocalSignature, { retryDelays=[1000, 2000, 4000] }={}){
   let cloudStateApplied=false;
   let cloudConnectionVerified=false;
+  let lastError=null;
+  const maxAttempts=1+(Array.isArray(retryDelays)?retryDelays.length:0);
   try{
-    const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
-    if(!res.ok) throw new Error('Cloud load failed: '+res.status);
-    const payload=await res.json();
-
-    if(payload && payload.state){
-      if(!isCompleteCloudState(payload.state)){
-        throw new Error('Cloud response contains an incomplete or invalid application state.');
+    for(let attempt=0; attempt<maxAttempts; attempt++){
+      if(attempt>0){
+        setD1SafeIndicator('retrying');
+        await new Promise(resolve=>setTimeout(resolve, retryDelays[attempt-1]||1000));
       }
+      try{
+        const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
+        if(!res.ok) throw new Error('Cloud load failed: '+res.status);
+        const payload=await res.json();
 
-      const localChangedDuringCloudLoad = JSON.stringify(getCurrentState(false)) !== startupLocalSignature;
-      if(localChangedDuringCloudLoad){
-        console.warn('A local change occurred before D1 finished loading. D1 remains authoritative; the startup-local change was not uploaded.');
-      }
-      // D1 is authoritative whenever a valid cloud state exists. This prevents
-      // stale LocalStorage/RAM state from overwriting production during startup.
-      const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
-      applyCloudState(payload.state);
-      cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
-      cloudStateApplied=true;
-      cloudConnectionVerified=true;
-    }
+        if(payload && payload.state){
+          if(!isCompleteCloudState(payload.state)){
+            throw new Error('Cloud response contains an incomplete or invalid application state.');
+          }
 
-    else if(payload && payload.empty){
-      cloudConnectionVerified=true;
-      if(hasMeaningfulLocalData()){
-        const useLocal=confirm(
-          'Cloud database is empty. This device has existing factory data.\n\n' +
-          'Click OK to upload this existing data to Cloudflare D1.\n' +
-          'Click Cancel to keep it only on this device for now.'
-        );
-        if(useLocal){
-          cloudReady=true;
-          await syncCloudNow();
+          const localChangedDuringCloudLoad = JSON.stringify(getCurrentState(false)) !== startupLocalSignature;
+          if(localChangedDuringCloudLoad){
+            console.warn('A local change occurred before D1 finished loading. D1 remains authoritative; the startup-local change was not uploaded.');
+          }
+          // D1 is authoritative whenever a valid cloud state exists. This prevents
+          // stale LocalStorage/RAM state from overwriting production during startup.
+          const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
+          applyCloudState(payload.state);
+          cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
+          cloudStateApplied=true;
+          cloudConnectionVerified=true;
+          lastError=null;
+          break;
         }
-      }else{
-        cloudReady=true;
-        await syncCloudNow();
+
+        else if(payload && payload.empty){
+          cloudConnectionVerified=true;
+          lastError=null;
+          if(hasMeaningfulLocalData()){
+            const useLocal=confirm(
+              'Cloud database is empty. This device has existing factory data.\n\n' +
+              'Click OK to upload this existing data to Cloudflare D1.\n' +
+              'Click Cancel to keep it only on this device for now.'
+            );
+            if(useLocal){
+              cloudReady=true;
+              await syncCloudNow();
+            }
+          }else{
+            cloudReady=true;
+            await syncCloudNow();
+          }
+          break;
+        }else{
+          throw new Error('Cloud response is empty or invalid.');
+        }
+      }catch(err){
+        lastError=err;
+        console.warn(`Cloud load attempt ${attempt+1}/${maxAttempts} failed:`, err?.message||err);
       }
-    }else{
-      throw new Error('Cloud response is empty or invalid.');
     }
-  }catch(e){
-    console.error('Cloud database unavailable',e);
-    toast('Cloud database is not reachable. Changes will not be saved until D1 reconnects.');
+    if(lastError && !cloudConnectionVerified){
+      console.error('Cloud database unavailable',lastError);
+      toast('Cloud database is not reachable. Changes will not be saved until D1 reconnects.');
+    }
   }finally{
     // Never enable writes merely because the load attempt finished. Writes are
     // enabled only after D1 returned a valid state (or explicitly reported empty).
@@ -1771,7 +1808,7 @@ let workerSummaryDetailType = 'baqi';
 function applyWallpaper(){
   document.documentElement.style.setProperty('--app-wallpaper', settings.wallpaper ? `url(${settings.wallpaper})` : 'none');
 }
-function setD1SafeIndicator(state){const el=document.getElementById('d1SafeIndicator');if(!el)return;el.className='cloud-safe-pill '+(state==='ok'?'ok':state==='busy'?'busy':'bad');el.textContent=state==='ok'?'D1 SAVED':state==='busy'?'D1 SAVING':'D1 OFFLINE'}
+function setD1SafeIndicator(state){const el=document.getElementById('d1SafeIndicator');if(!el)return;const cls=state==='ok'?'ok':(state==='busy'||state==='retrying')?'busy':'bad';el.className='cloud-safe-pill '+cls;el.textContent=state==='ok'?'D1 SAVED':state==='busy'?'D1 SAVING':state==='retrying'?'D1 RETRYING':'D1 OFFLINE';}
 function setR2SafeIndicator(state){const el=document.getElementById('r2SafeIndicator');if(!el)return;el.className='cloud-safe-pill '+(state==='ok'?'ok':state==='busy'?'busy':'bad');el.textContent=state==='ok'?'R2 READY':state==='busy'?'R2 SAVING':'R2 ERROR'}
 function updateTopbar(){
   document.getElementById('topFactoryName').textContent = settings.factoryName || 'Factory';
@@ -1791,7 +1828,7 @@ function updateTopbar(){
     if(settings.ownerPhoto){ ownerImg.src=settings.ownerPhoto; ownerImg.style.display='block'; ownerPlaceholder.style.display='none'; }
     else { ownerImg.style.display='none'; ownerPlaceholder.style.display='flex'; }
   }
-  setD1SafeIndicator(cloudReady && !hasUnsavedCloudChanges() ? 'ok' : cloudReady ? 'busy' : 'bad');
+  setD1SafeIndicator(!cloudReady ? 'bad' : (cloudRetryTimer || pendingBackgroundSyncScopes.size) ? 'retrying' : hasUnsavedCloudChanges() ? 'busy' : 'ok');
 }
 
 function updateClock(){
@@ -2566,7 +2603,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -2582,8 +2623,45 @@ function openWorkerModal(id,initialCategory=''){
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>').join('')+'</fieldset>';}).join('');};
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -2610,11 +2688,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -4247,7 +4328,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -4263,8 +4348,45 @@ function openWorkerModal(id,initialCategory=''){
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>').join('')+'</fieldset>';}).join('');};
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -4291,11 +4413,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -7556,7 +7681,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -7572,8 +7701,45 @@ function openWorkerModal(id,initialCategory=''){
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>').join('')+'</fieldset>';}).join('');};
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -7600,11 +7766,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -9361,7 +9530,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -9377,8 +9550,45 @@ function openWorkerModal(id,initialCategory=''){
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>').join('')+'</fieldset>';}).join('');};
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -9405,11 +9615,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -10982,7 +11195,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -10998,8 +11215,45 @@ function openWorkerModal(id,initialCategory=''){
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>').join('')+'</fieldset>';}).join('');};
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -11026,11 +11280,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -18548,7 +18805,11 @@ function openWorkerModal(id,initialCategory=''){
     <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
     <label>Worker Photo</label>
     <input type="file" id="wPhoto" accept="image/*">
-    <button type="button" class="btn ghost small" id="wCropPhoto" style="margin-top:6px;display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
+      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
+      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
+    </div>
     <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
     <div class="modal-actions">
       <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
@@ -18568,8 +18829,45 @@ function openWorkerModal(id,initialCategory=''){
   const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-article-rate]').forEach(el=>{const module=el.dataset.workerRateModule;pendingRates[module]={...(pendingRates[module]||{}),[el.dataset.workerArticleRate]:el.value};});document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>(workerEditorDefaultModules({...w,category}).includes(module)?'<span style="display:inline-flex;align-items:center;flex-wrap:wrap;">':'')+'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" data-worker-article-check style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>'+(workerEditorDefaultModules({...w,category}).includes(module)?'<label data-worker-rate-label="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'':'hidden')+' style="display:'+(ids.includes(String(a.id))?'inline-flex':'none')+';gap:5px;align-items:center;margin-right:10px;">Labour Rate <input data-worker-article-rate="'+esc(a.id)+'" data-worker-rate-module="'+module+'" type="number" min="0" step="0.01" style="width:100px;display:inline-block;" value="'+esc(pendingRates[module]?.[String(a.id)]??workerArticleLabourRate({...w,category},module,a))+'"></label>':'')+(workerEditorDefaultModules({...w,category}).includes(module)?'</span>':'')).join('')+'</fieldset>';}).join('');};
   document.getElementById('workerDefaultArticles').addEventListener('change',event=>{if(!event.target.matches('[data-worker-article-check]'))return;const group=event.target.closest('[data-worker-default-module]');group.querySelectorAll('[data-worker-rate-label]').forEach(label=>{if(label.dataset.workerRateLabel===event.target.value){label.hidden=!event.target.checked;label.style.display=event.target.checked?'inline-flex':'none';}});});
   refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
-  const applyWorkerCrop=async cropped=>{if(!cropped)return;try{pendingPhoto=await compressImageDataUrl(cropped,700,.78);const pv=document.getElementById('wPhotoPreviewWrap');if(pv)pv.innerHTML=`<img src="${pendingPhoto}" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`;const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display='inline-flex';toast('Worker image cropped and uploaded');}catch(err){console.error('Worker photo R2 upload failed:',err);toast('Could not upload worker image');}};
-  const cropWorkerPhoto=()=>{if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);else{const file=document.getElementById('wPhoto').files?.[0];if(file)openImageCropper(file,applyWorkerCrop);else toast('پہلے Worker کی تصویر منتخب کریں');}};
+  let photoUploading=false;
+  const syncWorkerPhotoUi=()=>{
+    const pv=document.getElementById('wPhotoPreviewWrap');
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
+    const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+  };
+  const applyWorkerCrop=async cropped=>{
+    if(!cropped)return;
+    const saveBtn=document.getElementById('wSave');
+    photoUploading=true;
+    if(saveBtn)saveBtn.disabled=true;
+    try{
+      const uploaded=await compressImageDataUrl(cropped,700,.78);
+      if(!document.getElementById('wPhotoPreviewWrap'))return;
+      pendingPhoto=uploaded;
+      syncWorkerPhotoUi();
+      toast('Worker image cropped and uploaded');
+    }catch(err){
+      console.error('Worker photo R2 upload failed:',err);
+      toast('Could not upload worker image');
+    }finally{
+      photoUploading=false;
+      if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
+    }
+  };
+  const handleNewWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    const input=document.getElementById('wPhoto');
+    const file=input?.files?.[0];
+    if(input)input.value='';
+    if(file)openImageCropper(file,applyWorkerCrop);
+  };
+  const cropWorkerPhoto=()=>{
+    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
+    else toast('پہلے Worker کی تصویر منتخب کریں');
+  };
   // Worker-name autocomplete: search the existing Workers data directly.
   // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
@@ -18596,11 +18894,14 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('focus',()=>{ if(wNameInput.value.trim()) renderExistingWorkerNames(wNameInput.value); });
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
-  document.getElementById('wPhoto').addEventListener('change',cropWorkerPhoto);
+  document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
   document.getElementById('wCancel').onclick=closeModal;
   document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
   document.getElementById('wSave').onclick=async()=>{
+    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
@@ -27696,32 +27997,70 @@ document.getElementById('topLogoInput')?.addEventListener('change', async(e)=>{
     toast('Logo updated');
   }catch(err){ toast('Could not read logo'); }
 });
+function hideD1ReconnectBanner(){
+  document.getElementById('d1ReconnectBanner')?.remove();
+}
+function showD1ReconnectBanner(){
+  if(document.getElementById('d1ReconnectBanner') || !document.body) return;
+  const bar=document.createElement('div');
+  bar.id='d1ReconnectBanner';
+  bar.style.cssText='position:fixed;bottom:14px;right:14px;z-index:9999;background:#fff4f4;color:#7f1d1d;border:1px solid #e9b6b6;border-radius:10px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 28px);font-size:13px;';
+  bar.innerHTML='<span><strong>D1 offline:</strong> Saving is paused until D1 reconnects.</span><button type="button" class="btn brass small" id="btnRetryD1Connection">Retry D1 Connection</button>';
+  document.body.appendChild(bar);
+  const btn=document.getElementById('btnRetryD1Connection');
+  if(btn) btn.onclick=async()=>{
+    if(cloudHydrationPromise) return;
+    btn.disabled=true;
+    btn.textContent='Connecting...';
+    setD1SafeIndicator('retrying');
+    try{
+      const sig=JSON.stringify(getCurrentState(false));
+      cloudHydrationPromise=hydrateCloud(sig,{retryDelays:[1000,2000,4000]});
+      const applied=await cloudHydrationPromise;
+      if(applied) render();
+      if(cloudReady){
+        hideD1ReconnectBanner();
+        setD1SafeIndicator('ok');
+        toast('D1 connected successfully.');
+        maybeAutoSnapshot().catch(e=>console.error('Auto-snapshot skipped:',e));
+      }else{
+        setD1SafeIndicator('bad');
+        btn.disabled=false;
+        btn.textContent='Retry D1 Connection';
+      }
+    }finally{
+      cloudHydrationPromise=null;
+    }
+  };
+}
 async function initApp(){
-  // D1 is authoritative. Render immediately for fast startup, but temporarily
-  // block mutations until the initial D1 hydration has completed.
+  // D1 is authoritative. Render immediately for fast startup, and keep UI
+  // non-frozen once startup hydration finishes (writes remain gated on cloudReady).
   const startupLocalSignature = JSON.stringify(getCurrentState(false));
   render();
   const app=document.getElementById('appBody');
-  if(app){app.setAttribute('inert','');app.setAttribute('aria-busy','true');}
+  if(app){app.setAttribute('aria-busy','true');}
 
   try{
-    cloudHydrationPromise = hydrateCloud(startupLocalSignature);
+    cloudHydrationPromise = hydrateCloud(startupLocalSignature, { retryDelays:[1000, 2000, 4000] });
     const cloudStateApplied = await cloudHydrationPromise;
     if(cloudStateApplied) render();
   }finally{
     cloudHydrationPromise = null;
     const currentApp=document.getElementById('appBody');
-    if(currentApp && cloudReady){
+    if(currentApp){
       currentApp.removeAttribute('inert');
       currentApp.removeAttribute('aria-busy');
+    }
+    if(cloudReady){
+      hideD1ReconnectBanner();
+      setD1SafeIndicator('ok');
       // Backup metadata/creation runs separately and never holds startup locked.
       maybeAutoSnapshot().catch(e=>console.error('Auto-snapshot skipped:',e));
-    }else if(currentApp){
-      // Fail closed: if authoritative D1 could not be verified, do not allow
-      // business-data edits that could exist only in RAM and disappear on close.
-      currentApp.setAttribute('inert','');
-      currentApp.setAttribute('aria-busy','true');
-      toast('D1 connection is not ready. Data editing is locked for safety. Reload when the connection is available.');
+    }else{
+      setD1SafeIndicator('bad');
+      showD1ReconnectBanner();
+      toast('D1 connection is not ready. Saving is paused until D1 reconnects.');
     }
   }
 }

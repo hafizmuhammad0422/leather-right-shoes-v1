@@ -115,7 +115,7 @@ async function savePartialState({ env, request }, body) {
   const readNames = [...new Set([...names, ...expected.map(key => key.split('/')[0]), ...(roots.length ? ['settings'] : [])])];
   try {
     if (sectionsMode) {
-      const needSettingsRaw = expected.includes('settings') ? 1 : 0;
+      const needSettingsRaw = (!roots.length && expected.includes('settings')) ? 1 : 0;
       const rows = await env.DB.prepare(
         `SELECT dataset, updated_at, json_type(data_json) AS root_type,
            CASE WHEN dataset = 'settings' AND ? = 0 THEN NULL ELSE data_json END AS data_json
@@ -131,7 +131,7 @@ async function savePartialState({ env, request }, body) {
         throw new Error('Invalid stored settings.');
       }
       for (const key of expected) {
-        if (!key.startsWith('settings/')) {
+        if (!key.startsWith('settings/') && !(roots.length && key === 'settings')) {
           if (await baselineHashRaw(raw[key]) !== body.expected[key]) {
             return json({ error: "conflict", dataset: key, message: "Authoritative data changed. Reload before saving." }, 409);
           }
