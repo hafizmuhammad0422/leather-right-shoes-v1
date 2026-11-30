@@ -136,7 +136,7 @@ function hasUnsavedCloudChanges(){
   return cloudSavedRevision < cloudChangeRevision;
 }
 
-const CLOUD_SETTINGS_ROOTS=["shoesPressManProduction","shoesLaminationShopsProduction","supplierProductionBilling","upperArticles","upperMaterials","upperDistributions","nextUpperVoucherNo","upperPendingRecords","upperManualPendingResets","upperWeeklyLabourRecords","productionKharchaAdjustments","nextBillNo","batamMansProduction","batamMansProductionArticles","batamMansProductionMaterials","batamMansProductionVouchers","batamMansMaterialDistributions","batamMansExpenses","batamMansPendingRecords","nextBatamMansVoucherNo","batamMansVerificationSlips","nextBatamMansSlipNo","finishedMansProduction","finishedMansProductionArticles","finishedMansProductionMaterials","finishedMansProductionVouchers","finishedMansMaterialDistributions","finishedMansExpenses","finishedMansPendingRecords","nextFinishedMansVoucherNo","finishedMansVerificationSlips","nextFinishedMansSlipNo","gasSupplier","gasSupplierWeeks","gasPayments","gasExtraBalances","gasSupplierBills","gasSupplierBillAccount","nextGasVoucherNo","shoeBoxSuppliers","nextShoeBoxReceiveVoucherNo","shoeBoxReceiveVoucherFields","factorySale","manualBills","nextManualBillNo","nextDispatchVoucherNo"];
+const CLOUD_SETTINGS_ROOTS=["shoesPressManProduction","shoesLaminationShopsProduction","supplierProductionBilling","upperArticles","upperMaterials","upperDistributions","nextUpperVoucherNo","upperPendingRecords","upperManualPendingResets","upperWeeklyLabourRecords","productionKharchaAdjustments","nextBillNo","batamMansProduction","batamMansProductionArticles","batamMansProductionMaterials","batamMansProductionVouchers","batamMansMaterialDistributions","batamMansExpenses","batamMansPendingRecords","nextBatamMansVoucherNo","batamMansVerificationSlips","nextBatamMansSlipNo","finishedMansProduction","finishedMansProductionArticles","finishedMansProductionMaterials","finishedMansProductionVouchers","finishedMansMaterialDistributions","finishedMansExpenses","finishedMansPendingRecords","nextFinishedMansVoucherNo","finishedMansVerificationSlips","nextFinishedMansSlipNo","gasSupplier","gasSupplierWeeks","gasPayments","gasExtraBalances","gasSupplierBills","gasSupplierBillAccount","gasSupplierBilledExtraBalanceIds","gasSupplierBillNextVoucherNo","nextGasVoucherNo","shoeBoxSuppliers","nextShoeBoxReceiveVoucherNo","shoeBoxReceiveVoucherFields","factorySale","manualBills","nextManualBillNo","nextDispatchVoucherNo"];
 const CLOUD_SAVE_SCOPES={
   uiLayout:{datasets:['settings'],sections:[],reads:['settings']},
   worker:{datasets:['workers','auditLog'],sections:[],reads:['settings','workers']},
@@ -150,11 +150,12 @@ const CLOUD_SAVE_SCOPES={
   finish:{datasets:['auditLog'],sections:["finishedMansProduction","finishedMansProductionArticles","finishedMansProductionMaterials","finishedMansProductionVouchers","finishedMansMaterialDistributions","finishedMansExpenses","finishedMansPendingRecords","nextFinishedMansVoucherNo","finishedMansVerificationSlips","nextFinishedMansSlipNo"],reads:['settings','workers']},
   weekly:{datasets:['auditLog'],sections:['upperDistributions','upperWeeklyLabourRecords'],reads:['settings','workers']},
   adjustment:{datasets:[],sections:['productionKharchaAdjustments'],reads:['settings','workers']},
-  gas:{datasets:['gasVouchers','auditLog'],sections:['gasSupplier','gasSupplierWeeks','gasPayments','gasExtraBalances','gasSupplierBills','gasSupplierBillAccount','nextGasVoucherNo'],reads:['settings','gasVouchers']},
+  gas:{datasets:['gasVouchers','auditLog'],sections:['gasSupplier','gasSupplierWeeks','gasPayments','gasExtraBalances','gasSupplierBills','gasSupplierBillAccount','gasSupplierBilledExtraBalanceIds','gasSupplierBillNextVoucherNo','nextGasVoucherNo'],reads:['settings','gasVouchers']},
   shoeBox:{datasets:['auditLog'],sections:['shoeBoxSuppliers','nextShoeBoxReceiveVoucherNo','shoeBoxReceiveVoucherFields'],reads:['settings']},
   factorySale:{datasets:['auditLog'],sections:['factorySale'],reads:['settings']}
 };
 let cloudBaselines={},cloudBaselineValues={},cloudNeedsReload=false,cloudReconcilePromise=null;
+const pendingBackgroundSyncScopes=new Map();
 function rememberCloudValues(state){
   for(const [name,value] of Object.entries(state)){
     if(name==='backups')continue;
@@ -179,6 +180,16 @@ async function computeLocalBaselines(state){
     baselines.settings=await baselineHash(state.settings);
     for(const root of CLOUD_SETTINGS_ROOTS){
       baselines['settings/'+root]=await baselineHash(state.settings[root]);
+    }
+  }
+  return baselines;
+}
+async function normalizeCloudBaselines(payloadBaselines, state){
+  const baselines=payloadBaselines?{...payloadBaselines}:await computeLocalBaselines(state);
+  const missingHash=await baselineHash(undefined);
+  for(const root of CLOUD_SETTINGS_ROOTS){
+    if(!baselines['settings/'+root]){
+      baselines['settings/'+root]=state?.settings && state.settings[root]!==undefined?await baselineHash(state.settings[root]):missingHash;
     }
   }
   return baselines;
@@ -229,7 +240,11 @@ async function performCloudWrite(snapshot){
     const body={version:1,updates,expected,...(sections?{set}:{})};
     const res=await fetch(CLOUD_API+'?mode='+(sections?'settings-sections':'patch'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const payload=await res.json().catch(()=>null);
-    if(!res.ok || payload?.ok!==true || !Array.isArray(payload.saved) || !validCloudBaselines(payload.baselines,[...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root),...(sections?['settings']:[])]) || [...Object.keys(updates),...(sections?['settings']:[])].some(name=>!payload.saved.includes(name)))throw new Error(payload?.error==='conflict'?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
+    if(!res.ok || payload?.ok!==true || !Array.isArray(payload.saved) || !validCloudBaselines(payload.baselines,[...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root),...(sections?['settings']:[])]) || [...Object.keys(updates),...(sections?['settings']:[])].some(name=>!payload.saved.includes(name))){
+      const err=new Error((res.status===409||payload?.error==='conflict')?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
+      err.status=res.status;
+      throw err;
+    }
     Object.assign(cloudBaselines,payload.baselines);
     for(const [name,value] of Object.entries(updates))cloudBaselineValues[name]=JSON.stringify(value);
     for(const [root,value] of Object.entries(set))cloudBaselineValues['settings/'+root]=JSON.stringify(value);
@@ -243,10 +258,14 @@ async function performCloudWrite(snapshot){
     headers['X-State-Baselines']=JSON.stringify(expected);
   }
   const res=await fetch(RUNTIME_CLOUD_API,{method:'PUT',headers,body});
-  if(!res.ok)throw new Error('Cloud save failed: '+res.status);
-  const payload=await res.json();
+  const payload=await res.json().catch(()=>null);
+  if(!res.ok){
+    const err=new Error((res.status===409||payload?.error==='conflict')?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
+    err.status=res.status;
+    throw err;
+  }
   const parsedBody=typeof snapshot==='string'?JSON.parse(snapshot):snapshot;
-  const baselines=payload?.baselines || await computeLocalBaselines(parsedBody);
+  const baselines=await normalizeCloudBaselines(payload?.baselines, parsedBody);
   if(payload?.ok!==true || !validCloudBaselines(baselines,Object.keys(parsedBody)))throw new Error('Invalid cloud save confirmation.');
   cloudBaselines=baselines;
   rememberCloudValues(parsedBody);
@@ -260,12 +279,39 @@ function enqueueCloudWrite(snapshot){
   return job;
 }
 
-function scheduleCloudRetry(){
+function scheduleCloudRetry(scope=null, desc=null){
+  if(scope!==null || desc!==null){
+    const key=scope||'__runtime__';
+    const prev=pendingBackgroundSyncScopes.get(key);
+    pendingBackgroundSyncScopes.set(key,{scope:scope||null,desc:desc||prev?.desc||'Voucher'});
+  }
   clearTimeout(cloudRetryTimer);
   cloudRetryCount=Math.min(cloudRetryCount+1,6);
   const delay=Math.min(1000*Math.pow(2,cloudRetryCount-1),30000);
-  cloudRetryTimer=setTimeout(()=>{
-    if(hasUnsavedCloudChanges() && cloudReady) syncCloudNow();
+  cloudRetryTimer=setTimeout(async()=>{
+    cloudRetryTimer=null;
+    if(!cloudReady || cloudNeedsReload) return;
+    if(pendingBackgroundSyncScopes.size>0){
+      const entries=[...pendingBackgroundSyncScopes.entries()];
+      let allOk=true;
+      for(const [key, entry] of entries){
+        const ok=await saveCriticalCloudState(entry.scope,{nonBlocking:true});
+        if(ok){
+          pendingBackgroundSyncScopes.delete(key);
+        }else{
+          allOk=false;
+        }
+      }
+      if(allOk && pendingBackgroundSyncScopes.size===0){
+        cloudRetryCount=0;
+        setD1SafeIndicator('ok');
+      }else if(cloudRetryCount>=3){
+        const labels=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc).join(', ');
+        toast(`Warning: ${labels||'Pending voucher'} has not synced to D1 yet. Please keep this page open until saved.`);
+      }
+      return;
+    }
+    if(hasUnsavedCloudChanges()) syncCloudNow();
   },delay);
 }
 
@@ -348,17 +394,43 @@ function autoDetectSaveScope(){
 
 async function refreshAuthoritativeBaselines(scopeName=null){
   try{
-    const res=await fetch(RUNTIME_CLOUD_API,{cache:'no-store'});
+    const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
     if(!res.ok) return false;
     const payload=await res.json();
     if(!payload?.state) return false;
-    const baselines=payload.baselines || await computeLocalBaselines(payload.state);
+    const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
     
     Object.assign(cloudBaselines, baselines);
     rememberCloudValues(payload.state);
     
     if(scopeName && CLOUD_SAVE_SCOPES[scopeName]){
       const scope=CLOUD_SAVE_SCOPES[scopeName];
+      const datasetAccessors={
+        gasVouchers:{get:()=>gasVouchers,set:v=>{gasVouchers=v;}},
+        auditLog:{get:()=>auditLog,set:v=>{auditLog=v;}},
+        workers:{get:()=>workers,set:v=>{workers=v;}},
+        materials:{get:()=>materials,set:v=>{materials=v;}},
+        transactions:{get:()=>transactions,set:v=>{transactions=v;}},
+        stockMovements:{get:()=>stockMovements,set:v=>{stockMovements=v;}},
+        articles:{get:()=>articles,set:v=>{articles=v;}},
+        shopkeepers:{get:()=>shopkeepers,set:v=>{shopkeepers=v;}},
+        bills:{get:()=>bills,set:v=>{bills=v;}}
+      };
+      for(const dataset of (scope.datasets||[])){
+        const acc=datasetAccessors[dataset];
+        const remoteArr=payload.state?.[dataset];
+        const localArr=acc?.get();
+        if(Array.isArray(localArr) && Array.isArray(remoteArr)){
+          const localIds=new Set(localArr.map(item=>item?.id!=null?String(item.id):'').filter(Boolean));
+          const missingFromRemote=remoteArr.filter(item=>item?.id!=null && !localIds.has(String(item.id)));
+          if(missingFromRemote.length > 0){
+            const remoteIds=new Set(remoteArr.map(item=>item?.id!=null?String(item.id):'').filter(Boolean));
+            let merged=[...remoteArr, ...localArr.filter(item=>item?.id==null || !remoteIds.has(String(item.id)))];
+            if(dataset==='auditLog' && merged.length>500) merged=merged.slice(-500);
+            acc.set(merged);
+          }
+        }
+      }
       for(const section of scope.sections){
         const remoteVal=payload.state.settings?.[section];
         const localVal=settings[section];
@@ -466,7 +538,7 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
         clearTimeout(cloudSyncTimer);clearTimeout(cloudRetryTimer);
         setTimeout(()=>reconcileCloudAfterCriticalRollback(),0);
       }else{
-        scheduleCloudRetry();
+        scheduleCloudRetry(targetScope);
       }
       break;
     }
@@ -488,21 +560,26 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
 }
 
 async function syncVoucherInBackground(scope, voucherDesc='Voucher'){
+  const scopeKey=scope||'__runtime__';
+  pendingBackgroundSyncScopes.set(scopeKey,{scope:scope||null,desc:voucherDesc});
   setD1SafeIndicator('busy');
   try{
     const ok=await saveCriticalCloudState(scope, { nonBlocking:true });
     if(ok){
-      setD1SafeIndicator('ok');
+      pendingBackgroundSyncScopes.delete(scopeKey);
+      setD1SafeIndicator(pendingBackgroundSyncScopes.size?'busy':'ok');
     }else{
       setD1SafeIndicator('bad');
       console.warn(`Background sync for ${voucherDesc} queued/deferred; retrying automatically.`);
-      scheduleCloudRetry();
+      toast(`${voucherDesc} is pending D1 sync (retrying). Please wait before refreshing.`);
+      if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
     }
     return ok;
   }catch(err){
     setD1SafeIndicator('bad');
     console.warn(`Background sync error for ${voucherDesc}:`, err?.message||err);
-    scheduleCloudRetry();
+    toast(`${voucherDesc} failed to sync to D1 (retrying). Please wait before refreshing.`);
+    if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
     return false;
   }
 }
@@ -511,18 +588,25 @@ async function reconcileCloudAfterCriticalRollback(){
   // A failed/lost acknowledgement must never upload a before-image over D1.
   if(cloudReconcilePromise)return cloudReconcilePromise;
   cloudNeedsReload=true;
-  clearTimeout(cloudSyncTimer);clearTimeout(cloudRetryTimer);
+  clearTimeout(cloudSyncTimer);clearTimeout(cloudRetryTimer);cloudRetryTimer=null;
   cloudReconcilePromise=(async()=>{
     setCriticalUiLock(true);
     try{
       await cloudWriteChain;
-      const res=await fetch(RUNTIME_CLOUD_API,{cache:'no-store'});
+      const droppedPending=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc);
+      const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
       if(!res.ok)throw new Error('Authoritative reload failed: '+res.status);
       const payload=await res.json();
       if(!isCompleteCloudState(payload.state))throw new Error('Invalid authoritative reload.');
-      const baselines=payload.baselines||await computeLocalBaselines(payload.state);
+      const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
       applyCloudState(payload.state);cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
       cloudSavedRevision=cloudChangeRevision;deferredCloudSync=false;cloudNeedsReload=false;
+      if(droppedPending.length>0){
+        pendingBackgroundSyncScopes.clear();
+        setD1SafeIndicator('bad');
+        console.warn('Authoritative D1 reload interrupted pending background saves:', droppedPending);
+        toast('Warning: Cloud reload interrupted unsaved background item(s): '+droppedPending.join(', ')+'. Please verify them.');
+      }
       render();return true;
     }catch(error){console.error('Cloud reconciliation failed',error);toast('D1 reload is required before more saves. Reload when the connection is available.');return false;}
     finally{setCriticalUiLock(false);cloudReconcilePromise=null;}
@@ -560,7 +644,7 @@ async function hydrateCloud(startupLocalSignature){
   let cloudStateApplied=false;
   let cloudConnectionVerified=false;
   try{
-    const res=await fetch(RUNTIME_CLOUD_API,{cache:'no-store'});
+    const res=await fetch(RUNTIME_CLOUD_API+'&baselines=1',{cache:'no-store'});
     if(!res.ok) throw new Error('Cloud load failed: '+res.status);
     const payload=await res.json();
 
@@ -575,7 +659,7 @@ async function hydrateCloud(startupLocalSignature){
       }
       // D1 is authoritative whenever a valid cloud state exists. This prevents
       // stale LocalStorage/RAM state from overwriting production during startup.
-      const baselines=payload.baselines||await computeLocalBaselines(payload.state);
+      const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
       applyCloudState(payload.state);
       cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
       cloudStateApplied=true;
@@ -17319,7 +17403,7 @@ function collectUpperDistributionDraft(){
   return {workerId:String(worker.id),workerName:String(worker.name||''),workerCategory:String(worker.category||''),workDate,lines,totalItems,openingPending,totalAmount:lines.reduce((n,l)=>n+l.labourExpense,0),articleNeed,materialNeed};
 }
 
-async function createUpperDistribution(){if(criticalCloudSaveActive||cloudNeedsReload||window.__upperVoucherCreating){toast('Upper Voucher is already being saved. Please wait.');return;}window.__upperVoucherCreating=true;const createBtn=document.getElementById('btnCreateUpperVoucher');if(createBtn)createBtn.disabled=true;try{const entryPage=document.getElementById('mainArea'),entryNodes=entryPage?[...entryPage.childNodes]:[];normalizeUpperFeatureState();const draft=collectUpperDistributionDraft();if(!draft)return;const beforeSettings=JSON.stringify(settings),beforeAudit=JSON.stringify(auditLog),date=new Date().toISOString(),existingMax=(settings.upperDistributions||[]).reduce((m,r)=>Math.max(m,Number(r.voucherNo)||0),1000),voucherNo=Math.max(1001,Number(settings.nextUpperVoucherNo)||1001,existingMax+1);draft.lines.forEach(l=>{const a=l.articleId?settings.upperArticles.find(x=>String(x.id)===String(l.articleId)):null,m=l.materialId?settings.upperMaterials.find(x=>String(x.id)===String(l.materialId)):null;if(a&&!workerProductionArticleOnly(draft.workerCategory)&&!workerProductionShoeLamination(draft.workerCategory))a.stock-=l.qty;if(m&&!workerProductionArticleOnly(draft.workerCategory))m.stock-=l.qty;});settings.nextUpperVoucherNo=voucherNo+1;const record={id:uid(),workflowVersion:1,voucherNo,date,createdAt:date,workDate:draft.workDate,workerId:draft.workerId,workerName:draft.workerName,workerCategory:draft.workerCategory,lines:draft.lines.map(l=>({articleId:l.articleId,articleName:l.articleName,articleStockBefore:l.articleStockBefore,materialId:l.materialId,materialName:l.materialName,materialStockBefore:l.materialStockBefore,...upperSavedUnitFields(l),qty:l.qty,receivedQty:l.receivedQty,rate:l.rate,labourExpense:l.labourExpense,lineTotal:l.labourExpense})),totalItems:draft.totalItems,totalAmount:draft.totalAmount};if(draft.openingPending>0)settings.upperPendingRecords.push({id:uid(),date:draft.workDate+'T00:00:00',workerId:draft.workerId,workerName:draft.workerName,workerCategory:draft.workerCategory,qty:draft.openingPending,delta:draft.openingPending,action:'add'});settings.upperDistributions.push(record);auditLog.push({id:uid(),date:new Date().toISOString(),action:'Upper Distributed',details:`Voucher #${voucherNo} — ${draft.workerName} — ${draft.totalItems} ATOMS — ${upperMoney(draft.totalAmount)}`});
+async function createUpperDistribution(){if(!cloudReady){toast('D1 sync is connecting. Please wait a moment before saving.');return;}if(criticalCloudSaveActive||cloudNeedsReload||window.__upperVoucherCreating){toast('Upper Voucher is already being saved. Please wait.');return;}window.__upperVoucherCreating=true;const createBtn=document.getElementById('btnCreateUpperVoucher');if(createBtn)createBtn.disabled=true;try{const entryPage=document.getElementById('mainArea'),entryNodes=entryPage?[...entryPage.childNodes]:[];normalizeUpperFeatureState();const draft=collectUpperDistributionDraft();if(!draft)return;const beforeSettings=JSON.stringify(settings),beforeAudit=JSON.stringify(auditLog),date=new Date().toISOString(),existingMax=(settings.upperDistributions||[]).reduce((m,r)=>Math.max(m,Number(r.voucherNo)||0),1000),voucherNo=Math.max(1001,Number(settings.nextUpperVoucherNo)||1001,existingMax+1);draft.lines.forEach(l=>{const a=l.articleId?settings.upperArticles.find(x=>String(x.id)===String(l.articleId)):null,m=l.materialId?settings.upperMaterials.find(x=>String(x.id)===String(l.materialId)):null;if(a&&!workerProductionArticleOnly(draft.workerCategory)&&!workerProductionShoeLamination(draft.workerCategory))a.stock-=l.qty;if(m&&!workerProductionArticleOnly(draft.workerCategory))m.stock-=l.qty;});settings.nextUpperVoucherNo=voucherNo+1;const record={id:uid(),workflowVersion:1,voucherNo,date,createdAt:date,workDate:draft.workDate,workerId:draft.workerId,workerName:draft.workerName,workerCategory:draft.workerCategory,lines:draft.lines.map(l=>({articleId:l.articleId,articleName:l.articleName,articleStockBefore:l.articleStockBefore,materialId:l.materialId,materialName:l.materialName,materialStockBefore:l.materialStockBefore,...upperSavedUnitFields(l),qty:l.qty,receivedQty:l.receivedQty,rate:l.rate,labourExpense:l.labourExpense,lineTotal:l.labourExpense})),totalItems:draft.totalItems,totalAmount:draft.totalAmount};if(draft.openingPending>0)settings.upperPendingRecords.push({id:uid(),date:draft.workDate+'T00:00:00',workerId:draft.workerId,workerName:draft.workerName,workerCategory:draft.workerCategory,qty:draft.openingPending,delta:draft.openingPending,action:'add'});settings.upperDistributions.push(record);auditLog.push({id:uid(),date:new Date().toISOString(),action:'Upper Distributed',details:`Voucher #${voucherNo} — ${draft.workerName} — ${draft.totalItems} ATOMS — ${upperMoney(draft.totalAmount)}`});
   persistAll();
   render();
   showUpperVoucher(record);
@@ -23310,6 +23394,7 @@ function openCreateGasVoucherModal(){
   document.getElementById('gvPreview').onclick=()=>openGasVoucherPreviewModal();
   let gasVoucherSubmitted=false;
   document.getElementById('gvSave').onclick=async()=>{
+    if(!cloudReady){toast('D1 sync is connecting. Please wait a moment before saving.');return;}
     if(gasVoucherSubmitted||openCreateGasVoucherModal.saving||criticalCloudSaveActive||cloudNeedsReload)return;
     const gasSaveBtn=document.getElementById('gvSave'); if(gasSaveBtn.disabled||gasSaveBtn.dataset.saved)return; gasSaveBtn.disabled=true;openCreateGasVoucherModal.saving=true;
     const entryModal=document.getElementById('modalBg');if(entryModal)entryModal.inert=true;
@@ -25461,6 +25546,7 @@ function addBatamDraftMaterial(){
 }
 function removeBatamDraftMaterial(id){batamMansDraftMaterials=batamMansDraftMaterials.filter(x=>String(x.id)!==String(id));render();}
 async function createBatamProductionVoucher(){
+ if(!cloudReady){toast('D1 sync is connecting. Please wait a moment before saving.');return;}
  if(criticalCloudSaveActive||cloudNeedsReload||createBatamProductionVoucher.saving)return;createBatamProductionVoucher.saving=true;
  const entryPage=document.getElementById('mainArea'),entryNodes=entryPage?[...entryPage.childNodes]:[];
  try{
@@ -26243,6 +26329,7 @@ function addFinishedDraftMaterial(){
 }
 function removeFinishedDraftMaterial(id){finishedMansDraftMaterials=finishedMansDraftMaterials.filter(x=>String(x.id)!==String(id));render();}
 async function createFinishedProductionVoucher(){
+ if(!cloudReady){toast('D1 sync is connecting. Please wait a moment before saving.');return;}
  if(criticalCloudSaveActive||cloudNeedsReload||createFinishedProductionVoucher.saving)return;createFinishedProductionVoucher.saving=true;
  const entryPage=document.getElementById('mainArea'),entryNodes=entryPage?[...entryPage.childNodes]:[];
  try{

@@ -52,7 +52,7 @@ const SETTINGS_ROOTS = [
   "finishedMansProduction", "finishedMansProductionArticles", "finishedMansProductionMaterials",
   "finishedMansProductionVouchers", "finishedMansMaterialDistributions", "finishedMansExpenses",
   "finishedMansPendingRecords", "nextFinishedMansVoucherNo", "finishedMansVerificationSlips", "nextFinishedMansSlipNo",
-  "gasSupplier", "gasSupplierWeeks", "gasPayments", "gasExtraBalances", "gasSupplierBills", "gasSupplierBillAccount", "nextGasVoucherNo",
+  "gasSupplier", "gasSupplierWeeks", "gasPayments", "gasExtraBalances", "gasSupplierBills", "gasSupplierBillAccount", "gasSupplierBilledExtraBalanceIds", "gasSupplierBillNextVoucherNo", "nextGasVoucherNo",
   "shoeBoxSuppliers", "nextShoeBoxReceiveVoucherNo", "shoeBoxReceiveVoucherFields",
   "factorySale", "manualBills", "nextManualBillNo", "nextDispatchVoucherNo"
 ];
@@ -103,7 +103,7 @@ async function savePartialState({ env, request }, body) {
       (name === 'settings' ? !isPlainObject(updates[name]) : !Array.isArray(updates[name]))) ||
       roots.some(root => !SETTINGS_ROOTS.includes(root) ||
         (['shoesPressManProduction', 'shoesLaminationShopsProduction', 'supplierProductionBilling', 'gasSupplier', 'gasSupplierBillAccount', 'shoeBoxReceiveVoucherFields', 'factorySale'].includes(root)
-          ? !isPlainObject(body.set[root]) : root.startsWith('next')
+          ? !isPlainObject(body.set[root]) : (root.startsWith('next') || root === 'gasSupplierBillNextVoucherNo')
           ? !Number.isSafeInteger(body.set[root]) || body.set[root] < 0 : !Array.isArray(body.set[root]))) ||
       expected.some(key => !(RUNTIME_DATASETS.includes(key) ||
         (key.startsWith('settings/') && SETTINGS_ROOTS.includes(key.slice(9)))) ||
