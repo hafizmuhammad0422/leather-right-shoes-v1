@@ -88,8 +88,23 @@ async function stateBaselines(state, targetRoots = null) {
   }
   return baselines;
 }
+const TS_BASELINE_RE = /^ts:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+function isValidExpectedBaseline(key, value) {
+  if (typeof value !== "string") return false;
+  if (/^[a-f0-9]{64}$/.test(value)) return true;
+  return key === "settings" && TS_BASELINE_RE.test(value);
+}
+function nextMonotonicIso(timestampsObj) {
+  let maxMs = Date.now();
+  for (const ts of Object.values(timestampsObj || {})) {
+    const parsed = Date.parse(ts);
+    if (Number.isFinite(parsed) && parsed >= maxMs) maxMs = parsed + 1;
+  }
+  return new Date(maxMs).toISOString();
+}
 async function savePartialState({ env, request }, body) {
   const sectionsMode = stateMode(request) === "settings-sections";
+  const useSettingsTsCas = request.headers.get("X-Settings-Cas") === "ts";
   if (!isPlainObject(body) || body.version !== 1 || !isPlainObject(body.expected) ||
       !isPlainObject(body.updates) || (sectionsMode && !isPlainObject(body.set)) ||
       (!sectionsMode && Object.prototype.hasOwnProperty.call(body, 'set')) ||
@@ -107,7 +122,7 @@ async function savePartialState({ env, request }, body) {
           ? !Number.isSafeInteger(body.set[root]) || body.set[root] < 0 : !Array.isArray(body.set[root]))) ||
       expected.some(key => !(RUNTIME_DATASETS.includes(key) ||
         (key.startsWith('settings/') && SETTINGS_ROOTS.includes(key.slice(9)))) ||
-        !/^[a-f0-9]{64}$/.test(body.expected[key])) ||
+        !isValidExpectedBaseline(key, body.expected[key])) ||
       names.some(name => !Object.prototype.hasOwnProperty.call(body.expected, name)) ||
       roots.some(root => !Object.prototype.hasOwnProperty.call(body.expected, 'settings/' + root))) {
     return json({ error: "Invalid partial datasets, sections, or baselines." }, 400);
@@ -115,7 +130,10 @@ async function savePartialState({ env, request }, body) {
   const readNames = [...new Set([...names, ...expected.map(key => key.split('/')[0]), ...(roots.length ? ['settings'] : [])])];
   try {
     if (sectionsMode) {
-      const needSettingsRaw = (!roots.length && expected.includes('settings')) ? 1 : 0;
+      const expectedSettingsVal = body.expected.settings;
+      const expectedSettingsTs = (typeof expectedSettingsVal === "string" && TS_BASELINE_RE.test(expectedSettingsVal))
+        ? expectedSettingsVal.slice(3) : null;
+      const needSettingsRaw = (!roots.length && expected.includes('settings') && !expectedSettingsTs) ? 1 : 0;
       const rows = await env.DB.prepare(
         `SELECT dataset, updated_at, json_type(data_json) AS root_type,
            CASE WHEN dataset = 'settings' AND ? = 0 THEN NULL ELSE data_json END AS data_json
@@ -132,7 +150,11 @@ async function savePartialState({ env, request }, body) {
       }
       for (const key of expected) {
         if (!key.startsWith('settings/') && !(roots.length && key === 'settings')) {
-          if (await baselineHashRaw(raw[key]) !== body.expected[key]) {
+          if (key === 'settings' && expectedSettingsTs) {
+            if (timestamps.settings !== expectedSettingsTs) {
+              return json({ error: "conflict", dataset: key, message: "Authoritative data changed. Reload before saving." }, 409);
+            }
+          } else if (await baselineHashRaw(raw[key]) !== body.expected[key]) {
             return json({ error: "conflict", dataset: key, message: "Authoritative data changed. Reload before saving." }, 409);
           }
         }
@@ -155,8 +177,9 @@ async function savePartialState({ env, request }, body) {
       const encodedSet = Object.fromEntries(roots.map(root => [root, JSON.stringify(body.set[root])]));
       const changedUpdates = names.filter(name => encodedUpdates[name] !== raw[name]);
       const targetDatasets = [...changedUpdates, ...(roots.length ? ['settings'] : [])];
-      const now = new Date().toISOString();
+      const now = nextMonotonicIso(timestamps);
       const baselines = {};
+      let settingsBaselineInvalidated = false;
       for (const name of names) {
         baselines[name] = await baselineHashRaw(encodedUpdates[name]);
       }
@@ -164,6 +187,9 @@ async function savePartialState({ env, request }, body) {
         const guardSql = readNames.map(() => 'EXISTS (SELECT 1 FROM app_state AS checked WHERE checked.dataset = ? AND checked.updated_at = ?)').join(' AND ');
         const updateWhens = changedUpdates.map(() => 'WHEN ? THEN ?').join(' ');
         const settingsWhen = roots.length ? `WHEN 'settings' THEN json_set(data_json, ${roots.map(() => '?, json(?)').join(', ')})` : '';
+        const returningSql = (roots.length && !useSettingsTsCas)
+          ? `RETURNING dataset, CASE WHEN dataset = 'settings' THEN data_json ELSE NULL END AS settings_json`
+          : `RETURNING dataset`;
         const statement = env.DB.prepare(
           `WITH guard AS MATERIALIZED (SELECT 1 AS allowed WHERE ${guardSql})
            UPDATE app_state
@@ -171,7 +197,7 @@ async function savePartialState({ env, request }, body) {
                updated_at = ?
            WHERE dataset IN (${targetDatasets.map(() => '?').join(',')})
              AND EXISTS (SELECT 1 FROM guard)
-           RETURNING dataset, CASE WHEN dataset = 'settings' THEN data_json ELSE NULL END AS settings_json`
+           ${returningSql}`
         ).bind(
           ...readNames.flatMap(name => [name, timestamps[name]]),
           ...changedUpdates.flatMap(name => [name, encodedUpdates[name]]),
@@ -185,12 +211,28 @@ async function savePartialState({ env, request }, body) {
           return json({ error: "conflict", message: "Authoritative data changed during save. No rows were written." }, 409);
         }
         if (roots.length) {
-          const newSettingsJson = retRows.find(r => r.dataset === 'settings')?.settings_json;
-          if (!newSettingsJson) throw new Error('Updated settings row was not returned.');
-          baselines.settings = await baselineHashRaw(newSettingsJson);
+          if (useSettingsTsCas) {
+            if (expectedSettingsTs && expectedSettingsTs === timestamps.settings) {
+              baselines.settings = "ts:" + now;
+            } else {
+              settingsBaselineInvalidated = true;
+            }
+          } else {
+            const newSettingsJson = retRows.find(r => r.dataset === 'settings')?.settings_json;
+            if (!newSettingsJson) throw new Error('Updated settings row was not returned.');
+            baselines.settings = await baselineHashRaw(newSettingsJson);
+          }
         }
       } else if (roots.length) {
-        baselines.settings = raw.settings !== undefined ? await baselineHashRaw(raw.settings) : body.expected.settings;
+        if (useSettingsTsCas) {
+          if (expectedSettingsTs && expectedSettingsTs === timestamps.settings) {
+            baselines.settings = "ts:" + timestamps.settings;
+          } else {
+            settingsBaselineInvalidated = true;
+          }
+        } else {
+          baselines.settings = raw.settings !== undefined ? await baselineHashRaw(raw.settings) : body.expected.settings;
+        }
       }
       for (const root of roots) {
         baselines['settings/' + root] = await baselineHashRaw(encodedSet[root]);
@@ -199,20 +241,36 @@ async function savePartialState({ env, request }, body) {
         ok: true,
         saved: [...names, ...(roots.length ? ['settings'] : [])],
         updatedAt: now,
-        baselines
+        baselines,
+        ...(settingsBaselineInvalidated ? { settingsBaselineInvalidated: true } : {})
       });
     }
 
+    const expectedSettingsVal = body.expected.settings;
+    const expectedSettingsTs = (typeof expectedSettingsVal === "string" && TS_BASELINE_RE.test(expectedSettingsVal))
+      ? expectedSettingsVal.slice(3) : null;
+    const needSettingsRaw = (!expectedSettingsTs || Object.prototype.hasOwnProperty.call(updates, 'settings') ||
+      expected.some(key => key.startsWith('settings/')) || roots.length > 0) ? 1 : 0;
     const rows = await env.DB.prepare(
-      `SELECT dataset, data_json, updated_at FROM app_state WHERE dataset IN (${readNames.map(() => '?').join(',')})`
-    ).bind(...readNames).all();
+      `SELECT dataset, updated_at,
+         CASE WHEN dataset = 'settings' AND ? = 0 THEN NULL ELSE data_json END AS data_json
+       FROM app_state WHERE dataset IN (${readNames.map(() => '?').join(',')})`
+    ).bind(needSettingsRaw, ...readNames).all();
     const raw = Object.fromEntries(rows.results.map(row => [row.dataset, row.data_json]));
     const timestamps = Object.fromEntries(rows.results.map(row => [row.dataset, row.updated_at]));
-    if (readNames.some(name => !Object.prototype.hasOwnProperty.call(raw, name))) {
+    if (readNames.some(name => !Object.prototype.hasOwnProperty.call(timestamps, name))) {
       return json({ error: "conflict", message: "Required authoritative dataset is missing." }, 409);
     }
-    const current = Object.fromEntries(readNames.map(name => [name, JSON.parse(raw[name])]));
+    const current = Object.fromEntries(
+      readNames.filter(name => raw[name] !== null).map(name => [name, JSON.parse(raw[name])])
+    );
     for (const key of expected) {
+      if (key === 'settings' && expectedSettingsTs) {
+        if (timestamps.settings !== expectedSettingsTs) {
+          return json({ error: "conflict", dataset: key, message: "Authoritative data changed. Reload before saving." }, 409);
+        }
+        continue;
+      }
       const value = key.startsWith('settings/') ? current.settings[key.slice(9)] : current[key];
       if (await baselineHash(value) !== body.expected[key]) {
         return json({ error: "conflict", dataset: key, message: "Authoritative data changed. Reload before saving." }, 409);
@@ -225,8 +283,17 @@ async function savePartialState({ env, request }, body) {
     }
     const encodedWrites = Object.fromEntries(Object.keys(writes).map(name => [name, JSON.stringify(writes[name])]));
     const changed = Object.keys(writes).filter(name => encodedWrites[name] !== raw[name]);
-    const now = new Date().toISOString();
-    const baselines = await stateBaselines(writes, roots.length ? roots : null);
+    const now = nextMonotonicIso(timestamps);
+    const baselines = useSettingsTsCas
+      ? Object.fromEntries(await Promise.all(
+          Object.keys(writes)
+            .filter(name => name !== 'settings')
+            .map(async name => [name, await baselineHashRaw(encodedWrites[name])])
+        ))
+      : await stateBaselines(writes, roots.length ? roots : null);
+    if (useSettingsTsCas && Object.prototype.hasOwnProperty.call(writes, 'settings')) {
+      baselines.settings = "ts:" + (changed.includes('settings') ? now : timestamps.settings);
+    }
     if (changed.length) {
       // One UPDATE, one shared guard: all changed rows commit, or none do.
       // Checked updated_at timestamp guards ensure atomic CAS without binding massive JSON payloads into SQL parameters.
@@ -448,9 +515,9 @@ async function appendBackup({ env }, body) {
   }
 }
 
-const RUNTIME_INLINE_LIMIT = 350000;
+const RUNTIME_INLINE_LIMIT = 200000;
 const RUNTIME_CHUNK_MAX_CHARS = 500000;
-const RUNTIME_CHUNK_DEFAULT_CHARS = 350000;
+const RUNTIME_CHUNK_DEFAULT_CHARS = 200000;
 
 async function readRuntimeBase({ env }) {
   try {
@@ -485,7 +552,11 @@ async function readRuntimeBase({ env }) {
 
     const stateParts = [];
     const chunked = [];
+    let settingsUpdatedAt = null;
     for (const row of results) {
+      if (row.dataset === "settings" && typeof row.updated_at === "string" && row.updated_at) {
+        settingsUpdatedAt = row.updated_at;
+      }
       if (row.data_json !== null) {
         stateParts.push(JSON.stringify(row.dataset) + ":" + row.data_json);
       } else {
@@ -505,7 +576,9 @@ async function readRuntimeBase({ env }) {
     }
 
     return new Response(
-      '{"state":{' + stateParts.join(",") + '},"chunked":' + JSON.stringify(chunked) + ',"chunkChars":' + RUNTIME_CHUNK_DEFAULT_CHARS + "}",
+      '{"state":{' + stateParts.join(",") + '},"chunked":' + JSON.stringify(chunked) +
+      ',"chunkChars":' + RUNTIME_CHUNK_DEFAULT_CHARS +
+      ',"settingsUpdatedAt":' + JSON.stringify(settingsUpdatedAt) + "}",
       {
         status: 200,
         headers: {

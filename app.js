@@ -158,7 +158,8 @@ const CLOUD_SAVE_SCOPES={
   shoeBox:{datasets:['auditLog'],sections:['shoeBoxSuppliers','nextShoeBoxReceiveVoucherNo','shoeBoxReceiveVoucherFields'],reads:['settings']},
   factorySale:{datasets:['auditLog'],sections:['factorySale'],reads:['settings']}
 };
-let cloudBaselines={},cloudBaselineValues={},cloudNeedsReload=false,cloudReconcilePromise=null;
+let cloudBaselines={},cloudBaselineValues={},cloudNeedsReload=false,cloudReconcilePromise=null,cloudBaselineRefreshPromise=null;
+const CLOUD_TS_BASELINE_RE=/^ts:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const pendingBackgroundSyncScopes=new Map();
 function rememberCloudValues(state){
   for(const [name,value] of Object.entries(state)){
@@ -167,29 +168,41 @@ function rememberCloudValues(state){
     if(name==='settings')for(const root of CLOUD_SETTINGS_ROOTS)cloudBaselineValues['settings/'+root]=JSON.stringify(value[root]);
   }
 }
+function isValidBaselineToken(key,value){
+  if(typeof value!=='string') return false;
+  if(/^[a-f0-9]{64}$/.test(value)) return true;
+  return key==='settings' && CLOUD_TS_BASELINE_RE.test(value);
+}
 function validCloudBaselines(baselines,keys){
-  return baselines && typeof baselines==='object' && keys.every(key=>typeof baselines[key]==='string' && /^[a-f0-9]{64}$/.test(baselines[key]));
+  return baselines && typeof baselines==='object' && keys.every(key=>isValidBaselineToken(key,baselines[key]));
 }
 async function baselineHash(value){
   const encoded=value===undefined?"missing":JSON.stringify(value);
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(encoded));
   return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
 }
-async function computeLocalBaselines(state){
+async function computeLocalBaselines(state, settingsUpdatedAt=null){
   const baselines={};
   for(const name of ['materials','workers','transactions','stockMovements','articles','shopkeepers','bills','auditLog','gasVouchers']){
     if(Object.prototype.hasOwnProperty.call(state,name)) baselines[name]=await baselineHash(state[name]);
   }
   if(state.settings && typeof state.settings==='object'){
-    baselines.settings=await baselineHash(state.settings);
+    const tsToken=typeof settingsUpdatedAt==='string' && settingsUpdatedAt ? 'ts:'+settingsUpdatedAt : null;
+    baselines.settings=(tsToken && CLOUD_TS_BASELINE_RE.test(tsToken)) ? tsToken : await baselineHash(state.settings);
     for(const root of CLOUD_SETTINGS_ROOTS){
       baselines['settings/'+root]=await baselineHash(state.settings[root]);
     }
   }
   return baselines;
 }
-async function normalizeCloudBaselines(payloadBaselines, state){
-  const baselines=payloadBaselines?{...payloadBaselines}:await computeLocalBaselines(state);
+async function normalizeCloudBaselines(payloadBaselines, state, settingsUpdatedAt=null){
+  const baselines=payloadBaselines?{...payloadBaselines}:await computeLocalBaselines(state, settingsUpdatedAt);
+  if(typeof settingsUpdatedAt==='string' && settingsUpdatedAt){
+    const tsToken='ts:'+settingsUpdatedAt;
+    if(CLOUD_TS_BASELINE_RE.test(tsToken) && !isValidBaselineToken('settings', baselines.settings)){
+      baselines.settings=tsToken;
+    }
+  }
   const missingHash=await baselineHash(undefined);
   for(const root of CLOUD_SETTINGS_ROOTS){
     if(!baselines['settings/'+root]){
@@ -229,11 +242,27 @@ function captureCloudState(serialized=false){
 
 async function fetchWithTimeout(url, options={}, timeoutMs=15000){
   if(typeof AbortController!=='function') return fetch(url, options);
+  const externalSignal=options?.signal || null;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(), timeoutMs);
+  let timedOut=false;
+  const onExternalAbort=()=>controller.abort();
+  if(externalSignal){
+    if(externalSignal.aborted){
+      const abortErr=new Error('Request cancelled.');
+      abortErr.name='SnapshotAbortError';
+      throw abortErr;
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, {once:true});
+  }
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();}, timeoutMs);
   try{
     return await fetch(url, {...options, signal:controller.signal});
   }catch(err){
+    if(externalSignal && externalSignal.aborted && !timedOut){
+      const abortErr=new Error('Request cancelled.');
+      abortErr.name='SnapshotAbortError';
+      throw abortErr;
+    }
     if(err && err.name==='AbortError'){
       const timeoutErr=new Error('D1 request timed out.');
       timeoutErr.name='AbortError';
@@ -242,6 +271,7 @@ async function fetchWithTimeout(url, options={}, timeoutMs=15000){
     throw err;
   }finally{
     clearTimeout(timer);
+    if(externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -256,14 +286,30 @@ async function performCloudWrite(snapshot){
     const sections=Object.keys(set).length>0;
     const expected={};
     for(const key of [...scope.reads,...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root)]){
-      if(sections && key==='settings' && !Object.prototype.hasOwnProperty.call(updates,'settings')) continue;
-      if(!cloudBaselines[key])throw new Error('Missing authoritative baseline: '+key);
+      if(sections && key==='settings' && !Object.prototype.hasOwnProperty.call(updates,'settings')){
+        if(typeof cloudBaselines.settings==='string' && CLOUD_TS_BASELINE_RE.test(cloudBaselines.settings)){
+          expected.settings=cloudBaselines.settings;
+        }
+        continue;
+      }
+      if(!cloudBaselines[key]){
+        const err=new Error(key==='settings'
+          ? 'Cloud save conflict: settings baseline requires authoritative reload.'
+          : 'Missing authoritative baseline: '+key);
+        if(key==='settings') err.status=409;
+        throw err;
+      }
       expected[key]=cloudBaselines[key];
     }
     const body={version:1,updates,expected,...(sections?{set}:{})};
-    const res=await fetchWithTimeout(CLOUD_API+'?mode='+(sections?'settings-sections':'patch'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)},20000);
+    const res=await fetchWithTimeout(CLOUD_API+'?mode='+(sections?'settings-sections':'patch'),{method:'PUT',headers:{'Content-Type':'application/json','X-Settings-Cas':'ts'},body:JSON.stringify(body)},20000);
     const payload=await res.json().catch(()=>null);
-    if(!res.ok || payload?.ok!==true || !Array.isArray(payload.saved) || !validCloudBaselines(payload.baselines,[...Object.keys(updates),...Object.keys(set).map(root=>'settings/'+root),...(sections?['settings']:[])]) || [...Object.keys(updates),...(sections?['settings']:[])].some(name=>!payload.saved.includes(name))){
+    const requiredBaselineKeys=[
+      ...Object.keys(updates),
+      ...Object.keys(set).map(root=>'settings/'+root),
+      ...(sections && !payload?.settingsBaselineInvalidated ? ['settings'] : [])
+    ];
+    if(!res.ok || payload?.ok!==true || !Array.isArray(payload.saved) || !validCloudBaselines(payload.baselines,requiredBaselineKeys) || [...Object.keys(updates),...(sections?['settings']:[])].some(name=>!payload.saved.includes(name))){
       const err=new Error((res.status===409||payload?.error==='conflict')?'Cloud save conflict. Reloading authoritative data.':'Cloud save failed: '+res.status);
       err.status=res.status;
       throw err;
@@ -271,13 +317,32 @@ async function performCloudWrite(snapshot){
     Object.assign(cloudBaselines,payload.baselines);
     for(const [name,value] of Object.entries(updates))cloudBaselineValues[name]=JSON.stringify(value);
     for(const [root,value] of Object.entries(set))cloudBaselineValues['settings/'+root]=JSON.stringify(value);
+    if(sections){
+      if(payload.settingsBaselineInvalidated){
+        delete cloudBaselines.settings;
+      }else if(cloudBaselineValues.settings){
+        try{
+          const prevSettings=JSON.parse(cloudBaselineValues.settings);
+          if(prevSettings && typeof prevSettings==='object' && !Array.isArray(prevSettings)){
+            for(const [root,value] of Object.entries(set)) prevSettings[root]=value;
+            cloudBaselineValues.settings=JSON.stringify(prevSettings);
+          }
+        }catch{}
+      }
+    }
     return true;
   }
   const body=typeof snapshot==='string'?snapshot:JSON.stringify(snapshot);
-  const headers={'Content-Type':'application/json'};
+  const headers={'Content-Type':'application/json','X-Settings-Cas':'ts'};
   if(Object.keys(cloudBaselines).length){
     const expected=Object.fromEntries(Object.keys(JSON.parse(body)).map(name=>[name,cloudBaselines[name]]));
-    if(!validCloudBaselines(expected,Object.keys(expected)))throw new Error('Runtime save baselines are incomplete.');
+    if(!validCloudBaselines(expected,Object.keys(expected))){
+      const err=new Error(!cloudBaselines.settings
+        ? 'Cloud save conflict: settings baseline requires authoritative reload.'
+        : 'Runtime save baselines are incomplete.');
+      if(!cloudBaselines.settings) err.status=409;
+      throw err;
+    }
     headers['X-State-Baselines']=JSON.stringify(expected);
   }
   const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{method:'PUT',headers,body},20000);
@@ -288,7 +353,7 @@ async function performCloudWrite(snapshot){
     throw err;
   }
   const parsedBody=typeof snapshot==='string'?JSON.parse(snapshot):snapshot;
-  const baselines=await normalizeCloudBaselines(payload?.baselines, parsedBody);
+  const baselines=await normalizeCloudBaselines(payload?.baselines, parsedBody, payload?.updatedAt || null);
   if(payload?.ok!==true || !validCloudBaselines(baselines,Object.keys(parsedBody)))throw new Error('Invalid cloud save confirmation.');
   cloudBaselines=baselines;
   rememberCloudValues(parsedBody);
@@ -417,9 +482,12 @@ function autoDetectSaveScope(){
 
 async function refreshAuthoritativeBaselines(scopeName=null){
   try{
-    const payload=await fetchRuntimeCloudPayload(15000);
+    if(!cloudBaselineRefreshPromise){
+      cloudBaselineRefreshPromise=fetchRuntimeCloudPayload(15000).finally(()=>{cloudBaselineRefreshPromise=null;});
+    }
+    const payload=await cloudBaselineRefreshPromise;
     if(!payload?.state) return false;
-    const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
+    const baselines=await normalizeCloudBaselines(payload.baselines, payload.state, payload.settingsUpdatedAt || null);
     
     Object.assign(cloudBaselines, baselines);
     rememberCloudValues(payload.state);
@@ -623,7 +691,7 @@ async function reconcileCloudAfterCriticalRollback(){
       const droppedPending=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc);
       const payload=await fetchRuntimeCloudPayload(15000);
       if(!isCompleteCloudState(payload?.state))throw new Error('Invalid authoritative reload.');
-      const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
+      const baselines=await normalizeCloudBaselines(payload.baselines, payload.state, payload.settingsUpdatedAt || null);
       applyCloudState(payload.state);cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
       cloudSavedRevision=cloudChangeRevision;deferredCloudSync=false;cloudNeedsReload=false;
       if(droppedPending.length>0){
@@ -666,12 +734,76 @@ function isCompleteCloudState(state){
 }
 
 async function fetchRuntimeCloudPayload(timeoutMs=15000){
-  const maxSnapshotAttempts=3;
+  const maxSnapshotAttempts=5;
+  const maxChunkRetries=2;
+  const chunkRetryDelays=[300, 800];
+  const retryableStatuses=new Set([408, 429, 500, 502, 503, 504]);
   const maxConcurrency=4;
   const encoder=new TextEncoder();
 
+  const waitWithSignal=(ms, signal)=>new Promise((resolve, reject)=>{
+    if(signal && signal.aborted){
+      const err=new Error('Request cancelled.');
+      err.name='SnapshotAbortError';
+      reject(err);
+      return;
+    }
+    let timer=null;
+    const onAbort=()=>{
+      clearTimeout(timer);
+      const err=new Error('Request cancelled.');
+      err.name='SnapshotAbortError';
+      reject(err);
+    };
+    timer=setTimeout(()=>{
+      if(signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if(signal) signal.addEventListener('abort', onAbort, {once:true});
+  });
+
+  const isTransientError=(err)=>{
+    if(!err || err.name==='SnapshotAbortError') return false;
+    if(err.name==='AbortError') return true;
+    if(typeof err.status==='number') return retryableStatuses.has(err.status);
+    const msg=String(err.message||'').toLowerCase();
+    return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed') || msg.includes('timed out');
+  };
+
+  const fetchWithRetry=async(url, signal)=>{
+    let lastErr=null;
+    for(let attempt=0; attempt<=maxChunkRetries; attempt++){
+      if(signal && signal.aborted){
+        const err=new Error('Request cancelled.');
+        err.name='SnapshotAbortError';
+        throw err;
+      }
+      if(attempt>0){
+        await waitWithSignal(chunkRetryDelays[attempt-1] || 800, signal);
+      }
+      try{
+        const res=await fetchWithTimeout(url, {cache:'no-store', ...(signal ? {signal} : {})}, timeoutMs);
+        if(retryableStatuses.has(res.status)){
+          const err=new Error('Cloud load failed: '+res.status);
+          err.status=res.status;
+          throw err;
+        }
+        return res;
+      }catch(err){
+        if(err && err.name==='SnapshotAbortError') throw err;
+        lastErr=err;
+        if(attempt>=maxChunkRetries || !isTransientError(err)) throw err;
+      }
+    }
+    throw lastErr || new Error('Cloud load failed.');
+  };
+
   for(let snapshotAttempt=0; snapshotAttempt<maxSnapshotAttempts; snapshotAttempt++){
-    const baseRes=await fetchWithTimeout(CLOUD_API+'?mode=runtime-base',{cache:'no-store'},timeoutMs);
+    if(snapshotAttempt>0){
+      await waitWithSignal(Math.min(250 * snapshotAttempt, 1000), null);
+    }
+
+    const baseRes=await fetchWithRetry(CLOUD_API+'?mode=runtime-base', null);
     if(!baseRes.ok) throw new Error('Cloud load failed: '+baseRes.status);
     const basePayload=await baseRes.json();
     if(basePayload && basePayload.empty) return { empty:true };
@@ -681,8 +813,10 @@ async function fetchRuntimeCloudPayload(timeoutMs=15000){
 
     const state={...basePayload.state};
     const chunked=Array.isArray(basePayload.chunked)?basePayload.chunked:[];
-    const chunkChars=Number.isSafeInteger(basePayload.chunkChars) && basePayload.chunkChars>0 ? basePayload.chunkChars : 350000;
+    const chunkChars=Number.isSafeInteger(basePayload.chunkChars) && basePayload.chunkChars>0 ? basePayload.chunkChars : 200000;
+    let settingsUpdatedAt=typeof basePayload.settingsUpdatedAt==='string' && basePayload.settingsUpdatedAt ? basePayload.settingsUpdatedAt : null;
     let staleSnapshot=false;
+    const snapshotAbort=typeof AbortController==='function' ? new AbortController() : null;
 
     for(const item of chunked){
       if(!item || typeof item.dataset!=='string' || !item.dataset ||
@@ -691,13 +825,14 @@ async function fetchRuntimeCloudPayload(timeoutMs=15000){
          typeof item.updatedAt!=='string' || !item.updatedAt){
         throw new Error('Invalid chunked dataset manifest.');
       }
+      if(item.dataset==='settings') settingsUpdatedAt=item.updatedAt;
 
       const chunkCount=Math.ceil(item.chars/chunkChars);
       const parts=new Array(chunkCount);
       let nextIndex=0;
 
       const worker=async()=>{
-        while(!staleSnapshot){
+        while(!staleSnapshot && !(snapshotAbort && snapshotAbort.signal.aborted)){
           const idx=nextIndex++;
           if(idx>=chunkCount) break;
           const offset=idx*chunkChars+1;
@@ -707,17 +842,31 @@ async function fetchRuntimeCloudPayload(timeoutMs=15000){
             +'&offset='+offset
             +'&limit='+limit
             +'&expectedUpdatedAt='+encodeURIComponent(item.updatedAt);
-          const chunkRes=await fetchWithTimeout(chunkUrl,{cache:'no-store'},timeoutMs);
+
+          let chunkRes;
+          try{
+            chunkRes=await fetchWithRetry(chunkUrl, snapshotAbort ? snapshotAbort.signal : null);
+          }catch(err){
+            if(err && err.name==='SnapshotAbortError' && staleSnapshot) return;
+            if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
+            throw err;
+          }
+
           if(chunkRes.status===409){
             let errBody=null;
             try{ errBody=await chunkRes.json(); }catch{}
             if(errBody && errBody.error==='stale_snapshot'){
               staleSnapshot=true;
+              if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
               return;
             }
+            if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
             throw new Error('Cloud load failed: 409');
           }
-          if(!chunkRes.ok) throw new Error('Cloud load failed: '+chunkRes.status);
+          if(!chunkRes.ok){
+            if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
+            throw new Error('Cloud load failed: '+chunkRes.status);
+          }
 
           const hdrUpdatedAt=chunkRes.headers.get('X-Row-Updated-At');
           const hdrChars=chunkRes.headers.get('X-Total-Chars');
@@ -726,11 +875,15 @@ async function fetchRuntimeCloudPayload(timeoutMs=15000){
              (hdrChars && Number(hdrChars)!==item.chars) ||
              (hdrBytes && Number(hdrBytes)!==item.bytes)){
             staleSnapshot=true;
+            if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
             return;
           }
 
           const chunkText=await chunkRes.text();
-          if(!chunkText) throw new Error('Cloud chunk response was empty.');
+          if(!chunkText){
+            if(snapshotAbort && !snapshotAbort.signal.aborted) snapshotAbort.abort();
+            throw new Error('Cloud chunk response was empty.');
+          }
           parts[idx]=chunkText;
         }
       };
@@ -754,7 +907,7 @@ async function fetchRuntimeCloudPayload(timeoutMs=15000){
     if(!isCompleteCloudState(state)){
       throw new Error('Cloud response contains an incomplete or invalid application state.');
     }
-    return { state };
+    return { state, settingsUpdatedAt };
   }
 
   throw new Error('Cloud state changed repeatedly during chunked load.');
@@ -785,7 +938,7 @@ async function hydrateCloud(startupLocalSignature, { retryDelays=[1000, 2000, 40
           }
           // D1 is authoritative whenever a valid cloud state exists. This prevents
           // stale LocalStorage/RAM state from overwriting production during startup.
-          const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
+          const baselines=await normalizeCloudBaselines(payload.baselines, payload.state, payload.settingsUpdatedAt || null);
           applyCloudState(payload.state);
           cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
           cloudStateApplied=true;
