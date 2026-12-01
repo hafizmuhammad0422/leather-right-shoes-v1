@@ -448,13 +448,170 @@ async function appendBackup({ env }, body) {
   }
 }
 
+const RUNTIME_INLINE_LIMIT = 350000;
+const RUNTIME_CHUNK_MAX_CHARS = 500000;
+const RUNTIME_CHUNK_DEFAULT_CHARS = 350000;
+
+async function readRuntimeBase({ env }) {
+  try {
+    const rows = await env.DB
+      .prepare(
+        `SELECT dataset, updated_at, length(data_json) AS chars,
+                length(CAST(data_json AS BLOB)) AS bytes,
+                CASE WHEN length(data_json) <= ? THEN data_json ELSE NULL END AS data_json
+         FROM app_state
+         WHERE dataset IN (${RUNTIME_DATASETS.map(() => "?").join(",")})`
+      )
+      .bind(RUNTIME_INLINE_LIMIT, ...RUNTIME_DATASETS)
+      .all();
+
+    const results = rows.results || [];
+    const found = new Set(results.map((row) => row.dataset));
+    const missing = RUNTIME_DATASETS.filter((dataset) => !found.has(dataset));
+
+    if (found.size === 0) {
+      return json({ empty: true });
+    }
+    if (missing.length > 0) {
+      return json(
+        {
+          error: "incomplete",
+          message: "Cloud application state is incomplete. Local data was not changed.",
+          missing,
+        },
+        409
+      );
+    }
+
+    const stateParts = [];
+    const chunked = [];
+    for (const row of results) {
+      if (row.data_json !== null) {
+        stateParts.push(JSON.stringify(row.dataset) + ":" + row.data_json);
+      } else {
+        const chars = Number(row.chars);
+        const bytes = Number(row.bytes);
+        if (!Number.isSafeInteger(chars) || chars < 1 || !Number.isSafeInteger(bytes) || bytes < 1 ||
+            typeof row.updated_at !== "string" || !row.updated_at) {
+          throw new Error(`Invalid metadata for chunked dataset "${row.dataset}".`);
+        }
+        chunked.push({
+          dataset: row.dataset,
+          chars,
+          bytes,
+          updatedAt: row.updated_at,
+        });
+      }
+    }
+
+    return new Response(
+      '{"state":{' + stateParts.join(",") + '},"chunked":' + JSON.stringify(chunked) + ',"chunkChars":' + RUNTIME_CHUNK_DEFAULT_CHARS + "}",
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      }
+    );
+  } catch (error) {
+    console.error("GET /api/state?mode=runtime-base failed:", error);
+    return json(
+      { error: "Cloud database read failed. Local data was not changed." },
+      500
+    );
+  }
+}
+
+async function readRuntimeChunk({ env, request }) {
+  const params = new URL(request.url).searchParams;
+  const dataset = params.get("dataset");
+  const offsetRaw = params.get("offset");
+  const limitRaw = params.get("limit");
+  const expectedUpdatedAt = params.get("expectedUpdatedAt");
+
+  const offset = /^\d+$/.test(offsetRaw || "") ? Number(offsetRaw) : NaN;
+  const limit = /^\d+$/.test(limitRaw || "") ? Number(limitRaw) : NaN;
+
+  if (!RUNTIME_DATASETS.includes(dataset) ||
+      !Number.isSafeInteger(offset) || offset < 1 ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > RUNTIME_CHUNK_MAX_CHARS ||
+      typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) {
+    return json({ error: "Invalid runtime chunk parameters." }, 400);
+  }
+
+  try {
+    const row = await env.DB
+      .prepare(
+        `SELECT updated_at, length(data_json) AS chars,
+                length(CAST(data_json AS BLOB)) AS bytes,
+                CASE WHEN updated_at = ? THEN substr(data_json, ?, ?) ELSE NULL END AS chunk
+         FROM app_state
+         WHERE dataset = ?`
+      )
+      .bind(expectedUpdatedAt, offset, limit, dataset)
+      .first();
+
+    if (!row) {
+      return json(
+        {
+          error: "incomplete",
+          message: "Cloud application state is incomplete. Local data was not changed.",
+          missing: [dataset],
+        },
+        409
+      );
+    }
+
+    if (row.updated_at !== expectedUpdatedAt) {
+      return json(
+        {
+          error: "stale_snapshot",
+          message: "Cloud state changed during chunked load. Retry from base.",
+          updatedAt: row.updated_at,
+        },
+        409
+      );
+    }
+
+    const totalChars = Number(row.chars);
+    const totalBytes = Number(row.bytes);
+    if (!Number.isSafeInteger(totalChars) || offset > totalChars) {
+      return json({ error: "Chunk offset out of range." }, 400);
+    }
+    if (typeof row.chunk !== "string" || !row.chunk.length) {
+      return json({ error: "Empty runtime chunk." }, 500);
+    }
+
+    return new Response(row.chunk, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Row-Updated-At": row.updated_at,
+        "X-Total-Chars": String(totalChars),
+        "X-Total-Bytes": String(totalBytes),
+      },
+    });
+  } catch (error) {
+    console.error("GET /api/state?mode=runtime-chunk failed:", error);
+    return json(
+      { error: "Cloud database read failed. Local data was not changed." },
+      500
+    );
+  }
+}
+
 export async function onRequestGet({ env, request }) {
   if (!env?.DB) {
     return json({ error: "D1 binding DB is not configured." }, 500);
   }
 
-  if (stateMode(request) === "backups") return readBackups({ env, request });
-  const datasets = stateMode(request) === "runtime" ? RUNTIME_DATASETS : DATASETS;
+  const mode = stateMode(request);
+  if (mode === "backups") return readBackups({ env, request });
+  if (mode === "runtime-base") return readRuntimeBase({ env });
+  if (mode === "runtime-chunk") return readRuntimeChunk({ env, request });
+  const datasets = mode === "runtime" ? RUNTIME_DATASETS : DATASETS;
   const wantBaselines = new URL(request.url).searchParams.get("baselines") === "1";
 
   try {

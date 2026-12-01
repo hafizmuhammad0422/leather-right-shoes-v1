@@ -417,9 +417,7 @@ function autoDetectSaveScope(){
 
 async function refreshAuthoritativeBaselines(scopeName=null){
   try{
-    const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
-    if(!res.ok) return false;
-    const payload=await res.json();
+    const payload=await fetchRuntimeCloudPayload(15000);
     if(!payload?.state) return false;
     const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
     
@@ -623,10 +621,8 @@ async function reconcileCloudAfterCriticalRollback(){
     try{
       await cloudWriteChain;
       const droppedPending=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc);
-      const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
-      if(!res.ok)throw new Error('Authoritative reload failed: '+res.status);
-      const payload=await res.json();
-      if(!isCompleteCloudState(payload.state))throw new Error('Invalid authoritative reload.');
+      const payload=await fetchRuntimeCloudPayload(15000);
+      if(!isCompleteCloudState(payload?.state))throw new Error('Invalid authoritative reload.');
       const baselines=await normalizeCloudBaselines(payload.baselines, payload.state);
       applyCloudState(payload.state);cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
       cloudSavedRevision=cloudChangeRevision;deferredCloudSync=false;cloudNeedsReload=false;
@@ -669,6 +665,101 @@ function isCompleteCloudState(state){
   return arrayDatasets.every(name=>Array.isArray(state[name]));
 }
 
+async function fetchRuntimeCloudPayload(timeoutMs=15000){
+  const maxSnapshotAttempts=3;
+  const maxConcurrency=4;
+  const encoder=new TextEncoder();
+
+  for(let snapshotAttempt=0; snapshotAttempt<maxSnapshotAttempts; snapshotAttempt++){
+    const baseRes=await fetchWithTimeout(CLOUD_API+'?mode=runtime-base',{cache:'no-store'},timeoutMs);
+    if(!baseRes.ok) throw new Error('Cloud load failed: '+baseRes.status);
+    const basePayload=await baseRes.json();
+    if(basePayload && basePayload.empty) return { empty:true };
+    if(!basePayload || !basePayload.state || typeof basePayload.state!=='object' || Array.isArray(basePayload.state)){
+      throw new Error('Cloud response is empty or invalid.');
+    }
+
+    const state={...basePayload.state};
+    const chunked=Array.isArray(basePayload.chunked)?basePayload.chunked:[];
+    const chunkChars=Number.isSafeInteger(basePayload.chunkChars) && basePayload.chunkChars>0 ? basePayload.chunkChars : 350000;
+    let staleSnapshot=false;
+
+    for(const item of chunked){
+      if(!item || typeof item.dataset!=='string' || !item.dataset ||
+         !Number.isSafeInteger(item.chars) || item.chars<1 ||
+         !Number.isSafeInteger(item.bytes) || item.bytes<1 ||
+         typeof item.updatedAt!=='string' || !item.updatedAt){
+        throw new Error('Invalid chunked dataset manifest.');
+      }
+
+      const chunkCount=Math.ceil(item.chars/chunkChars);
+      const parts=new Array(chunkCount);
+      let nextIndex=0;
+
+      const worker=async()=>{
+        while(!staleSnapshot){
+          const idx=nextIndex++;
+          if(idx>=chunkCount) break;
+          const offset=idx*chunkChars+1;
+          const limit=Math.min(chunkChars, item.chars-(offset-1));
+          const chunkUrl=CLOUD_API+'?mode=runtime-chunk'
+            +'&dataset='+encodeURIComponent(item.dataset)
+            +'&offset='+offset
+            +'&limit='+limit
+            +'&expectedUpdatedAt='+encodeURIComponent(item.updatedAt);
+          const chunkRes=await fetchWithTimeout(chunkUrl,{cache:'no-store'},timeoutMs);
+          if(chunkRes.status===409){
+            let errBody=null;
+            try{ errBody=await chunkRes.json(); }catch{}
+            if(errBody && errBody.error==='stale_snapshot'){
+              staleSnapshot=true;
+              return;
+            }
+            throw new Error('Cloud load failed: 409');
+          }
+          if(!chunkRes.ok) throw new Error('Cloud load failed: '+chunkRes.status);
+
+          const hdrUpdatedAt=chunkRes.headers.get('X-Row-Updated-At');
+          const hdrChars=chunkRes.headers.get('X-Total-Chars');
+          const hdrBytes=chunkRes.headers.get('X-Total-Bytes');
+          if((hdrUpdatedAt && hdrUpdatedAt!==item.updatedAt) ||
+             (hdrChars && Number(hdrChars)!==item.chars) ||
+             (hdrBytes && Number(hdrBytes)!==item.bytes)){
+            staleSnapshot=true;
+            return;
+          }
+
+          const chunkText=await chunkRes.text();
+          if(!chunkText) throw new Error('Cloud chunk response was empty.');
+          parts[idx]=chunkText;
+        }
+      };
+
+      const workerCount=Math.min(maxConcurrency, chunkCount);
+      await Promise.all(Array.from({length:workerCount},()=>worker()));
+      if(staleSnapshot) break;
+
+      if(parts.some(p=>typeof p!=='string' || !p.length)){
+        throw new Error('Missing cloud state chunk for '+item.dataset);
+      }
+
+      const fullJson=parts.join('');
+      if(encoder.encode(fullJson).byteLength!==item.bytes){
+        throw new Error('Cloud chunked dataset byte-length mismatch for '+item.dataset);
+      }
+      state[item.dataset]=JSON.parse(fullJson);
+    }
+
+    if(staleSnapshot) continue;
+    if(!isCompleteCloudState(state)){
+      throw new Error('Cloud response contains an incomplete or invalid application state.');
+    }
+    return { state };
+  }
+
+  throw new Error('Cloud state changed repeatedly during chunked load.');
+}
+
 async function hydrateCloud(startupLocalSignature, { retryDelays=[1000, 2000, 4000] }={}){
   let cloudStateApplied=false;
   let cloudConnectionVerified=false;
@@ -681,9 +772,7 @@ async function hydrateCloud(startupLocalSignature, { retryDelays=[1000, 2000, 40
         await new Promise(resolve=>setTimeout(resolve, retryDelays[attempt-1]||1000));
       }
       try{
-        const res=await fetchWithTimeout(RUNTIME_CLOUD_API,{cache:'no-store'},15000);
-        if(!res.ok) throw new Error('Cloud load failed: '+res.status);
-        const payload=await res.json();
+        const payload=await fetchRuntimeCloudPayload(15000);
 
         if(payload && payload.state){
           if(!isCompleteCloudState(payload.state)){
