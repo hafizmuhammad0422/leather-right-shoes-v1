@@ -158,9 +158,16 @@ const CLOUD_SAVE_SCOPES={
   shoeBox:{datasets:['auditLog'],sections:['shoeBoxSuppliers','nextShoeBoxReceiveVoucherNo','shoeBoxReceiveVoucherFields'],reads:['settings']},
   factorySale:{datasets:['auditLog'],sections:['factorySale'],reads:['settings']}
 };
-let cloudBaselines={},cloudBaselineValues={},cloudNeedsReload=false,cloudReconcilePromise=null,cloudBaselineRefreshPromise=null;
+let cloudBaselines={},cloudBaselineValues={},cloudNeedsReload=false,cloudReconcilePromise=null,cloudBaselineRefreshPromise=null,cloudReconnectTimer=null,cloudReconcileRetryTimer=null,backgroundSyncToken=0;
 const CLOUD_TS_BASELINE_RE=/^ts:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const CLOUD_RETRYABLE_STATUSES=new Set([408,429,500,502,503,504]);
 const pendingBackgroundSyncScopes=new Map();
+function isTransientCloudError(err){
+  if(!err) return false;
+  if(typeof err.status==='number') return CLOUD_RETRYABLE_STATUSES.has(err.status);
+  const msg=String(err.message||'').toLowerCase();
+  return err.name==='AbortError' || msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network') || msg.includes('load failed') || msg.includes('timed out');
+}
 function rememberCloudValues(state){
   for(const [name,value] of Object.entries(state)){
     if(name==='backups')continue;
@@ -371,7 +378,7 @@ function scheduleCloudRetry(scope=null, desc=null){
   if(scope!==null || desc!==null){
     const key=scope||'__runtime__';
     const prev=pendingBackgroundSyncScopes.get(key);
-    pendingBackgroundSyncScopes.set(key,{scope:scope||null,desc:desc||prev?.desc||'Voucher'});
+    pendingBackgroundSyncScopes.set(key,{scope:scope||null,desc:desc||prev?.desc||'Voucher',token:prev?.token||++backgroundSyncToken});
   }
   clearTimeout(cloudRetryTimer);
   cloudRetryCount=Math.min(cloudRetryCount+1,6);
@@ -385,14 +392,16 @@ function scheduleCloudRetry(scope=null, desc=null){
       for(const [key, entry] of entries){
         const ok=await saveCriticalCloudState(entry.scope,{nonBlocking:true});
         if(ok){
-          pendingBackgroundSyncScopes.delete(key);
+          const latest=pendingBackgroundSyncScopes.get(key);
+          if(!latest || latest.token===entry.token) pendingBackgroundSyncScopes.delete(key);
         }else{
           allOk=false;
         }
       }
       if(allOk && pendingBackgroundSyncScopes.size===0){
         cloudRetryCount=0;
-        setD1SafeIndicator('ok');
+        setD1SafeIndicator(hasUnsavedCloudChanges() ? 'busy' : 'ok');
+        if(hasUnsavedCloudChanges() && !criticalCloudSaveActive) setTimeout(()=>scheduleCloudSync(false),0);
       }else if(cloudRetryCount>=3){
         const labels=[...pendingBackgroundSyncScopes.values()].map(x=>x.desc).join(', ');
         toast(`Warning: ${labels||'Pending voucher'} has not synced to D1 yet. Please keep this page open until saved.`);
@@ -415,15 +424,38 @@ async function syncCloudNow(snapshot, revision){
 
   // If this is a retry/manual flush, save the latest state/revision.
   const requestRevision=Number.isFinite(revision) ? revision : cloudChangeRevision;
-  const frozenSnapshot=snapshot || captureCloudState();
+  const detectedScope=!snapshot ? autoDetectSaveScope() : null;
+  let frozenSnapshot=snapshot || (detectedScope ? capturePartialCloudState(detectedScope) : captureCloudState());
 
   try{
-    await enqueueCloudWrite(frozenSnapshot);
+    for(let attempt=0; attempt<2; attempt++){
+      try{
+        await enqueueCloudWrite(frozenSnapshot);
+        break;
+      }catch(writeErr){
+        const msg=String(writeErr?.message||'').toLowerCase();
+        const isConflict=msg.includes('conflict') || writeErr?.status===409;
+        if(attempt===0 && isConflict && cloudReady){
+          const scopeForRefresh=frozenSnapshot?.scope || autoDetectSaveScope();
+          const refreshed=await refreshAuthoritativeBaselines(scopeForRefresh);
+          if(refreshed){
+            const retryScope=scopeForRefresh || autoDetectSaveScope();
+            frozenSnapshot=retryScope ? capturePartialCloudState(retryScope) : captureCloudState();
+            continue;
+          }
+        }
+        if(attempt===0 && isTransientCloudError(writeErr) && cloudReady && !cloudNeedsReload){
+          await new Promise(resolve=>setTimeout(resolve,400));
+          continue;
+        }
+        throw writeErr;
+      }
+    }
     cloudSavedRevision=Math.max(cloudSavedRevision, requestRevision);
     cloudRetryCount=0;
     clearTimeout(cloudRetryTimer);
     cloudRetryTimer=null;
-    setD1SafeIndicator('ok');
+    setD1SafeIndicator((pendingBackgroundSyncScopes.size || hasUnsavedCloudChanges()) ? 'busy' : 'ok');
 
     // If a newer change appeared while this request was in flight, flush it too.
     if(hasUnsavedCloudChanges() && !criticalCloudSaveActive){
@@ -433,7 +465,7 @@ async function syncCloudNow(snapshot, revision){
   }catch(e){
     console.error('Cloud sync failed',e);
     setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
-    toast('Cloud save failed. Retrying automatically; do not close the app yet.');
+    if(cloudRetryCount>=1) toast('Cloud save failed. Retrying automatically; do not close the app yet.');
     if(!cloudNeedsReload)scheduleCloudRetry();
     return false;
   }
@@ -582,18 +614,28 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
   if(cloudHydrationPromise && !cloudReady){
     try{ await cloudHydrationPromise; }catch(_e){}
   }
+  if(!nonBlocking && criticalCloudSaveActive){
+    const deadline=Date.now()+20000;
+    while(criticalCloudSaveActive && Date.now()<deadline){
+      await cloudWriteChain.catch(()=>false);
+      if(criticalCloudSaveActive) await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  }
   if(!cloudReady || cloudNeedsReload || (!nonBlocking && criticalCloudSaveActive)){
     if(!nonBlocking){
       if(!cloudReady){
         toast('D1 sync is connecting. Please wait a moment before saving.');
       }else if(cloudNeedsReload){
         toast('D1 authoritative reload is required. Please wait.');
+      }else{
+        toast('Another D1 save is in progress. Please try again.');
       }
     }
     return false;
   }
   clearTimeout(cloudSyncTimer);
   cloudSyncTimer=null;
+  setD1SafeIndicator('busy');
   if(!nonBlocking){
     criticalCloudSaveActive=true;
     setCriticalUiLock(true);
@@ -602,7 +644,8 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
   const targetScope=scopeName || autoDetectSaveScope();
   const revision=++cloudChangeRevision;
   let ok=false;
-  for(let attempt=0; attempt<2; attempt++){
+  const maxAttempts=nonBlocking ? 2 : 3;
+  for(let attempt=0; attempt<maxAttempts; attempt++){
     try{
       const snapshot=targetScope?capturePartialCloudState(targetScope):captureCloudState(true);
       await enqueueCloudWrite(snapshot);
@@ -616,15 +659,14 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
       console.warn(`Critical cloud save attempt ${attempt+1} failed:`, e?.message||e);
       const msg=String(e?.message||'').toLowerCase();
       const isConflict=msg.includes('conflict') || e?.status===409;
-      const isTransientNetwork=!e?.status && (e?.name==='AbortError' || msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('load failed'));
       if(attempt===0 && isConflict && cloudReady){
         const refreshed=await refreshAuthoritativeBaselines(targetScope);
         if(refreshed){
           continue;
         }
       }
-      if(attempt===0 && isTransientNetwork && cloudReady && !cloudNeedsReload){
-        await new Promise(resolve=>setTimeout(resolve, 300));
+      if(attempt+1<maxAttempts && isTransientCloudError(e) && cloudReady && !cloudNeedsReload){
+        await new Promise(resolve=>setTimeout(resolve, attempt===0 ? 350 : 900));
         continue;
       }
       console.error('Critical cloud save failed permanently', e);
@@ -646,35 +688,40 @@ async function saveCriticalCloudState(scopeName=null, { nonBlocking=false }={}){
   const shouldFlush=deferredCloudSync;
   deferredCloudSync=false;
 
-  // IMPORTANT: on failure the caller must rollback first, then call
-  // reconcileCloudAfterCriticalRollback(). Never capture the failed mutation here.
-  if(ok && (shouldFlush || hasUnsavedCloudChanges())){
-    setTimeout(()=>scheduleCloudSync(false),0);
+  if(ok){
+    setD1SafeIndicator(!cloudReady || cloudNeedsReload ? 'bad' : (pendingBackgroundSyncScopes.size || cloudRetryTimer) ? 'retrying' : (shouldFlush || hasUnsavedCloudChanges()) ? 'busy' : 'ok');
+    if(shouldFlush || hasUnsavedCloudChanges()){
+      setTimeout(()=>scheduleCloudSync(false),0);
+    }
+  }else if(nonBlocking){
+    setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
+  }else{
+    setD1SafeIndicator('bad');
   }
   return ok;
 }
 
 async function syncVoucherInBackground(scope, voucherDesc='Voucher'){
   const scopeKey=scope||'__runtime__';
-  pendingBackgroundSyncScopes.set(scopeKey,{scope:scope||null,desc:voucherDesc});
+  const token=++backgroundSyncToken;
+  pendingBackgroundSyncScopes.set(scopeKey,{scope:scope||null,desc:voucherDesc,token});
   setD1SafeIndicator('busy');
   try{
     const ok=await saveCriticalCloudState(scope, { nonBlocking:true });
     if(ok){
-      pendingBackgroundSyncScopes.delete(scopeKey);
-      setD1SafeIndicator(pendingBackgroundSyncScopes.size?'busy':'ok');
+      const latest=pendingBackgroundSyncScopes.get(scopeKey);
+      if(!latest || latest.token===token) pendingBackgroundSyncScopes.delete(scopeKey);
+      setD1SafeIndicator((pendingBackgroundSyncScopes.size || hasUnsavedCloudChanges())?'busy':'ok');
     }else{
       setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
       console.warn(`Background sync for ${voucherDesc} queued/deferred; retrying automatically.`);
-      toast(`${voucherDesc} is pending D1 sync (retrying). Please wait before refreshing.`);
-      if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
+      if(cloudReady && !cloudNeedsReload && !cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
     }
     return ok;
   }catch(err){
     setD1SafeIndicator(cloudReady && !cloudNeedsReload ? 'retrying' : 'bad');
     console.warn(`Background sync error for ${voucherDesc}:`, err?.message||err);
-    toast(`${voucherDesc} failed to sync to D1 (retrying). Please wait before refreshing.`);
-    if(!cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
+    if(cloudReady && !cloudNeedsReload && !cloudRetryTimer) scheduleCloudRetry(scope, voucherDesc);
     return false;
   }
 }
@@ -684,6 +731,7 @@ async function reconcileCloudAfterCriticalRollback(){
   if(cloudReconcilePromise)return cloudReconcilePromise;
   cloudNeedsReload=true;
   clearTimeout(cloudSyncTimer);clearTimeout(cloudRetryTimer);cloudRetryTimer=null;
+  clearTimeout(cloudReconcileRetryTimer);cloudReconcileRetryTimer=null;
   cloudReconcilePromise=(async()=>{
     setCriticalUiLock(true);
     try{
@@ -694,14 +742,23 @@ async function reconcileCloudAfterCriticalRollback(){
       const baselines=await normalizeCloudBaselines(payload.baselines, payload.state, payload.settingsUpdatedAt || null);
       applyCloudState(payload.state);cloudBaselines=baselines;rememberCloudValues(getCurrentState(false));
       cloudSavedRevision=cloudChangeRevision;deferredCloudSync=false;cloudNeedsReload=false;
+      hideD1ReconnectBanner();
+      setD1SafeIndicator('ok');
       if(droppedPending.length>0){
         pendingBackgroundSyncScopes.clear();
-        setD1SafeIndicator('bad');
         console.warn('Authoritative D1 reload interrupted pending background saves:', droppedPending);
         toast('Warning: Cloud reload interrupted unsaved background item(s): '+droppedPending.join(', ')+'. Please verify them.');
       }
       render();return true;
-    }catch(error){console.error('Cloud reconciliation failed',error);toast('D1 reload is required before more saves. Reload when the connection is available.');return false;}
+    }catch(error){
+      console.error('Cloud reconciliation failed',error);
+      setD1SafeIndicator('bad');
+      showD1ReconnectBanner();
+      clearTimeout(cloudReconcileRetryTimer);
+      cloudReconcileRetryTimer=setTimeout(()=>{cloudReconcileRetryTimer=null;if(cloudNeedsReload && !cloudReconcilePromise)reconcileCloudAfterCriticalRollback();},5000);
+      toast('D1 reload is required before more saves. Retrying automatically...');
+      return false;
+    }
     finally{setCriticalUiLock(false);cloudReconcilePromise=null;}
   })();
   return cloudReconcilePromise;
@@ -2080,7 +2137,7 @@ function updateTopbar(){
     if(settings.ownerPhoto){ ownerImg.src=settings.ownerPhoto; ownerImg.style.display='block'; ownerPlaceholder.style.display='none'; }
     else { ownerImg.style.display='none'; ownerPlaceholder.style.display='flex'; }
   }
-  setD1SafeIndicator(!cloudReady ? 'bad' : (cloudRetryTimer || pendingBackgroundSyncScopes.size) ? 'retrying' : hasUnsavedCloudChanges() ? 'busy' : 'ok');
+  setD1SafeIndicator((!cloudReady || cloudNeedsReload) ? 'bad' : (cloudRetryTimer || cloudRetryCount>0) ? 'retrying' : (pendingBackgroundSyncScopes.size || hasUnsavedCloudChanges() || criticalCloudSaveActive) ? 'busy' : 'ok');
 }
 
 function updateClock(){
@@ -3258,12 +3315,12 @@ function showUpperVoucher(v,saved=true,mode='weekly'){
         ${mode==='individual'?slRoleVoucherHtml(v,mode):upperVoucherHtml(v)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
     </div>`);
-  document.getElementById('upperVoucherPrint').onclick=()=>mode==='individual'||v.laminationRoleVersion===1?slRolePrintVoucher(v,mode):directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
+  document.getElementById('upperVoucherPrint').onclick=()=>mode==='individual'||v.laminationRoleVersion===1?slRolePrintVoucher(v,mode):directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','voucher-'+(v.voucherNo||'lamination')+'.png',upperVoucherCategoryTitle(v)+' Voucher #'+(v.voucherNo||''));document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(v.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(v.id));
   document.getElementById('upperVoucherClose').onclick=()=>{closeModal();render();};
@@ -4982,12 +5039,12 @@ function showUpperVoucher(v,saved=true){
         ${upperVoucherHtml(v)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
     </div>`);
-  document.getElementById('upperVoucherPrint').onclick=()=>directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
+  document.getElementById('upperVoucherPrint').onclick=()=>directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','voucher-'+(v.voucherNo||'voucher')+'.png',upperVoucherCategoryTitle(v)+' Voucher #'+(v.voucherNo||''));document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(v.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(v.id));
   document.getElementById('upperVoucherClose').onclick=()=>{closeModal();render();};
@@ -6697,8 +6754,9 @@ function openShoeSoleReceiveVoucherModal(supplierIndex,purchaseIds,autoPrint=fal
   const html=renderShoeSoleVoucherPreview(supplierIndex,rows.map(p=>String(p.id)),rowData.notes);
   modal(`<h3>${esc(shoeSoleSupplierDisplayName(supplier,supplierIndex))} — Receive Voucher</h3>
     <div style="max-height:520px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:8px;">${html}</div>
-    <div class="modal-actions"><button type="button" class="btn blue" id="wfm_sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="wfm_sssVoucherClose" data-i18n=ui_Close>Close</button></div>`);
+    <div class="modal-actions"><button type="button" class="btn blue" id="wfm_sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="wfm_sssVoucherShare">Share</button><button type="button" class="btn ghost" id="wfm_sssVoucherClose" data-i18n=ui_Close>Close</button></div>`);
   document.getElementById('wfm_sssVoucherClose').onclick=closeModal;
+  document.getElementById('wfm_sssVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#wfm_sssReceiveVoucherPrint','wfm-voucher-'+voucherNo+'.png','Receive Voucher #'+voucherNo);
   document.getElementById('wfm_sssVoucherPrint').onclick=()=>{
     const win=window.open('','_blank','width=420,height=700');
     if(!win){toast('Please allow popups to print');return;}
@@ -8326,12 +8384,12 @@ function showUpperVoucher(v,saved=true){
         ${upperVoucherHtml(v)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${v.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
     </div>`);
-  document.getElementById('upperVoucherPrint').onclick=()=>directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
+  document.getElementById('upperVoucherPrint').onclick=()=>directWeekly?printUpperWeeklyVoucherDirect(v):v.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(v)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','voucher-'+(v.voucherNo||'voucher')+'.png',upperVoucherCategoryTitle(v)+' Voucher #'+(v.voucherNo||''));document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(v));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(v.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(v.id));
   document.getElementById('upperVoucherClose').onclick=()=>{closeModal();render();};
@@ -10184,7 +10242,7 @@ function showUpperVoucher(v,saved=true){
         ${upperVoucherHtml(activeVoucher)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
@@ -10218,6 +10276,7 @@ function showUpperVoucher(v,saved=true){
     syncNavButtons();
   }
   document.getElementById('upperVoucherPrint').onclick=()=>directWeeklyFor(activeVoucher)?printUpperWeeklyVoucherDirect(activeVoucher):activeVoucher.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(activeVoucher)+' Voucher','element',{settledSizing:/^(upper mans|label mans?)$/.test(workerCategoryCompareKey(upperProductionRecordCategory(activeVoucher)))}):printElement('upperVoucherPrintArea');
+  document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','voucher-'+(activeVoucher.voucherNo||'press')+'.png',upperVoucherCategoryTitle(activeVoucher)+' Voucher #'+(activeVoucher.voucherNo||''));
   document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(activeVoucher));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(activeVoucher.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(activeVoucher.id));
@@ -11872,7 +11931,7 @@ function showUpperVoucher(v,saved=true){
         ${upperVoucherHtml(activeVoucher)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
@@ -11906,6 +11965,7 @@ function showUpperVoucher(v,saved=true){
     syncNavButtons();
   }
   document.getElementById('upperVoucherPrint').onclick=()=>directWeeklyFor(activeVoucher)?printUpperWeeklyVoucherDirect(activeVoucher):activeVoucher.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(activeVoucher)+' Weekly Voucher','element',{settledSizing:true,continuousReceipt:true}):printElement('upperVoucherPrintArea');
+  document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','voucher-'+(activeVoucher.voucherNo||'home-laser')+'.png',upperVoucherCategoryTitle(activeVoucher)+' Voucher #'+(activeVoucher.voucherNo||''));
   document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(activeVoucher));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(activeVoucher.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(activeVoucher.id));
@@ -12910,6 +12970,405 @@ async function shareImageToWhatsApp(blob,fileName,title,targetPhone){
   }
   toast(n?'Worker WhatsApp chat opened. This browser cannot attach images automatically.':'WhatsApp opened. This browser cannot attach images automatically.');
   return false;
+}
+async function shareFactoryStyleBlob(blob,fileName='voucher.png',title='Voucher'){
+  if(!blob){toast('Could not generate receipt image');return;}
+  const blobUrl=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=blobUrl;
+  a.download=fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(blobUrl),10000);
+
+  let copied=false;
+  try{
+    if(navigator.clipboard&&window.ClipboardItem){
+      await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+      copied=true;
+    }
+  }catch(_clipErr){}
+
+  const file=new File([blob],fileName,{type:'image/png'});
+  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{
+      await navigator.share({files:[file],title});
+      return;
+    }catch(shareErr){
+      if(shareErr?.name==='AbortError')return;
+    }
+  }
+
+  window.open('https://wa.me/','_blank');
+  toast(copied
+    ? 'Voucher image copy aur download ho gayi! WhatsApp me Ctrl+V karein.'
+    : 'Voucher image download ho gayi! WhatsApp me attach kar ke bhein.'
+  );
+}
+async function renderElementToVoucherCanvas(el){
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-10000px;top:0;width:80mm;min-width:80mm;max-width:80mm;margin:0;padding:0;background:#fff;pointer-events:none;z-index:-1;';
+  const clone=el.cloneNode(true);
+  clone.style.setProperty('width','80mm','important');
+  clone.style.setProperty('min-width','80mm','important');
+  clone.style.setProperty('max-width','80mm','important');
+  clone.style.setProperty('margin','0','important');
+  clone.style.setProperty('box-sizing','border-box','important');
+  clone.style.setProperty('height','auto','important');
+  clone.style.setProperty('max-height','none','important');
+  clone.style.setProperty('overflow','visible','important');
+  let wrapped=clone;
+  for(let anc=el.parentElement;anc&&anc!==document.body&&anc!==document.documentElement;anc=anc.parentElement){
+    const shell=document.createElement('div');
+    if(anc.className)shell.className=anc.className;
+    if(anc.lang)shell.lang=anc.lang;
+    if(anc.dir)shell.dir=anc.dir;
+    shell.style.cssText='margin:0;padding:0;border:0;width:80mm;min-width:80mm;max-width:80mm;background:transparent;';
+    shell.appendChild(wrapped);
+    if(anc===el.parentElement){
+      Array.from(anc.children).forEach(sib=>{
+        if(sib!==el&&sib.tagName==='STYLE')shell.appendChild(sib.cloneNode(true));
+      });
+    }
+    wrapped=shell;
+    if(anc.id==='modalRoot')break;
+  }
+  host.appendChild(wrapped);
+  if(clone.classList?.contains('receipt-paper'))clone.style.setProperty('border','0','important');
+  host.querySelectorAll('.receipt-paper').forEach(rp=>rp.style.setProperty('border','0','important'));
+  document.body.appendChild(host);
+
+  try{
+    if(document.fonts?.ready)await document.fonts.ready;
+    const imgs=Array.from(clone.querySelectorAll('img'));
+    await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(res=>{img.addEventListener('load',res,{once:true});img.addEventListener('error',res,{once:true});})));
+    await new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(res)));
+
+    const rootRect=clone.getBoundingClientRect();
+    const width=Math.max(1,Math.ceil(rootRect.width));
+    const height=Math.max(1,Math.ceil(Math.max(rootRect.height,clone.scrollHeight)));
+    let scale=3;
+    if(height*scale>14000)scale=Math.max(1,Math.floor(14000/height));
+    const canvas=document.createElement('canvas');
+    canvas.width=width*scale;
+    canvas.height=height*scale;
+    const ctx=canvas.getContext('2d');
+    ctx.scale(scale,scale);
+    ctx.fillStyle='#ffffff';
+    ctx.fillRect(0,0,width,height);
+
+    const canDrawImage=img=>{
+      if(!img.complete||!img.naturalWidth)return false;
+      const src=String(img.currentSrc||img.src||'');
+      if(src.startsWith('data:')||src.startsWith('blob:'))return true;
+      try{
+        const probe=document.createElement('canvas');
+        probe.width=1;probe.height=1;
+        const pCtx=probe.getContext('2d');
+        pCtx.drawImage(img,0,0,1,1);
+        pCtx.getImageData(0,0,1,1);
+        return true;
+      }catch(_err){return false;}
+    };
+
+    const mergeLineBoxes=clientRects=>{
+      const valid=Array.from(clientRects).filter(r=>r.width>0.3&&r.height>0.3);
+      if(!valid.length)return [];
+      const groups=[];
+      valid.forEach(r=>{
+        const g=groups.find(item=>Math.abs(r.top-item.top)<=Math.max(3,Math.min(r.height,item.height)*0.45));
+        if(g){
+          g.left=Math.min(g.left,r.left);
+          g.right=Math.max(g.right,r.right);
+          g.top=Math.min(g.top,r.top);
+          g.bottom=Math.max(g.bottom,r.bottom);
+          g.width=g.right-g.left;
+          g.height=g.bottom-g.top;
+        }else{
+          groups.push({left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height});
+        }
+      });
+      return groups.sort((a,b)=>a.top-b.top);
+    };
+
+    const drawTextRun=(rawText,rc,cs)=>{
+      const text=(cs.whiteSpace==='pre'||cs.whiteSpace==='pre-wrap')?rawText.trimEnd():rawText.replace(/\s+/g,' ').trim();
+      if(!text||!rc||rc.width<=0||rc.height<=0)return;
+      ctx.save();
+      ctx.font=`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      ctx.fillStyle=cs.color||'#000000';
+      ctx.direction=cs.direction||'ltr';
+      ctx.textBaseline='middle';
+      if('letterSpacing' in ctx && cs.letterSpacing && cs.letterSpacing!=='normal'){
+        try{ctx.letterSpacing=cs.letterSpacing;}catch(_e){}
+      }
+      const align=cs.textAlign;
+      let x=rc.left-rootRect.left;
+      if(align==='center'){ctx.textAlign='center';x=(rc.left+rc.width/2)-rootRect.left;}
+      else if(align==='right'||(align==='end'&&cs.direction!=='rtl')||(align==='start'&&cs.direction==='rtl')){ctx.textAlign='right';x=rc.right-rootRect.left;}
+      else{ctx.textAlign='left';}
+      ctx.fillText(text,x,(rc.top+rc.height/2)-rootRect.top);
+      ctx.restore();
+    };
+
+    const splitIntoLineRanges=(node,start,end,allowCharSplit)=>{
+      const raw=node.nodeValue;
+      const units=[];
+      if(allowCharSplit){
+        for(let i=start;i<end;){
+          const cp=raw.codePointAt(i);
+          const next=i+(cp>0xffff?2:1);
+          units.push({start:i,end:next});
+          i=next;
+        }
+      }else{
+        const sub=raw.slice(start,end);
+        const re=/\S+/g;
+        let m;
+        while((m=re.exec(sub))!==null){
+          const s=start+m.index,e=s+m[0].length;
+          const tr=document.createRange();
+          tr.setStart(node,s);tr.setEnd(node,e);
+          const tokLines=mergeLineBoxes(tr.getClientRects());
+          if(tokLines.length>1){
+            splitIntoLineRanges(node,s,e,true).forEach(u=>units.push(u));
+          }else{
+            units.push({start:s,end:e,box:tokLines[0]});
+          }
+        }
+      }
+      return units;
+    };
+
+    const drawTextNode=(node,parentCs)=>{
+      const raw=node.nodeValue;
+      if(!raw||!raw.trim())return;
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      const boxes=mergeLineBoxes(range.getClientRects());
+      if(boxes.length<=1){
+        drawTextRun(raw,boxes[0]||range.getBoundingClientRect(),parentCs);
+        return;
+      }
+      const units=splitIntoLineRanges(node,0,raw.length,false);
+      if(!units.length)return;
+      let lineStart=units[0].start,lineEnd=units[0].end,lineTop=null;
+      const flush=()=>{
+        const lr=document.createRange();
+        lr.setStart(node,lineStart);lr.setEnd(node,lineEnd);
+        const lBoxes=mergeLineBoxes(lr.getClientRects());
+        drawTextRun(raw.slice(lineStart,lineEnd),lBoxes[0]||lr.getBoundingClientRect(),parentCs);
+      };
+      units.forEach((unit,idx)=>{
+        let box=unit.box;
+        if(!box){
+          const ur=document.createRange();
+          ur.setStart(node,unit.start);ur.setEnd(node,unit.end);
+          box=mergeLineBoxes(ur.getClientRects())[0]||ur.getBoundingClientRect();
+        }
+        if(idx===0){lineTop=box.top;return;}
+        if(Math.abs(box.top-lineTop)<=Math.max(3,box.height*0.45)){lineEnd=unit.end;}
+        else{flush();lineStart=unit.start;lineEnd=unit.end;lineTop=box.top;}
+      });
+      flush();
+    };
+
+    const cornerRadii=(cs,w,h)=>{
+      const cap=Math.max(0,Math.min(w,h)/2);
+      const clamp=v=>Math.min(cap,Math.max(0,parseFloat(v)||0));
+      return [
+        clamp(cs.borderTopLeftRadius),
+        clamp(cs.borderTopRightRadius),
+        clamp(cs.borderBottomRightRadius),
+        clamp(cs.borderBottomLeftRadius)
+      ];
+    };
+
+    const roundedRectPath=(x,y,w,h,radii)=>{
+      const [tl,tr,br,bl]=radii;
+      ctx.beginPath();
+      ctx.moveTo(x+tl,y);
+      ctx.lineTo(x+w-tr,y);
+      if(tr>0)ctx.quadraticCurveTo(x+w,y,x+w,y+tr);
+      ctx.lineTo(x+w,y+h-br);
+      if(br>0)ctx.quadraticCurveTo(x+w,y+h,x+w-br,y+h);
+      ctx.lineTo(x+bl,y+h);
+      if(bl>0)ctx.quadraticCurveTo(x,y+h,x,y+h-bl);
+      ctx.lineTo(x,y+tl);
+      if(tl>0)ctx.quadraticCurveTo(x,y,x+tl,y);
+      ctx.closePath();
+    };
+
+    const drawBorders=(r,cs)=>{
+      const x=r.left-rootRect.left,y=r.top-rootRect.top,w=r.width,h=r.height;
+      const radii=cornerRadii(cs,w,h);
+      const hasRadius=radii.some(v=>v>0);
+      const topW=parseFloat(cs.borderTopWidth)||0,rightW=parseFloat(cs.borderRightWidth)||0,bottomW=parseFloat(cs.borderBottomWidth)||0,leftW=parseFloat(cs.borderLeftWidth)||0;
+      const uniform=hasRadius && topW>0 && topW===rightW && topW===bottomW && topW===leftW &&
+        cs.borderTopStyle!=='none' && cs.borderTopStyle===cs.borderRightStyle && cs.borderTopStyle===cs.borderBottomStyle && cs.borderTopStyle===cs.borderLeftStyle &&
+        cs.borderTopColor===cs.borderRightColor && cs.borderTopColor===cs.borderBottomColor && cs.borderTopColor===cs.borderLeftColor;
+      if(uniform){
+        const bs=cs.borderTopStyle,bc=cs.borderTopColor||'#000000';
+        ctx.save();
+        ctx.strokeStyle=bc;
+        if(bs==='double' && topW>=3){
+          const lw=Math.max(1,topW/3);
+          ctx.lineWidth=lw;
+          roundedRectPath(x+lw/2,y+lw/2,Math.max(0,w-lw),Math.max(0,h-lw),radii.map(v=>Math.max(0,v-lw/2)));
+          ctx.stroke();
+          const inset=topW-lw;
+          roundedRectPath(x+inset+lw/2,y+inset+lw/2,Math.max(0,w-(inset+lw/2)*2),Math.max(0,h-(inset+lw/2)*2),radii.map(v=>Math.max(0,v-inset-lw/2)));
+          ctx.stroke();
+        }else{
+          ctx.lineWidth=topW;
+          ctx.setLineDash(bs==='dashed'?[4,3]:bs==='dotted'?[2,2]:[]);
+          roundedRectPath(x+topW/2,y+topW/2,Math.max(0,w-topW),Math.max(0,h-topW),radii.map(v=>Math.max(0,v-topW/2)));
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+      const sides=[
+        ['Top',x,y,x+w,y,0,1],
+        ['Right',x+w,y,x+w,y+h,-1,0],
+        ['Bottom',x,y+h,x+w,y+h,0,-1],
+        ['Left',x,y,x,y+h,1,0]
+      ];
+      sides.forEach(([side,x1,y1,x2,y2,dx,dy])=>{
+        const bw=parseFloat(cs['border'+side+'Width'])||0;
+        const bs=cs['border'+side+'Style'];
+        const bc=cs['border'+side+'Color'];
+        if(bw<=0||bs==='none')return;
+        ctx.save();
+        ctx.strokeStyle=bc||'#000000';
+        if(bs==='double'&&bw>=3){
+          const lw=Math.max(1,bw/3);
+          ctx.lineWidth=lw;
+          ctx.beginPath();
+          ctx.moveTo(x1+dx*(lw/2),y1+dy*(lw/2));
+          ctx.lineTo(x2+dx*(lw/2),y2+dy*(lw/2));
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x1+dx*(bw-lw/2),y1+dy*(bw-lw/2));
+          ctx.lineTo(x2+dx*(bw-lw/2),y2+dy*(bw-lw/2));
+          ctx.stroke();
+        }else{
+          ctx.lineWidth=bw;
+          ctx.setLineDash(bs==='dashed'?[4,3]:bs==='dotted'?[2,2]:[]);
+          ctx.beginPath();
+          ctx.moveTo(x1+dx*(bw/2),y1+dy*(bw/2));
+          ctx.lineTo(x2+dx*(bw/2),y2+dy*(bw/2));
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+    };
+
+    const drawPseudoDecor=(node,r,cs)=>{
+      const isRtl=cs.direction==='rtl';
+      const pl=parseFloat(cs.paddingLeft)||0,pr=parseFloat(cs.paddingRight)||0;
+      const pt=parseFloat(cs.paddingTop)||0,pb=parseFloat(cs.paddingBottom)||0;
+      const baseX=r.left-rootRect.left,baseY=r.top-rootRect.top;
+      ['::before','::after'].forEach(pseudo=>{
+        const pcs=getComputedStyle(node,pseudo);
+        if(!pcs||pcs.display==='none'||pcs.visibility==='hidden')return;
+        const c=pcs.content;
+        if(!c||c==='none'||c==='normal')return;
+        const pw=parseFloat(pcs.width)||0,ph=parseFloat(pcs.height)||0;
+        const btw=parseFloat(pcs.borderTopWidth)||0,bbw=parseFloat(pcs.borderBottomWidth)||0;
+        const boxH=Math.max(ph,btw+bbw);
+        if(pw<=0||boxH<=0)return;
+        const onRight=(pseudo==='::before'&&isRtl)||(pseudo==='::after'&&!isRtl);
+        const px=onRight?(baseX+r.width-pr-pw):(baseX+pl);
+        const py=baseY+pt+((r.height-pt-pb)-boxH)/2;
+        if(pcs.backgroundColor&&pcs.backgroundColor!=='transparent'&&pcs.backgroundColor!=='rgba(0, 0, 0, 0)'){
+          ctx.save();
+          ctx.fillStyle=pcs.backgroundColor;
+          ctx.fillRect(px,py,pw,boxH);
+          ctx.restore();
+        }
+        if(btw>0&&pcs.borderTopStyle!=='none'){
+          ctx.save();
+          ctx.strokeStyle=pcs.borderTopColor||'#000000';
+          ctx.lineWidth=btw;
+          ctx.setLineDash(pcs.borderTopStyle==='dashed'?[4,3]:pcs.borderTopStyle==='dotted'?[2,2]:[]);
+          ctx.beginPath();
+          ctx.moveTo(px,py+btw/2);
+          ctx.lineTo(px+pw,py+btw/2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if(bbw>0&&pcs.borderBottomStyle!=='none'){
+          ctx.save();
+          ctx.strokeStyle=pcs.borderBottomColor||'#000000';
+          ctx.lineWidth=bbw;
+          ctx.setLineDash(pcs.borderBottomStyle==='dashed'?[4,3]:pcs.borderBottomStyle==='dotted'?[2,2]:[]);
+          ctx.beginPath();
+          ctx.moveTo(px,py+boxH-bbw/2);
+          ctx.lineTo(px+pw,py+boxH-bbw/2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    };
+
+    const walk=node=>{
+      if(node.nodeType!==1)return;
+      const tag=node.tagName;
+      if(tag==='STYLE'||tag==='SCRIPT'||tag==='NOSCRIPT'||tag==='TEMPLATE')return;
+      const cs=getComputedStyle(node);
+      if(cs.display==='none'||cs.visibility==='hidden'||parseFloat(cs.opacity)===0)return;
+      const r=node.getBoundingClientRect();
+      const x=r.left-rootRect.left,y=r.top-rootRect.top,w=r.width,h=r.height;
+      const radii=cornerRadii(cs,w,h);
+      const hasRadius=radii.some(v=>v>0);
+      const clipped=node!==clone && w>0 && h>0 && (cs.overflowX==='hidden'||cs.overflowX==='clip'||cs.overflowY==='hidden'||cs.overflowY==='clip');
+      if(w>0&&h>0&&cs.backgroundColor&&cs.backgroundColor!=='transparent'&&cs.backgroundColor!=='rgba(0, 0, 0, 0)'){
+        ctx.save();
+        ctx.fillStyle=cs.backgroundColor;
+        if(hasRadius){roundedRectPath(x,y,w,h,radii);ctx.fill();}
+        else ctx.fillRect(x,y,w,h);
+        ctx.restore();
+      }
+      if(clipped){
+        ctx.save();
+        roundedRectPath(x,y,w,h,radii);
+        ctx.clip();
+      }
+      if(tag==='IMG'&&w>0&&h>0&&canDrawImage(node)){
+        ctx.save();
+        ctx.drawImage(node,x,y,w,h);
+        ctx.restore();
+      }
+      if(w>0&&h>0)drawPseudoDecor(node,r,cs);
+      node.childNodes.forEach(child=>{
+        if(child.nodeType===1)walk(child);
+        else if(child.nodeType===3)drawTextNode(child,cs);
+      });
+      if(clipped)ctx.restore();
+      if(w>0||h>0)drawBorders(r,cs);
+    };
+
+    walk(clone);
+    return canvas;
+  }finally{
+    host.remove();
+  }
+}
+async function shareVoucherElementFactoryStyle(target,fileName='voucher.png',title='Voucher'){
+  try{
+    const el=typeof target==='string'?document.querySelector(target):target;
+    if(!el){toast('Voucher content not found');return;}
+    toast('Voucher image tyar ho rahi hai...');
+    const canvas=await renderElementToVoucherCanvas(el);
+    canvas.toBlob(async blob=>{
+      try{await shareFactoryStyleBlob(blob,fileName,title);}
+      catch(_err){toast('Could not share voucher image');}
+    },'image/png');
+  }catch(_err){
+    toast('Could not share voucher');
+  }
 }
 async function buildMaterialStockCanvas(id){
   const m=materials.find(x=>x.id===id);if(!m)return null;
@@ -18689,10 +19148,12 @@ function showUpperVoucher(v,saved=true){
     modal(`<h3 style="margin-top:0;">${esc(upperVoucherCategoryTitle(v))} Receive Voucher #${v.voucherNo}</h3>
       ${supplierVoucherPreviewPanels(html,'upperVoucherPrintArea','upperVoucherPrint')}
       <div class="modal-actions" style="justify-content:center;flex-wrap:wrap;">
+        <button type="button" class="btn ghost" id="upperVoucherShare">Share</button>
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>`);
     bindSupplierVoucherPreviewPrintActions('upperVoucherPrintArea','upperVoucherPrint',title);
+    document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintAreaUrdu','voucher-'+(v.voucherNo||'magzi')+'.png',title+' #'+(v.voucherNo||''));
     document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(v.id));
     document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(v.id));
     document.getElementById('upperVoucherClose').onclick=()=>{closeModal();render();};
@@ -18723,7 +19184,7 @@ function showUpperVoucher(v,saved=true){
         ${upperVoucherHtml(activeVoucher)}
       </div>
       <div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;">
-        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
+        <button type="button" class="btn brass" id="upperVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperVoucherShare">Share</button>${activeVoucher.workflowVersion===1?'':'<button type="button" class="btn ghost" id="upperVoucherCustomize">Customize Voucher</button>'}
         ${saved?`<button type="button" class="btn ghost" id="upperVoucherEdit" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red" id="upperVoucherDelete" data-i18n=ui_Delete>Delete</button>`:''}
         <button type="button" class="btn ghost" id="upperVoucherClose" data-i18n=ui_Close>Close</button>
       </div>
@@ -18757,6 +19218,7 @@ function showUpperVoucher(v,saved=true){
     syncNavButtons();
   }
   document.getElementById('upperVoucherPrint').onclick=()=>directWeeklyFor(activeVoucher)?printUpperWeeklyVoucherDirect(activeVoucher):activeVoucher.workflowVersion===1?printAggregateThermal(document.getElementById('upperVoucherPrintArea').outerHTML,upperVoucherCategoryTitle(activeVoucher)+' Weekly Voucher','element',{settledSizing:/^(upper mans|label mans?)$/.test(workerCategoryCompareKey(upperProductionRecordCategory(activeVoucher)))}):printElement('upperVoucherPrintArea');
+  document.getElementById('upperVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#upperVoucherPrintArea','upper-voucher-'+(activeVoucher.voucherNo||'upper')+'.png',upperVoucherCategoryTitle(activeVoucher)+' Voucher #'+(activeVoucher.voucherNo||''));
   document.getElementById('upperVoucherCustomize')?.addEventListener('click',()=>openUpperVoucherCustomize(activeVoucher));
   document.getElementById('upperVoucherEdit')?.addEventListener('click',()=>openUpperDistributionEditor(activeVoucher.id));
   document.getElementById('upperVoucherDelete')?.addEventListener('click',()=>deleteUpperDistribution(activeVoucher.id));
@@ -19562,7 +20024,7 @@ async function createBill(lines){
   clean.forEach(l=>{const a=getArticle(l.articleId);a.stock-=l.qty;});
   const bill={id:uid(),billNo:settings.nextBillNo||1001,date:new Date().toISOString(),shopkeeperId:s.id,shopkeeperName:s.name,lines:clean,total,paid,note:window.__billNote||''};settings.nextBillNo=(bill.billNo||1001)+1;bills.push(bill);audit('Sales Bill Created',`Bill #${bill.billNo} — ${s.name} — ${total}`);if(!await saveCriticalCloudState('salesBill')){articles=before.articles;bills=before.bills;auditLog=before.auditLog;settings.nextBillNo=before.nextBillNo;await reconcileCloudAfterCriticalRollback();toast('Bill was not saved.');return;}delete window.__billSk;delete window.__billPaid;delete window.__billNote;closeModal();render();showBill(bill);toast('Bill created');
 }
-function showBill(b){const s=shopkeepers.find(x=>x.id===b.shopkeeperId);modal(`<h3>Bill #${b.billNo}</h3><div id="billPrintArea" class="receipt-paper" style="width:80mm;margin:auto;"><h3>${esc(settings.factoryName)}</h3>${settings.address?`<div class="sub">${esc(settings.address)}</div>`:''}<div class="sub">Sales Bill</div><hr><div class="rline"><span>Bill #:</span><span>${b.billNo}</span></div><div class="rline"><span>Date:</span><span>${fmtDate(b.date)}</span></div><div class="rline"><span>Shopkeeper:</span><span>${esc(s?s.name:b.shopkeeperName)}</span></div><hr>${b.lines.map(l=>`<div style="margin:4px 0;"><div>${esc(l.articleName)}</div><div class="rline"><span>${l.qty} × ${money(l.rate)}</span><span>${money(l.qty*l.rate)}</span></div></div>`).join('')}<hr><div class="rline"><b>Total</b><b>${money(b.total)}</b></div><div class="rline"><span data-i18n=ui_Paid>Paid</span><span>${money(b.paid)}</span></div><div class="rline"><span data-i18n=ui_Balance>Balance</span><span>${money(b.total-b.paid)}</span></div>${b.note?`<hr><div class="footer">${esc(b.note)}</div>`:''}</div><div class="modal-actions"><button class="btn brass" id="printBill">🖨️ Print Bill</button><button class="btn ghost" id="closeBill" data-i18n=ui_Close>Close</button></div>`);document.getElementById('printBill').onclick=()=>printElement('billPrintArea');document.getElementById('closeBill').onclick=closeModal;}
+function showBill(b){const s=shopkeepers.find(x=>x.id===b.shopkeeperId);modal(`<h3>Bill #${b.billNo}</h3><div id="billPrintArea" class="receipt-paper" style="width:80mm;margin:auto;"><h3>${esc(settings.factoryName)}</h3>${settings.address?`<div class="sub">${esc(settings.address)}</div>`:''}<div class="sub">Sales Bill</div><hr><div class="rline"><span>Bill #:</span><span>${b.billNo}</span></div><div class="rline"><span>Date:</span><span>${fmtDate(b.date)}</span></div><div class="rline"><span>Shopkeeper:</span><span>${esc(s?s.name:b.shopkeeperName)}</span></div><hr>${b.lines.map(l=>`<div style="margin:4px 0;"><div>${esc(l.articleName)}</div><div class="rline"><span>${l.qty} × ${money(l.rate)}</span><span>${money(l.qty*l.rate)}</span></div></div>`).join('')}<hr><div class="rline"><b>Total</b><b>${money(b.total)}</b></div><div class="rline"><span data-i18n=ui_Paid>Paid</span><span>${money(b.paid)}</span></div><div class="rline"><span data-i18n=ui_Balance>Balance</span><span>${money(b.total-b.paid)}</span></div>${b.note?`<hr><div class="footer">${esc(b.note)}</div>`:''}</div><div class="modal-actions"><button class="btn brass" id="printBill">🖨️ Print Bill</button><button type="button" class="btn ghost" id="shareBill">Share</button><button class="btn ghost" id="closeBill" data-i18n=ui_Close>Close</button></div>`);document.getElementById('printBill').onclick=()=>printElement('billPrintArea');document.getElementById('shareBill').onclick=()=>shareVoucherElementFactoryStyle('#billPrintArea','sales-bill-'+b.billNo+'.png','Sales Bill #'+b.billNo);document.getElementById('closeBill').onclick=closeModal;}
 async function prepareSettledThermalPage(win,receipt,pageStyle,continuousReceipt=false){
   if(win.document.readyState!=='complete')await new Promise(resolve=>win.addEventListener('load',resolve,{once:true}));
   if(win.document.fonts?.ready)await win.document.fonts.ready;
@@ -20055,7 +20517,7 @@ function sbSupplierBillWeek(base=new Date()){const start=new Date(base);start.se
 function sbSupplierBillItems(supplier,from,to){return (supplier.purchases||[]).filter(p=>{const key=sbBillDateKey(p.date);return key&&key>=from&&key<=to;}).reduce((sum,p)=>sum+shoeBoxPurchaseItems(p),0);}
 function sbSupplierBillGrandTotal(bill){return Math.round((Math.round((Number(bill.openingAmount)||0)*100)+Math.round((Number(bill.billTotal)||0)*100)+Math.round((Number(bill.extraBalanceAmount)||0)*100)))/100;}
 function sbSupplierBillHtml(bill){const line=(label,value)=>'<div class="rline"><strong>'+label+'</strong><strong>'+value+'</strong></div>';return '<div style="font-weight:900;font-size:12px;line-height:1.2;color:#000;overflow-wrap:anywhere;"><div style="text-align:center;font-size:21px;font-weight:1000;">LEATHER RIGHT SHOES BY ABID</div><div style="text-align:center;margin:3px 0;">SHOE BOX SUPPLIERS BILL</div><div style="text-align:center;">'+esc(bill.supplierName)+' | #'+esc(bill.voucherNo||bill.id)+'</div>'+line('Date',esc(String(bill.date||'').slice(0,10)))+'<hr style="border:0;border-top:2px solid #000;margin:4px 0;">'+line('Period',esc(bill.from)+' to '+esc(bill.to))+'<hr style="border:0;border-top:2px solid #000;margin:4px 0;">'+line('Opening Amount',formatMoney(bill.openingAmount))+'<table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px;"><thead><tr><th style="width:30%;text-align:left;overflow-wrap:anywhere;" data-i18n=ui_Description>Description</th><th style="width:20%;text-align:right;overflow-wrap:anywhere;">ATOMS Quantity</th><th style="width:24%;text-align:right;overflow-wrap:anywhere;">Rate Per ATOM</th><th style="width:26%;text-align:right;overflow-wrap:anywhere;" data-i18n=ui_Amount>Amount</th></tr></thead><tbody><tr><td style="padding:4px 2px;">Shoe Box Supply</td><td style="text-align:right;padding:4px 2px;">'+esc(bill.totalItems)+'</td><td style="text-align:right;padding:4px 2px;overflow-wrap:anywhere;">'+formatMoney(bill.rate)+'</td><td style="text-align:right;padding:4px 2px;overflow-wrap:anywhere;">'+formatMoney(bill.billTotal)+'</td></tr></tbody></table>'+line('Bill Amount',formatMoney(bill.billTotal))+line('Extra Balance',formatMoney(bill.extraBalanceAmount||0))+'<div class="rline" style="border:2px solid #000;padding:7px 6px;margin-top:6px;font-weight:1000;font-size:16px;line-height:1.3;gap:6px;"><strong>Grand Total</strong><strong>'+formatMoney(sbSupplierBillGrandTotal(bill))+'</strong></div>'+'<div class="rline" style="font-weight:500;"><span data-i18n=ui_Paid_20_Amount>Paid Amount</span><span>'+(bill.paidAmount==null?'Not saved':formatMoney(bill.paidAmount))+'</span></div><div class="rline" style="font-weight:900;font-size:14px;"><strong>Remaining Balance</strong><strong>'+(bill.remainingBalance==null?'Not saved':formatMoney(bill.remainingBalance))+'</strong></div>'+'<hr style="border:0;border-top:2px solid #000;margin:4px 0;"><div style="text-align:center;">For Contact Dial 03226574565</div></div>';}
-function showShoeBoxSupplierBill(index,id,autoPrint=false){const bill=(getShoeBoxSuppliers()[index]?.supplierBills||[]).find(b=>String(b.id)===String(id));if(!bill)return;modal('<h3>Bill Voucher #'+esc(bill.voucherNo||bill.id)+'</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="sbBillPrintArea" class="receipt-paper" style="width:80mm;max-width:100%;margin:auto;">'+sbSupplierBillHtml(bill)+'</div><div class="modal-actions"><button type="button" class="btn brass" id="sbBillPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="sbBillClose" data-i18n=ui_Close>Close</button></div></div>');document.getElementById('sbBillPrint').onclick=()=>printAggregateThermal(document.getElementById('sbBillPrintArea').outerHTML,'SHOE BOX SUPPLIERS BILL','element');document.getElementById('sbBillClose').onclick=()=>openShoeBoxSupplierBillModal(index);if(autoPrint)document.getElementById('sbBillPrint').onclick();}
+function showShoeBoxSupplierBill(index,id,autoPrint=false){const bill=(getShoeBoxSuppliers()[index]?.supplierBills||[]).find(b=>String(b.id)===String(id));if(!bill)return;modal('<h3>Bill Voucher #'+esc(bill.voucherNo||bill.id)+'</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="sbBillPrintArea" class="receipt-paper" style="width:80mm;max-width:100%;margin:auto;">'+sbSupplierBillHtml(bill)+'</div><div class="modal-actions"><button type="button" class="btn brass" id="sbBillPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="sbBillShare">Share</button><button type="button" class="btn ghost" id="sbBillClose" data-i18n=ui_Close>Close</button></div></div>');document.getElementById('sbBillPrint').onclick=()=>printAggregateThermal(document.getElementById('sbBillPrintArea').outerHTML,'SHOE BOX SUPPLIERS BILL','element');document.getElementById('sbBillShare').onclick=()=>shareVoucherElementFactoryStyle('#sbBillPrintArea','shoe-box-bill-'+(bill.voucherNo||bill.id)+'.png','Shoe Box Bill #'+(bill.voucherNo||bill.id));document.getElementById('sbBillClose').onclick=()=>openShoeBoxSupplierBillModal(index);if(autoPrint)document.getElementById('sbBillPrint').onclick();}
 function openShoeBoxSupplierBillModal(index){sbSupplierBillForm(index);}
 function sbSupplierBillHistoryHtml(index){const history=getShoeBoxSuppliers()[index]?.supplierBills||[],groups=new Map();history.filter(b=>!b.billingDeleted).forEach(b=>{const week=sbSupplierBillWeek(new Date(b.date)),key=b.from||week.from,label=(b.from||week.from)+' to '+(b.to||week.to);if(!groups.has(key))groups.set(key,{label,bills:[]});groups.get(key).bills.push(b);});return '<h3>Bill History</h3>'+([...groups.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([,group])=>'<h4>'+esc(group.label)+'</h4><div style="overflow-x:auto;"><table><thead><tr><th data-i18n=ui_Bill>Bill</th><th data-i18n=ui_Date_20__2f__20_Time>Date / Time</th><th data-i18n=ui_Amount>Amount</th><th data-i18n=ui_Grand_20_Total>Grand Total</th><th data-i18n=ui_Actions>Actions</th></tr></thead><tbody>'+group.bills.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(b=>'<tr><td>#'+esc(b.voucherNo||b.id)+'</td><td>'+esc(b.date)+'</td><td>'+formatMoney(b.billTotal)+'</td><td>'+formatMoney(sbSupplierBillGrandTotal(b))+'</td><td><div style="display:flex;gap:4px;flex-wrap:wrap;">'+['View','Edit','Delete','Print'].map(action=>'<button type="button" class="btn '+(action==='Delete'?'red':'ghost')+' small" data-sb-bill-action="'+action+'" data-bill-id="'+esc(b.id)+'">'+action+'</button>').join('')+'</div></td></tr>').join('')+'</tbody></table></div>').join('')||'<p>No bills saved.</p>');}
 function sbBindSupplierBillHistory(index){document.querySelectorAll('[data-sb-bill-action]').forEach(button=>button.onclick=()=>{const id=button.dataset.billId,action=button.getAttribute('data-sb-bill-action');if(action==='View'||action==='Print')showShoeBoxSupplierBill(index,id,action==='Print');else if(action==='Edit')sbSupplierBillEditor(index,id);else sbDeleteSupplierBill(index,id);});}
@@ -20810,8 +21272,9 @@ function openShoeBoxReceiveVoucherModal(supplierIndex,purchaseIds,autoPrint=fals
   const html=renderShoeBoxVoucherPreview(supplierIndex,rows.map(p=>String(p.id)),rowData.notes,voucher?.id||'');
   modal(`<h3>${esc(shoeBoxSupplierDisplayName(supplier,supplierIndex))} — Receive Voucher</h3>
     <div style="max-height:520px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:8px;">${html}</div>
-    <div class="modal-actions"><button type="button" class="btn blue" id="sbsVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="sbsVoucherClose" data-i18n=ui_Close>Close</button></div>`);
+    <div class="modal-actions"><button type="button" class="btn blue" id="sbsVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="sbsVoucherShare">Share</button><button type="button" class="btn ghost" id="sbsVoucherClose" data-i18n=ui_Close>Close</button></div>`);
   document.getElementById('sbsVoucherClose').onclick=closeModal;
+  document.getElementById('sbsVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#sbsReceiveVoucherPrint','shoe-box-voucher-'+voucherNo+'.png','Receive Voucher #'+voucherNo);
   document.getElementById('sbsVoucherPrint').onclick=()=>printShoeBoxVoucherHtml(html,voucherNo);
 }
 
@@ -22299,8 +22762,9 @@ function openShoeSoleReceiveVoucherModal(supplierIndex,purchaseIds,autoPrint=fal
   const html=renderShoeSoleVoucherPreview(supplierIndex,rows.map(p=>String(p.id)),rowData.notes);
   modal(`<h3>${esc(shoeSoleSupplierDisplayName(supplier,supplierIndex))} — Receive Voucher</h3>
     <div style="max-height:520px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:8px;">${html}</div>
-    <div class="modal-actions"><button type="button" class="btn blue" id="sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="sssVoucherClose" data-i18n=ui_Close>Close</button></div>`);
+    <div class="modal-actions"><button type="button" class="btn blue" id="sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="sssVoucherShare">Share</button><button type="button" class="btn ghost" id="sssVoucherClose" data-i18n=ui_Close>Close</button></div>`);
   document.getElementById('sssVoucherClose').onclick=closeModal;
+  document.getElementById('sssVoucherShare').onclick=()=>shareVoucherElementFactoryStyle('#sssReceiveVoucherPrint','shoe-sole-voucher-'+voucherNo+'.png','Receive Voucher #'+voucherNo);
   document.getElementById('sssVoucherPrint').onclick=()=>{
     const win=window.open('','_blank','width=420,height=700');
     if(!win){toast('Please allow popups to print');return;}
@@ -23274,7 +23738,7 @@ function gasSupplierBillHtml(bill){
   data.rows=[{date:bill.date,voucherNo:bill.voucherNo??bill.id}];data.financial=gasVoucherFinancialSummary(data,bill);
   return gasCurrentWeekFillingHtml(data,supplier);
 }
-function showGasSupplierBill(id,autoPrint=false){const bill=(settings.gasSupplierBills||[]).find(b=>String(b.id)===String(id));if(!bill)return;modal('<h3>Bill Voucher #'+esc(bill.voucherNo||bill.id)+'</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="gasBillPrintArea" class="receipt-paper" style="width:80mm;max-width:100%;margin:auto;">'+gasSupplierBillHtml(bill)+'</div><div class="modal-actions"><button type="button" class="btn brass" id="gasBillPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="gasBillClose" data-i18n=ui_Close>Close</button></div></div>');document.getElementById('gasBillPrint').onclick=()=>printAggregateThermal(document.getElementById('gasBillPrintArea').outerHTML,'GAS SUPPLIER WEEKLY VOUCHER','element',{settledSizing:true,continuousReceipt:true});document.getElementById('gasBillClose').onclick=()=>openGasSupplierBillModal();if(autoPrint)document.getElementById('gasBillPrint').onclick();}
+function showGasSupplierBill(id,autoPrint=false){const bill=(settings.gasSupplierBills||[]).find(b=>String(b.id)===String(id));if(!bill)return;modal('<h3>Bill Voucher #'+esc(bill.voucherNo||bill.id)+'</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="gasBillPrintArea" class="receipt-paper" style="width:80mm;max-width:100%;margin:auto;">'+gasSupplierBillHtml(bill)+'</div><div class="modal-actions"><button type="button" class="btn brass" id="gasBillPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="gasBillShare">Share</button><button type="button" class="btn ghost" id="gasBillClose" data-i18n=ui_Close>Close</button></div></div>');document.getElementById('gasBillPrint').onclick=()=>printAggregateThermal(document.getElementById('gasBillPrintArea').outerHTML,'GAS SUPPLIER WEEKLY VOUCHER','element',{settledSizing:true,continuousReceipt:true});document.getElementById('gasBillShare').onclick=()=>shareVoucherElementFactoryStyle('#gasBillPrintArea','gas-bill-'+(bill.voucherNo||bill.id)+'.png','Gas Supplier Bill #'+(bill.voucherNo||bill.id));document.getElementById('gasBillClose').onclick=()=>openGasSupplierBillModal();if(autoPrint)document.getElementById('gasBillPrint').onclick();}
 function openGasSupplierBillModal(){gasSupplierBillForm();}
 function gasSupplierBillHistoryHtml(){const sup=getActiveGasSupplier(),history=(settings.gasSupplierBills||[]).filter(b=>gasRecordBelongsToSupplier(b,sup)),groups=new Map();history.filter(b=>!b.billingDeleted).forEach(b=>{const week=sbSupplierBillWeek(new Date(b.date)),key=week.from,label=week.from+' to '+week.to;if(!groups.has(key))groups.set(key,{label,bills:[]});groups.get(key).bills.push(b);});return '<h3>Bill History</h3>'+([...groups.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([,group])=>'<h4>'+esc(group.label)+'</h4><div style="overflow-x:auto;"><table><thead><tr><th data-i18n=ui_Bill>Bill</th><th data-i18n=ui_Date_20__2f__20_Time>Date / Time</th><th data-i18n=ui_Amount>Amount</th><th data-i18n=ui_Grand_20_Total>Grand Total</th><th data-i18n=ui_Actions>Actions</th></tr></thead><tbody>'+group.bills.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(b=>'<tr><td>#'+esc(b.voucherNo||b.id)+'</td><td>'+esc(b.date)+'</td><td>'+(b.gasAmount==null?'Not saved':formatMoney(b.gasAmount))+'</td><td>'+(gasSupplierBillGrandTotal(b)==null?'Not saved':formatMoney(gasSupplierBillGrandTotal(b)))+'</td><td><div style="display:flex;gap:4px;flex-wrap:wrap;">'+['View','Edit','Delete','Print'].map(action=>'<button type="button" class="btn '+(action==='Delete'?'red':'ghost')+' small" data-gas-bill-action="'+action+'" data-bill-id="'+esc(b.id)+'">'+action+'</button>').join('')+'</div></td></tr>').join('')+'</tbody></table></div>').join('')||'<p>No bills saved.</p>');}
 function gasBindSupplierBillHistory(){document.querySelectorAll('[data-gas-bill-action]').forEach(button=>button.onclick=()=>{const id=button.dataset.billId,action=button.getAttribute('data-gas-bill-action');if(action==='View'||action==='Print')showGasSupplierBill(id,action==='Print');else if(action==='Edit')gasSupplierBillEditor(id);else gasDeleteSupplierBill(id);});}
@@ -24235,9 +24699,11 @@ function openGasVoucherPreviewModal(){
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="gvPreviewBack">← Back to Voucher</button>
       <button type="button" class="btn brass" id="gvPreviewPrint">🖨️ Print Preview</button>
+      <button type="button" class="btn ghost" id="gvPreviewShare">Share</button>
     </div>`);
   document.getElementById('gvPreviewBack').onclick=()=>openCreateGasVoucherModal();
   document.getElementById('gvPreviewPrint').onclick=()=>printElement('gasVoucherPreviewArea');
+  document.getElementById('gvPreviewShare').onclick=()=>shareVoucherElementFactoryStyle('#gasVoucherPreviewArea','gas-voucher-preview.png','Gas Voucher Preview');
 }
 
 function showGasVoucherReceipt(voucher, unbilledCycle=false){
@@ -24248,9 +24714,11 @@ function showGasVoucherReceipt(voucher, unbilledCycle=false){
     </div>
     <div class="modal-actions">
       <button class="btn brass" id="gvPrint">🖨️ Print Voucher</button>
+      <button type="button" class="btn ghost" id="gvShare">Share</button>
       <button class="btn ghost" id="gvCloseReceipt" data-i18n=ui_Close>Close</button>
     </div>`);
   document.getElementById('gvPrint').onclick=()=>printElement('gasVoucherPrintArea');
+  document.getElementById('gvShare').onclick=()=>shareVoucherElementFactoryStyle('#gasVoucherPrintArea','gas-voucher-'+(voucher.voucherNo||'receipt')+'.png','Gas Voucher #'+(voucher.voucherNo||''));
   document.getElementById('gvCloseReceipt').onclick=()=>{ closeModal(); render(); };
 }
 
@@ -25266,6 +25734,7 @@ function openBfVoucherModal(module,id,printNow=false,latestWeekly=false){
     <div id="bfVoucherPrintArea">${bfWeeklyVoucherHtml(module,activeVoucher)}</div>
     <div class="modal-actions" style="width:100%;justify-content:center;margin-top:12px;">
       <button class="btn brass" id="bfModalPrintVoucher" data-i18n=ui_Print>Print</button>
+      <button type="button" class="btn ghost" id="bfModalShareVoucher">Share</button>
       <button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button>
     </div>
   </div>`);
@@ -25297,6 +25766,7 @@ function openBfVoucherModal(module,id,printNow=false,latestWeekly=false){
     syncNavButtons();
   }
   document.getElementById('bfModalPrintVoucher').onclick=()=>printFn(bfWeeklyVoucherHtml(module,activeVoucher));
+  document.getElementById('bfModalShareVoucher').onclick=()=>shareVoucherElementFactoryStyle(document.querySelector('#bfVoucherPrintArea .receipt-paper')||'#bfVoucherPrintArea',(module==='batam'?'bottom':'finish')+'-voucher-'+(activeVoucher.voucherNo||'weekly')+'.png',(module==='batam'?'Bottom Man':'Finish Man')+' Voucher #'+(activeVoucher.voucherNo||''));
 }
 function bfComparisonWeeks(){
   const dateOf=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
@@ -26537,7 +27007,7 @@ async function createBatamMansSlip(){
   const slip={id,slipNo,date,entryIds:pending.map(e=>e.id),createdAt:now,createdBy:'Admin'};batamMansSlips().push(slip);pending.forEach(e=>e.slipId=id);audit('Batam Mans Verification Slip Created',`${slipNo} — ${pending.length} entries`);
   if(!await saveCriticalCloudState('bottom')){settings=JSON.parse(before);auditLog=JSON.parse(beforeAudit);await reconcileCloudAfterCriticalRollback();if(!batamMansSlips().some(saved=>String(saved.id)===String(id))){if(entryPage)entryPage.replaceChildren(...entryNodes);toast('Slip was not saved.');return;}}
   render();
-  modal(`${batamMansSlipHtml(slip)}<div class="modal-actions"><button class="btn brass" id="bmDoPrint" data-i18n=ui_Print>Print</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('bmDoPrint').onclick=()=>printBatamMansHtml(batamMansSlipHtml(slip),'Batam Mans Verification Slip');
+  modal(`${batamMansSlipHtml(slip)}<div class="modal-actions"><button class="btn brass" id="bmDoPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="bmDoShare">Share</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('bmDoPrint').onclick=()=>printBatamMansHtml(batamMansSlipHtml(slip),'Batam Mans Verification Slip');document.getElementById('bmDoShare').onclick=()=>shareVoucherElementFactoryStyle('#modalRoot .modal .receipt-paper','batam-slip-'+(slip.slipNo||slip.id)+'.png','Batam Mans Verification Slip #'+(slip.slipNo||''));
  }finally{createBatamMansSlip.saving=false;}
 }
 function pageBatamMansSlips(){
@@ -26545,7 +27015,7 @@ function pageBatamMansSlips(){
   return `<h2 class="page-title">Batam Mans Verification Slips</h2><div class="card"><table><thead><tr><th>Slip No.</th><th data-i18n=ui_Date>Date</th><th>Entries</th><th data-i18n=ui_Action>Action</th></tr></thead><tbody>${rows.length?rows.map(s=>`<tr><td><strong>${esc(s.slipNo)}</strong></td><td>${esc(s.date)}</td><td>${s.entryIds.length}</td><td><button class="btn blue small" onclick="openBatamMansSlip('${s.id}')">Open</button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No verification slips.</td></tr>'}</tbody></table></div>`;
 }
 function openBatamMansSlip(id){
-  const s=batamMansSlips().find(x=>String(x.id)===String(id));if(!s)return;modal(`${batamMansSlipHtml(s)}<div class="modal-actions"><button class="btn brass" onclick="printBatamMansHtml(batamMansSlipHtml(batamMansSlips().find(x=>String(x.id)==='${id}')),'Batam Mans Verification Slip')">Print</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);
+  const s=batamMansSlips().find(x=>String(x.id)===String(id));if(!s)return;modal(`${batamMansSlipHtml(s)}<div class="modal-actions"><button class="btn brass" onclick="printBatamMansHtml(batamMansSlipHtml(batamMansSlips().find(x=>String(x.id)==='${id}')),'Batam Mans Verification Slip')">Print</button><button type="button" class="btn ghost" id="bmOpenSlipShare">Share</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('bmOpenSlipShare').onclick=()=>shareVoucherElementFactoryStyle('#modalRoot .modal .receipt-paper','batam-slip-'+(s.slipNo||s.id)+'.png','Batam Mans Verification Slip #'+(s.slipNo||''));
 }
 function pageBatamMansVerification(){
   const pending=batamMansEntries().filter(e=>batamMansStatus(e)==='Pending Verification').sort((a,b)=>String(b.date).localeCompare(String(a.date)));
@@ -27297,7 +27767,7 @@ async function createFinishedMansSlip(){
   const slip={id,slipNo,date,entryIds:pending.map(e=>e.id),createdAt:now,createdBy:'Admin'};finishedMansSlips().push(slip);pending.forEach(e=>e.slipId=id);audit('Finished Mans Verification Slip Created',`${slipNo} — ${pending.length} entries`);
   if(!await saveCriticalCloudState('finish')){settings=JSON.parse(before);auditLog=JSON.parse(beforeAudit);await reconcileCloudAfterCriticalRollback();if(!finishedMansSlips().some(saved=>String(saved.id)===String(id))){if(entryPage)entryPage.replaceChildren(...entryNodes);toast('Slip was not saved.');return;}}
   render();
-  modal(`${finishedMansSlipHtml(slip)}<div class="modal-actions"><button class="btn brass" id="fmDoPrint" data-i18n=ui_Print>Print</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('fmDoPrint').onclick=()=>printFinishedMansHtml(finishedMansSlipHtml(slip),'Finished Mans Verification Slip');
+  modal(`${finishedMansSlipHtml(slip)}<div class="modal-actions"><button class="btn brass" id="fmDoPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="fmDoShare">Share</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('fmDoPrint').onclick=()=>printFinishedMansHtml(finishedMansSlipHtml(slip),'Finished Mans Verification Slip');document.getElementById('fmDoShare').onclick=()=>shareVoucherElementFactoryStyle('#modalRoot .modal .receipt-paper','finish-slip-'+(slip.slipNo||slip.id)+'.png','Finished Mans Verification Slip #'+(slip.slipNo||''));
  }finally{createFinishedMansSlip.saving=false;}
 }
 function pageFinishedMansSlips(){
@@ -27305,7 +27775,7 @@ function pageFinishedMansSlips(){
   return `<h2 class="page-title">Finished Mans Verification Slips</h2><div class="card"><table><thead><tr><th>Slip No.</th><th data-i18n=ui_Date>Date</th><th>Entries</th><th data-i18n=ui_Action>Action</th></tr></thead><tbody>${rows.length?rows.map(s=>`<tr><td><strong>${esc(s.slipNo)}</strong></td><td>${esc(s.date)}</td><td>${s.entryIds.length}</td><td><button class="btn blue small" onclick="openFinishedMansSlip('${s.id}')">Open</button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No verification slips.</td></tr>'}</tbody></table></div>`;
 }
 function openFinishedMansSlip(id){
-  const s=finishedMansSlips().find(x=>String(x.id)===String(id));if(!s)return;modal(`${finishedMansSlipHtml(s)}<div class="modal-actions"><button class="btn brass" onclick="printFinishedMansHtml(finishedMansSlipHtml(finishedMansSlips().find(x=>String(x.id)==='${id}')),'Finished Mans Verification Slip')">Print</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);
+  const s=finishedMansSlips().find(x=>String(x.id)===String(id));if(!s)return;modal(`${finishedMansSlipHtml(s)}<div class="modal-actions"><button class="btn brass" onclick="printFinishedMansHtml(finishedMansSlipHtml(finishedMansSlips().find(x=>String(x.id)==='${id}')),'Finished Mans Verification Slip')">Print</button><button type="button" class="btn ghost" id="fmOpenSlipShare">Share</button><button class="btn ghost" onclick="closeModal()" data-i18n=ui_Close>Close</button></div>`);document.getElementById('fmOpenSlipShare').onclick=()=>shareVoucherElementFactoryStyle('#modalRoot .modal .receipt-paper','finish-slip-'+(s.slipNo||s.id)+'.png','Finished Mans Verification Slip #'+(s.slipNo||''));
 }
 function pageFinishedMansVerification(){
   const pending=finishedMansEntries().filter(e=>finishedMansStatus(e)==='Pending Verification').sort((a,b)=>String(b.date).localeCompare(String(a.date)));
@@ -28232,7 +28702,47 @@ document.getElementById('topLogoInput')?.addEventListener('change', async(e)=>{
   }catch(err){ toast('Could not read logo'); }
 });
 function hideD1ReconnectBanner(){
+  clearTimeout(cloudReconnectTimer);
+  cloudReconnectTimer=null;
   document.getElementById('d1ReconnectBanner')?.remove();
+}
+async function attemptD1Reconnect({ silent=true }={}){
+  if(cloudNeedsReload){
+    if(cloudReconcilePromise) return cloudReconcilePromise;
+    return reconcileCloudAfterCriticalRollback();
+  }
+  if(cloudReady || cloudHydrationPromise) return cloudReady;
+  if(typeof navigator!=='undefined' && navigator.onLine===false) return false;
+  const btn=document.getElementById('btnRetryD1Connection');
+  if(btn){btn.disabled=true;btn.textContent='Connecting...';}
+  setD1SafeIndicator('retrying');
+  try{
+    const sig=JSON.stringify(getCurrentState(false));
+    cloudHydrationPromise=hydrateCloud(sig,{retryDelays:silent?[1000]:[1000,2000,4000]});
+    const applied=await cloudHydrationPromise;
+    if(applied) render();
+    if(cloudReady){
+      hideD1ReconnectBanner();
+      setD1SafeIndicator((pendingBackgroundSyncScopes.size || hasUnsavedCloudChanges())?'busy':'ok');
+      if(!silent) toast('D1 connected successfully.');
+      maybeAutoSnapshot().catch(e=>console.error('Auto-snapshot skipped:',e));
+      return true;
+    }
+    setD1SafeIndicator('bad');
+    if(btn){btn.disabled=false;btn.textContent='Retry D1 Connection';}
+    return false;
+  }finally{
+    cloudHydrationPromise=null;
+  }
+}
+function scheduleD1AutoReconnect(){
+  if(cloudReady && !cloudNeedsReload) return;
+  clearTimeout(cloudReconnectTimer);
+  cloudReconnectTimer=setTimeout(async()=>{
+    cloudReconnectTimer=null;
+    const ok=await attemptD1Reconnect({silent:true});
+    if(!ok && (!cloudReady || cloudNeedsReload)) scheduleD1AutoReconnect();
+  }, 5000);
 }
 function showD1ReconnectBanner(){
   if(document.getElementById('d1ReconnectBanner') || !document.body) return;
@@ -28242,31 +28752,11 @@ function showD1ReconnectBanner(){
   bar.innerHTML='<span><strong>D1 offline:</strong> Saving is paused until D1 reconnects.</span><button type="button" class="btn brass small" id="btnRetryD1Connection">Retry D1 Connection</button>';
   document.body.appendChild(bar);
   const btn=document.getElementById('btnRetryD1Connection');
-  if(btn) btn.onclick=async()=>{
-    if(cloudHydrationPromise) return;
-    btn.disabled=true;
-    btn.textContent='Connecting...';
-    setD1SafeIndicator('retrying');
-    try{
-      const sig=JSON.stringify(getCurrentState(false));
-      cloudHydrationPromise=hydrateCloud(sig,{retryDelays:[1000,2000,4000]});
-      const applied=await cloudHydrationPromise;
-      if(applied) render();
-      if(cloudReady){
-        hideD1ReconnectBanner();
-        setD1SafeIndicator('ok');
-        toast('D1 connected successfully.');
-        maybeAutoSnapshot().catch(e=>console.error('Auto-snapshot skipped:',e));
-      }else{
-        setD1SafeIndicator('bad');
-        btn.disabled=false;
-        btn.textContent='Retry D1 Connection';
-      }
-    }finally{
-      cloudHydrationPromise=null;
-    }
-  };
+  if(btn) btn.onclick=()=>attemptD1Reconnect({silent:false});
+  scheduleD1AutoReconnect();
 }
+window.addEventListener('online',()=>{if(!cloudReady || cloudNeedsReload) attemptD1Reconnect({silent:true}); else if(hasUnsavedCloudChanges() || pendingBackgroundSyncScopes.size) scheduleCloudRetry();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && (!cloudReady || cloudNeedsReload)) attemptD1Reconnect({silent:true});});
 async function initApp(){
   // D1 is authoritative. Render immediately for fast startup, and keep UI
   // non-frozen once startup hydration finishes (writes remain gated on cloudReady).

@@ -671,8 +671,9 @@ function openShoeSoleReceiveVoucherModal(supplierIndex,dispatchIds,autoPrint=fal
   const html=renderShoeSoleVoucherPreview(supplierIndex,rows.map(p=>String(p.id)),rowData.notes);
   modal(`<h3>${esc(shoeSoleSupplierDisplayName(shopkeeper,supplierIndex))} — Dispatch Voucher</h3>
     <div style="max-height:520px;overflow:auto;background:#f5f5f5;padding:10px;border-radius:8px;">${html}</div>
-    <div class="modal-actions"><button type="button" class="btn blue" id="fs_sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="fs_sssVoucherClose">Close</button></div>`);
+    <div class="modal-actions"><button type="button" class="btn blue" id="fs_sssVoucherPrint">🖨️ Print</button><button type="button" class="btn ghost" id="fs_sssVoucherShare">Share</button><button type="button" class="btn ghost" id="fs_sssVoucherClose">Close</button></div>`);
   document.getElementById('fs_sssVoucherClose').onclick=closeModal;
+  document.getElementById('fs_sssVoucherShare').onclick=()=>{if(typeof shareVoucherElementFactoryStyle==='function')shareVoucherElementFactoryStyle('#fs_sssReceiveVoucherPrint','dispatch-voucher-'+voucherNo+'.png','Dispatch Voucher #'+voucherNo);};
   document.getElementById('fs_sssVoucherPrint').onclick=()=>{
     const win=window.open('','_blank','width=420,height=700');
     if(!win){toast('Please allow popups to print');return;}
@@ -1546,8 +1547,9 @@ function factorySaleDeliveryVoucherHtml(voucher){
 }
 function factorySaleDeliveryView(id){
   const voucher=factorySaleDeliveryData('deliveryVouchers').find(row=>row.id===id);if(!voucher)return;
-  modal(factorySaleDeliveryVoucherHtml(voucher)+'<div class="modal-actions" lang="ur" dir="rtl"><button type="button" class="btn brass" id="fsDeliveryPrint">پرنٹ کریں</button><button type="button" class="btn ghost" id="fsDeliveryViewHistory">محفوظ واؤچر</button><button type="button" class="btn ghost" id="fsDeliveryViewClose">بند کریں</button></div>');
+  modal(factorySaleDeliveryVoucherHtml(voucher)+'<div class="modal-actions" lang="ur" dir="rtl"><button type="button" class="btn brass" id="fsDeliveryPrint">پرنٹ کریں</button><button type="button" class="btn ghost" id="fsDeliveryShare">Share</button><button type="button" class="btn ghost" id="fsDeliveryViewHistory">محفوظ واؤچر</button><button type="button" class="btn ghost" id="fsDeliveryViewClose">بند کریں</button></div>');
   document.getElementById('fsDeliveryPrint').onclick=()=>printFinishedMansHtml(factorySaleDeliveryVoucherHtml(voucher),'آج ڈیلیور کیا گیا مال');
+  document.getElementById('fsDeliveryShare').onclick=()=>{if(typeof shareVoucherElementFactoryStyle==='function')shareVoucherElementFactoryStyle('#fsDeliveryPrintArea','delivery-voucher-'+(voucher.id||'today')+'.png','آج ڈیلیور کیا گیا مال');};
   document.getElementById('fsDeliveryViewHistory').onclick=factorySaleDeliveryHistory;
   document.getElementById('fsDeliveryViewClose').onclick=closeModal;
 }
