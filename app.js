@@ -2005,6 +2005,175 @@ function bindMenuDashboardDragDrop(){
  menuDashboardDragController={cancel:clear};
 }
 
+const MODULE_CARD_ORDER_STORAGE_KEY='fac_module_card_order_v1';
+const MODULE_CARD_ORDER_KEYS=new Set(['upper','batam','finished','shoeSole','wfm']);
+let modCardDragSuppressUntil=0;
+function isModuleCardDragSuppressed(event){
+  return Date.now()<modCardDragSuppressUntil||!!event?.target?.closest?.('[data-mod-drag-grip]');
+}
+function getModuleCardOrderMap(){
+  const merged={};
+  try{
+    const local=JSON.parse(localStorage.getItem(MODULE_CARD_ORDER_STORAGE_KEY)||'null');
+    if(local&&typeof local==='object'&&!Array.isArray(local)){
+      for(const k of MODULE_CARD_ORDER_KEYS){
+        if(Array.isArray(local[k]))merged[k]=[...new Set(local[k].map(String).filter(Boolean))];
+      }
+    }
+  }catch(_err){}
+  const cloud=typeof settings!=='undefined'&&settings&&typeof settings.moduleCardOrder==='object'&&settings.moduleCardOrder&&!Array.isArray(settings.moduleCardOrder)?settings.moduleCardOrder:null;
+  if(cloud){
+    for(const k of MODULE_CARD_ORDER_KEYS){
+      if(Array.isArray(cloud[k]))merged[k]=[...new Set(cloud[k].map(String).filter(Boolean))];
+    }
+  }
+  return merged;
+}
+function getModuleCardOrder(moduleKey){
+  if(!MODULE_CARD_ORDER_KEYS.has(moduleKey))return [];
+  const map=getModuleCardOrderMap();
+  return Array.isArray(map[moduleKey])?map[moduleKey]:[];
+}
+function saveModuleCardOrder(moduleKey,ids){
+  if(!MODULE_CARD_ORDER_KEYS.has(moduleKey)||!Array.isArray(ids))return false;
+  const clean=[...new Set(ids.map(String).filter(Boolean))];
+  const next={...getModuleCardOrderMap(),[moduleKey]:clean};
+  settings.moduleCardOrder=next;
+  try{localStorage.setItem(MODULE_CARD_ORDER_STORAGE_KEY,JSON.stringify(next));}catch(_err){}
+  persistAll();
+  if(typeof syncVoucherInBackground==='function')syncVoucherInBackground('uiLayout','Card Order');
+  return true;
+}
+function sortCardsByUserOrder(items,idFn,moduleKey,defaultCmp){
+  const list=Array.isArray(items)?items.slice():[];
+  const order=getModuleCardOrder(moduleKey);
+  if(!order.length)return typeof defaultCmp==='function'?list.sort(defaultCmp):list;
+  const pos=new Map(order.map((id,idx)=>[String(id),idx]));
+  return list.map((item,idx)=>({item,idx,rank:pos.has(String(idFn(item)))?pos.get(String(idFn(item))):1e9}))
+    .sort((a,b)=>a.rank-b.rank||a.idx-b.idx)
+    .map(entry=>entry.item);
+}
+function bindModuleCardDragDrop(containerEl,itemSelector,idFn,moduleKey,onReordered){
+  if(!containerEl||!MODULE_CARD_ORDER_KEYS.has(moduleKey))return;
+  if(!document.getElementById('moduleCardDragStyle')){
+    const style=document.createElement('style');
+    style.id='moduleCardDragStyle';
+    style.textContent='.mod-card-drag-item{position:relative!important}.mod-card-drag-grip{position:absolute;top:3px;left:3px;z-index:5;width:20px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;background:rgba(255,255,255,.86);color:#333;font:700 14px/1 Arial,sans-serif;cursor:grab;touch-action:none;user-select:none;opacity:.72;box-shadow:0 1px 2px rgba(0,0,0,.15)}.mod-card-drag-grip:hover{opacity:1;background:#fff}.mod-card-drop-target{outline:2px solid var(--brass,#b88b45)!important;outline-offset:-2px}.mod-card-dragging{opacity:.45}.mod-card-drag-ghost{position:fixed;z-index:99999;pointer-events:none;max-width:200px;padding:6px 10px;border:1px solid #b88b45;border-radius:6px;background:#fff;color:#111;font:700 13px Arial,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.22)}';
+    document.head.appendChild(style);
+  }
+  if(!document.__modCardDragClickGuard){
+    document.__modCardDragClickGuard=true;
+    document.addEventListener('click',event=>{
+      if(isModuleCardDragSuppressed(event)){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },true);
+  }
+  const items=[...containerEl.querySelectorAll(itemSelector)];
+  if(items.length<2)return;
+  let dragSrcId='',markedEl=null,ptr=null,ghost=null;
+  const mark=el=>{
+    if(markedEl&&markedEl!==el)markedEl.classList.remove('mod-card-drop-target');
+    markedEl=el||null;
+    if(markedEl)markedEl.classList.add('mod-card-drop-target');
+  };
+  const clear=()=>{
+    mark(null);
+    containerEl.querySelectorAll('.mod-card-dragging').forEach(n=>n.classList.remove('mod-card-dragging'));
+    ghost?.remove();ghost=null;
+    dragSrcId='';ptr=null;
+  };
+  const commit=(srcId,dstId)=>{
+    if(!srcId||!dstId||srcId===dstId)return;
+    const ids=[...containerEl.querySelectorAll(itemSelector)].map(n=>String(idFn(n)||'')).filter(Boolean);
+    const from=ids.indexOf(String(srcId)),to=ids.indexOf(String(dstId));
+    if(from<0||to<0||from===to)return;
+    const [moved]=ids.splice(from,1);
+    ids.splice(to,0,moved);
+    saveModuleCardOrder(moduleKey,ids);
+    if(typeof onReordered==='function')onReordered(ids);
+  };
+  items.forEach(item=>{
+    const itemId=String(idFn(item)||'');
+    if(!itemId)return;
+    item.classList.add('mod-card-drag-item');
+    item.draggable=true;
+    let grip=[...item.children].find(ch=>ch.hasAttribute('data-mod-drag-grip'));
+    if(!grip){
+      grip=document.createElement('span');
+      grip.className='mod-card-drag-grip';
+      grip.setAttribute('data-mod-drag-grip','');
+      grip.setAttribute('aria-hidden','true');
+      grip.title='Drag to reorder';
+      grip.textContent='\u22ee';
+      item.appendChild(grip);
+    }
+    item.addEventListener('dragstart',e=>{
+      if(e.target?.closest?.('input,select,textarea')){e.preventDefault();return;}
+      dragSrcId=itemId;
+      item.classList.add('mod-card-dragging');
+      if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',itemId);}
+    });
+    item.addEventListener('dragover',e=>{
+      if(!dragSrcId||dragSrcId===itemId)return;
+      e.preventDefault();
+      if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+      mark(item);
+    });
+    item.addEventListener('dragleave',e=>{
+      if(markedEl===item&&!item.contains(e.relatedTarget))mark(null);
+    });
+    item.addEventListener('drop',e=>{
+      if(!dragSrcId)return;
+      e.preventDefault();
+      e.stopPropagation();
+      modCardDragSuppressUntil=Date.now()+450;
+      const src=dragSrcId;
+      clear();
+      commit(src,itemId);
+    });
+    item.addEventListener('dragend',()=>{
+      if(dragSrcId)modCardDragSuppressUntil=Date.now()+450;
+      clear();
+    });
+    grip.addEventListener('pointerdown',e=>{
+      if(e.button!==0||ptr)return;
+      e.preventDefault();
+      e.stopPropagation();
+      ptr={id:e.pointerId,srcId:itemId,srcEl:item,startX:e.clientX,startY:e.clientY,dragging:false};
+      try{grip.setPointerCapture(e.pointerId);}catch(_err){}
+    },{passive:false});
+    grip.addEventListener('pointermove',e=>{
+      if(!ptr||ptr.id!==e.pointerId)return;
+      if(!ptr.dragging&&Math.hypot(e.clientX-ptr.startX,e.clientY-ptr.startY)<6)return;
+      e.preventDefault();
+      if(!ptr.dragging){
+        ptr.dragging=true;
+        ptr.srcEl.classList.add('mod-card-dragging');
+        ghost=document.createElement('div');
+        ghost.className='mod-card-drag-ghost';
+        ghost.textContent=(ptr.srcEl.querySelector('.bm-worker-name,strong')?.textContent||'Move card').trim();
+        document.body.appendChild(ghost);
+      }
+      if(ghost){ghost.style.left=(e.clientX+12)+'px';ghost.style.top=(e.clientY+12)+'px';}
+      const over=document.elementFromPoint(e.clientX,e.clientY)?.closest?.(itemSelector);
+      mark(over&&containerEl.contains(over)&&String(idFn(over))!==ptr.srcId?over:null);
+    },{passive:false});
+    const finishPtr=e=>{
+      if(!ptr||ptr.id!==e.pointerId)return;
+      const wasDragging=ptr.dragging,src=ptr.srcId;
+      const over=wasDragging?document.elementFromPoint(e.clientX,e.clientY)?.closest?.(itemSelector):null;
+      const dstId=over&&containerEl.contains(over)?String(idFn(over)||''):'';
+      if(wasDragging){e.preventDefault();modCardDragSuppressUntil=Date.now()+450;}
+      clear();
+      if(wasDragging&&dstId&&dstId!==src)commit(src,dstId);
+    };
+    grip.addEventListener('pointerup',finishPtr,{passive:false});
+    grip.addEventListener('pointercancel',e=>{if(ptr&&ptr.id===e.pointerId){modCardDragSuppressUntil=Date.now()+450;clear();}});
+  });
+}
+
 function sidebarMenuDefault(){
   return {version:1,entries:NAV_KEYS.map(([id])=>({id,kind:'item',label:null,parent:null}))};
 }
@@ -6482,10 +6651,10 @@ async function resetShoeSolePlaceholders(){
 }
 function pageShoeSoleSuppliers(){
   const suppliers=getShoeSoleSuppliers(),index=shoeSoleSelectedIndex(),selected=suppliers[index];
-  const now=new Date(),supplierCards=suppliers.map((supplier,i)=>({supplier,i,rows:shoeSoleTodayRows(supplier,now)})).sort((a,b)=>Number(b.rows.length>0)-Number(a.rows.length>0)||a.i-b.i),todayTotal=wfmTotals(suppliers.flatMap(s=>shoeSoleTodayRows(s,now)));
+  const now=new Date(),supplierCards=sortCardsByUserOrder(suppliers.map((supplier,i)=>({supplier,i,rows:shoeSoleTodayRows(supplier,now)})),c=>c.supplier.id,'wfm',(a,b)=>Number(b.rows.length>0)-Number(a.rows.length>0)||a.i-b.i),todayTotal=wfmTotals(suppliers.flatMap(s=>shoeSoleTodayRows(s,now)));
   return `<div class="wfm-supplier-page">
     <div class="card wfm-supplier-actions"><button class="btn ghost small" id="wfm_soleBack" data-i18n=ui_Back>Back</button><button class="btn ghost small" id="wfm_soleDashboard" data-i18n=ui_Back_20_to_20_Dashboard>Back to Dashboard</button><button class="btn brass small" id="wfm_soleAddSupplier">+ Add Supplier</button><button class="btn brass small" id="wfm_soleAddArticle" ${selected?'':'disabled'}>+ Add Material</button><button class="btn ghost small" id="wfm_soleToday">Today Receive Material <strong>${esc(shoeSoleQuantityDisplay(todayTotal))}</strong></button></div>
-    <div class="card"><h3>Select Material Supplier</h3><div class="wfm-supplier-grid">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=wfmTotals(rows);return `<div style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="wfm-supplier-card ${i===index?'selected':''}" data-wfm-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(shoeSoleQuantityDisplay(qty))}</span>${rows.length?'<span class="wfm-supplier-completed">Completed</span>':''}</button><button class="btn ghost small" data-wfm-wfm-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Material Supplier to begin.</div>'}</div></div>
+    <div class="card"><h3>Select Material Supplier</h3><div class="wfm-supplier-grid" id="wfmSupplierCards">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=wfmTotals(rows);return `<div data-wfm-card-slot="${esc(supplier.id)}" style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="wfm-supplier-card ${i===index?'selected':''}" data-wfm-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(shoeSoleQuantityDisplay(qty))}</span>${rows.length?'<span class="wfm-supplier-completed">Completed</span>':''}</button><button class="btn ghost small" data-wfm-wfm-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Material Supplier to begin.</div>'}</div></div>
     ${selected?`<div class="card"><div class="wfm-entry-heading"><h3>Receive Material - ${esc(shoeSoleSupplierDisplayName(selected,index))}</h3><button class="btn ghost small" id="wfm_soleSupplierDetails">Supplier Details / History</button></div><div class="wfm-receive-entry"><div><label for="wfm_soleReceiveDate" data-i18n=ui_Date>Date</label><input id="wfm_soleReceiveDate" type="date" value="${shoeSoleReportDateKey()}"></div><div><label for="wfm_soleArticle" data-i18n=ui_Select_20_Material>Select Material</label><select id="wfm_soleArticle"><option value="">Select Material</option>${(selected.products||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} - ${shoeSoleQuantityDisplay(shoeSoleProductStockItems(p))} ${esc(shoeSoleProductDisplayUnit(p))} in stock</option>`).join('')}</select></div><div><label for="wfm_soleQuantity" id="wfm_wfmReceiveUnitLabel">Quantity / saved unit</label><input id="wfm_soleQuantity" type="number" min="0" step="any" placeholder="Quantity"></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="btn brass" id="wfm_soleReceive">Receive / Save</button><button class="btn ghost" id="wfm_soleLatestReceiving" data-i18n=ui_Latest_20_Receiving>Latest Receiving</button></div></div>${(selected.products||[]).length?'':'<div class="wfm-entry-hint">Add Material for this supplier before receiving.</div>'}</div>`:'<div class="card empty">Select a supplier to receive materials.</div>'}
   </div>`;
 }
@@ -6666,9 +6835,10 @@ function bindShoeSoleLanding(){
   document.getElementById('wfm_soleReportPrint')?.addEventListener('click',()=>printAggregateThermal(document.getElementById('wfm_soleAggregatePrintArea')?.outerHTML,'Material Receive Report','element',{portraitSafe:true}));
   document.getElementById('wfm_soleSupplierDetails')?.addEventListener('click',()=>goto('wholeFactoryMaterialsSupplierDetail'));
   document.querySelectorAll('[data-wfm-sole-select]').forEach(b=>{
-    let timer;b.addEventListener('click',event=>{clearTimeout(timer);if(event.detail>1)return;timer=setTimeout(()=>{window.__soleSelectedId=b.dataset.wfmSoleSelect;render();},300);});
-    b.addEventListener('dblclick',event=>{event.preventDefault();clearTimeout(timer);openWfmWeeklyVoucher(b.dataset.wfmSoleSelect);});
+    let timer;b.addEventListener('click',event=>{if(isModuleCardDragSuppressed(event))return;clearTimeout(timer);if(event.detail>1)return;timer=setTimeout(()=>{window.__soleSelectedId=b.dataset.wfmSoleSelect;render();},300);});
+    b.addEventListener('dblclick',event=>{if(isModuleCardDragSuppressed(event))return;event.preventDefault();clearTimeout(timer);openWfmWeeklyVoucher(b.dataset.wfmSoleSelect);});
   });
+  bindModuleCardDragDrop(document.getElementById('wfmSupplierCards'),'[data-wfm-card-slot]',el=>el.dataset.wfmCardSlot,'wfm',()=>render());
   document.getElementById('wfm_soleArticle')?.addEventListener('change',()=>{const supplier=getShoeSoleSuppliers()[shoeSoleSelectedIndex()],product=supplier?.products?.find(p=>String(p.id)===String(document.getElementById('wfm_soleArticle').value));document.getElementById('wfm_wfmReceiveUnitLabel').textContent='Quantity / '+shoeSoleProductDisplayUnit(product);});
   const request={};
   document.getElementById('wfm_soleReceive')?.addEventListener('click',async()=>{
@@ -17932,7 +18102,8 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
   localDayStart.setHours(0,0,0,0);
   const nextLocalDayStart=new Date(localDayStart);
   nextLocalDayStart.setDate(nextLocalDayStart.getDate()+1);
-  const upperCards=upperWorkers.map((w,originalIndex)=>({w,originalIndex,completed:upperProductionRecords().some(d=>{return String(d.workerId)===String(w.id)&&d.workDate===workDates.today;})})).sort((a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex);
+  const upperCardsRaw=upperWorkers.map((w,originalIndex)=>({w,originalIndex,completed:upperProductionRecords().some(d=>{return String(d.workerId)===String(w.id)&&d.workDate===workDates.today;})}));
+  const upperCards=upperMan?sortCardsByUserOrder(upperCardsRaw,c=>c.w.id,'upper',(a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex):upperCardsRaw.sort((a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex);
   const completedWorkers=upperCards.filter(card=>card.completed).length;
   const pendingWorkers=upperWorkers.length-completedWorkers;
   const allUpperRecords=upperProductionRecords().filter(record=>{const distributedAt=record.workDate?new Date(record.workDate+'T00:00:00'):new Date(record.date);return distributedAt>=localDayStart&&distributedAt<nextLocalDayStart;});
@@ -22778,10 +22949,10 @@ function bindLaminationPage(){
 }
 function pageShoeSoleSuppliers(){
   const suppliers=getShoeSoleSuppliers(),index=shoeSoleSelectedIndex(),selected=suppliers[index];
-  const now=new Date(),supplierCards=suppliers.map((supplier,i)=>({supplier,i,rows:shoeSoleTodayRows(supplier,now)})).sort((a,b)=>Number(b.rows.length>0)-Number(a.rows.length>0)||a.i-b.i),todayTotal=shoeSoleUnitTotals(suppliers.flatMap(s=>shoeSoleTodayRows(s,now)));
+  const now=new Date(),supplierCards=sortCardsByUserOrder(suppliers.map((supplier,i)=>({supplier,i,rows:shoeSoleTodayRows(supplier,now)})),c=>c.supplier.id,'shoeSole',(a,b)=>Number(b.rows.length>0)-Number(a.rows.length>0)||a.i-b.i),todayTotal=shoeSoleUnitTotals(suppliers.flatMap(s=>shoeSoleTodayRows(s,now)));
   return `<div class="sole-supplier-page">
     <div class="card sole-supplier-actions"><button class="btn ghost small" id="soleBack" data-i18n=ui_Back>Back</button><button class="btn ghost small" id="soleDashboard" data-i18n=ui_Back_20_to_20_Dashboard>Back to Dashboard</button><button class="btn brass small" id="soleAddSupplier">+ Add Supplier</button><button class="btn brass small" id="soleAddArticle" ${selected?'':'disabled'}>+ Add Articles</button><button class="btn ghost small" id="soleToday">Today Receive Sole <strong>${esc(todayTotal)}</strong></button></div>
-    <div class="card"><h3>Select Sole Supplier</h3><div class="sole-supplier-grid">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=shoeSoleUnitTotals(rows);return `<div style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="sole-supplier-card ${i===index?'selected':''}" data-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(qty)}</span>${rows.length?'<span class="sole-supplier-completed">Completed</span>':''}</button><button type="button" class="btn ghost small" data-sole-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Sole Supplier to begin.</div>'}</div></div>
+    <div class="card"><h3>Select Sole Supplier</h3><div class="sole-supplier-grid" id="soleSupplierCards">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=shoeSoleUnitTotals(rows);return `<div data-sole-card-slot="${esc(supplier.id)}" style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="sole-supplier-card ${i===index?'selected':''}" data-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(qty)}</span>${rows.length?'<span class="sole-supplier-completed">Completed</span>':''}</button><button type="button" class="btn ghost small" data-sole-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Sole Supplier to begin.</div>'}</div></div>
     ${selected?`<div class="card"><div class="sole-entry-heading"><h3>Receive Sole - ${esc(shoeSoleSupplierDisplayName(selected,index))}</h3><button class="btn ghost small" id="soleSupplierDetails">Supplier Details / History</button></div><div class="sole-receive-entry"><div><label for="soleReceiveDate" data-i18n=ui_Date>Date</label><input id="soleReceiveDate" type="date" value="${shoeSoleReportDateKey()}"></div><div><label for="soleArticle" data-i18n=ui_Select_20_Article>Select Article</label><select id="soleArticle"><option value="">Select Article</option>${(selected.products||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} - ${esc(shoeSoleProductStockDisplay(p))} in stock</option>`).join('')}</select></div><div><label for="soleQuantity" id="soleReceiveUnitLabel">Quantity / saved unit</label><input id="soleQuantity" type="number" min="0" step="any" placeholder="Quantity"></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="btn brass" id="soleReceive">Receive / Save</button><button class="btn ghost" id="soleLatestReceiving" data-i18n=ui_Latest_20_Receiving>Latest Receiving</button></div></div>${(selected.products||[]).length?'':'<div class="sole-entry-hint">Add Articles for this supplier before receiving.</div>'}</div>`:'<div class="card empty">Select a supplier to receive soles.</div>'}
   </div>`;
 }
@@ -22987,9 +23158,10 @@ function openShoeSoleLatestReceiving(selectedDate=new Date(),mode='weekly'){
 }
 function bindShoeSoleWeeklyCards(){
   document.querySelectorAll('[data-sole-select]').forEach(button=>{
-    let timer;button.addEventListener('click',event=>{clearTimeout(timer);if(event.detail>1)return;timer=setTimeout(()=>{window.__soleSelectedId=button.dataset.soleSelect;render();},300);});
-    button.addEventListener('dblclick',event=>{event.preventDefault();clearTimeout(timer);openShoeSoleWeeklyVoucher(button.dataset.soleSelect);});
+    let timer;button.addEventListener('click',event=>{if(isModuleCardDragSuppressed(event))return;clearTimeout(timer);if(event.detail>1)return;timer=setTimeout(()=>{window.__soleSelectedId=button.dataset.soleSelect;render();},300);});
+    button.addEventListener('dblclick',event=>{if(isModuleCardDragSuppressed(event))return;event.preventDefault();clearTimeout(timer);openShoeSoleWeeklyVoucher(button.dataset.soleSelect);});
   });
+  bindModuleCardDragDrop(document.getElementById('soleSupplierCards'),'[data-sole-card-slot]',el=>el.dataset.soleCardSlot,'shoeSole',()=>render());
 }
 function bindShoeSoleLanding(){
   document.getElementById('soleBack')?.addEventListener('click',()=>goBack());
@@ -27570,7 +27742,7 @@ function pageBatamMansProduction(){
 
  <div class="card bm-worker-card">
    <div class="bm-worker-heading upper-worker-heading-v16"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><h3>Select Batam Man</h3><input id="batamWorkerSearch" type="search" aria-label="Search Batam Man" placeholder="Search worker" autocomplete="off" style="width:130px;max-width:100%;padding:4px 6px;font-size:12px;"></div><div class="production-total-baqi-v18">Total BAQI: <strong>${workerMoneyDisplay(productionTotalBaqi)}</strong></div><span>Total Batam Mans: <strong>${batamWorkers.length}</strong><small style="display:block;font-size:11px;color:var(--muted);">Completed: ${completedWorkers} &bull; Pending: ${pendingWorkers}</small></span></div>
-   <div class="bm-worker-grid">${batamWorkers.length?batamWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}).sort((a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(batamMansSelectedWorker)===String(w.id)?'selected':''}" data-batam-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-batam-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'batam')}${bfDefaultMaterialCard(w,'batam')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Batam/Bottom Man worker found.</div>'}</div>
+   <div class="bm-worker-grid" id="batamWorkerCards">${batamWorkers.length?sortCardsByUserOrder(batamWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'batam',(a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(batamMansSelectedWorker)===String(w.id)?'selected':''}" data-batam-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-batam-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'batam')}${bfDefaultMaterialCard(w,'batam')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Batam/Bottom Man worker found.</div>'}</div>
    ${selected?`<div class="bm-selected-line">Selected: <strong>${esc(selected.name||'')}</strong></div>`:''}
  </div>
 
@@ -28330,7 +28502,7 @@ function pageFinishedMansProduction(){
 
  <div class="card bm-worker-card">
    <div class="bm-worker-heading upper-worker-heading-v16"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><h3>Select Finished Man</h3><input id="finishedWorkerSearch" type="search" aria-label="Search Finished Man" placeholder="Search worker" autocomplete="off" style="width:130px;max-width:100%;padding:4px 6px;font-size:12px;"></div><div class="production-total-baqi-v18">Total BAQI: <strong>${workerMoneyDisplay(productionTotalBaqi)}</strong></div><span>Total Finished Mans: <strong>${finishedWorkers.length}</strong><small style="display:block;font-size:11px;color:var(--muted);">Completed: ${completedWorkers} &bull; Pending: ${pendingWorkers}</small></span></div>
-   <div class="bm-worker-grid">${finishedWorkers.length?finishedWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}).sort((a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(finishedMansSelectedWorker)===String(w.id)?'selected':''}" data-finished-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-finished-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'finished')}${bfDefaultMaterialCard(w,'finished')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Finished/Bottom Man worker found.</div>'}</div>
+   <div class="bm-worker-grid" id="finishedWorkerCards">${finishedWorkers.length?sortCardsByUserOrder(finishedWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'finished',(a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(finishedMansSelectedWorker)===String(w.id)?'selected':''}" data-finished-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-finished-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'finished')}${bfDefaultMaterialCard(w,'finished')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Finished/Bottom Man worker found.</div>'}</div>
    ${selected?`<div class="bm-selected-line">Selected: <strong>${esc(selected.name||'')}</strong></div>`:''}
  </div>
 
@@ -28485,7 +28657,7 @@ function openCurrentWeekBfWorkerCardVoucher(module,workerId){
 function bindCurrentWeekWorkerVoucherDoubleClick(){
  if(document.__currentWeekWorkerVoucherDoubleClickBound)return;document.__currentWeekWorkerVoucherDoubleClickBound=true;let previous=null;
  document.addEventListener('click',event=>{
-  if(!event.detail){previous=null;return;}const card=event.target?.closest?.('[data-upper-pickworker],[data-batam-pickworker],[data-finished-pickworker]');if(!card){previous=null;return;}
+  if(!event.detail||isModuleCardDragSuppressed(event)){previous=null;return;}const card=event.target?.closest?.('[data-upper-pickworker],[data-batam-pickworker],[data-finished-pickworker]');if(!card){previous=null;return;}
   let module='',workerId='';if(card.hasAttribute('data-upper-pickworker')){if(shoesPressManRoute(currentPage)){module='press';workerId=card.dataset.upperPickworker;}else if(homeLaserAndStitchManRoute(currentPage)||shoesLaserManRoute(currentPage)||shoesLabelManRoute(currentPage)||shoesLaminationShopsRoute(currentPage)||workerCategoryCompareKey(workerProductionRoute(currentPage)?.category||upperProductionCategory)!=='upper mans'){previous=null;return;}else{module='upper';workerId=card.dataset.upperPickworker;}}else if(card.hasAttribute('data-batam-pickworker')){module='batam';workerId=card.dataset.batamPickworker;}else{module='finished';workerId=card.dataset.finishedPickworker;}
   const now=Date.now(),isDouble=previous&&previous.module===module&&previous.workerId===String(workerId)&&now-previous.time<=650;
   if(isDouble){previous=null;if(module==='press')window.setTimeout(()=>shoesPressManModule.openLatestWorkerVoucher?.(workerId),0);else if(module==='upper')event.__upperWeeklyVoucherDoubleClick=true,window.setTimeout(()=>{openCurrentWeekUpperManCardVoucher(workerId);},0);else openCurrentWeekBfWorkerCardVoucher(module,workerId);}else previous={module,workerId:String(workerId),time:now};
@@ -28692,7 +28864,8 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('upperArticleSummaryCard')?.addEventListener('click',()=>{window.__upperSummaryFilterMode='today';goto('upperArticleSummary');});document.getElementById('upperMaterialSummaryCard')?.addEventListener('click',()=>{window.__upperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperTotalLabour')?.addEventListener('click',()=>{window.__upperLabourFilterMode='week';goto('upperLabourSummary');});
   document.getElementById('upperCategoryFilter')?.addEventListener('change',e=>openWorkerProductionPage(e.target.value));
-  bindCurrentWeekWorkerVoucherDoubleClick();document.querySelectorAll('[data-upper-pickworker]').forEach(b=>b.addEventListener('click',event=>{if(event.__upperWeeklyVoucherDoubleClick)return;supplierProductionBillWorker(b.dataset.upperPickworker)?openSupplierProductionProfile(b.dataset.upperPickworker):setUpperWorkerSelection(b.dataset.upperPickworker);}));
+  bindCurrentWeekWorkerVoucherDoubleClick();document.querySelectorAll('[data-upper-pickworker]').forEach(b=>b.addEventListener('click',event=>{if(event.__upperWeeklyVoucherDoubleClick||isModuleCardDragSuppressed(event))return;supplierProductionBillWorker(b.dataset.upperPickworker)?openSupplierProductionProfile(b.dataset.upperPickworker):setUpperWorkerSelection(b.dataset.upperPickworker);}));
+  if(upperManContext())bindModuleCardDragDrop(document.getElementById('upperWorkerCards'),'[data-upper-pickworker]',el=>el.dataset.upperPickworker,'upper',()=>render());
   document.querySelectorAll('[data-supplier-production-bill]').forEach(b=>b.addEventListener('click',()=>openSupplierProductionBill(b.dataset.supplierProductionBill)));
   bindProductionWorkerSearch('upper');
   // Batam Mans Production — scoped first-stage controls
@@ -28741,10 +28914,12 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('bmPendingSearch')?.addEventListener('input',e=>{batamPendingSearch=e.target.value||'';renderBatamPendingPageList();});
   if(currentPage==='batamMansPending')renderBatamPendingPageList();
   document.querySelectorAll('[data-batam-pickworker]').forEach(card=>card.addEventListener('click',e=>{
+    if(isModuleCardDragSuppressed(e))return;
     const photo=e.target.closest('[data-batam-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.batamPickworker));
     batamMansSelectedWorker=card.dataset.batamPickworker;productionArticleChoices.delete(productionArticleChoiceKey({id:batamMansSelectedWorker},'batam'));productionDefaultSelections.delete(productionArticleChoiceKey({id:batamMansSelectedWorker},'batam'));render();
     if(photo&&worker?.photo)openImageLightbox(worker.photo);
   }));
+  bindModuleCardDragDrop(document.getElementById('batamWorkerCards'),'[data-batam-pickworker]',el=>el.dataset.batamPickworker,'batam',()=>render());
   bindProductionWorkerSearch('batam');
   document.getElementById('bmArticle')?.addEventListener('change',e=>rememberProductionArticleChoice(batamMansSelectedWorker,'batam',e.target.value));
   document.getElementById('bmAddDraft')?.addEventListener('click',addBatamDraftItem);
@@ -28806,10 +28981,12 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('fmPendingSearch')?.addEventListener('input',e=>{finishedPendingSearch=e.target.value||'';renderFinishedPendingPageList();});
   if(currentPage==='finishedMansPending')renderFinishedPendingPageList();
   document.querySelectorAll('[data-finished-pickworker]').forEach(card=>card.addEventListener('click',e=>{
+    if(isModuleCardDragSuppressed(e))return;
     const photo=e.target.closest('[data-finished-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.finishedPickworker));
     finishedMansSelectedWorker=card.dataset.finishedPickworker;productionArticleChoices.delete(productionArticleChoiceKey({id:finishedMansSelectedWorker},'finished'));productionDefaultSelections.delete(productionArticleChoiceKey({id:finishedMansSelectedWorker},'finished'));render();
     if(photo&&worker?.photo)openImageLightbox(worker.photo);
   }));
+  bindModuleCardDragDrop(document.getElementById('finishedWorkerCards'),'[data-finished-pickworker]',el=>el.dataset.finishedPickworker,'finished',()=>render());
   bindProductionWorkerSearch('finished');
   document.getElementById('fmArticle')?.addEventListener('change',e=>rememberProductionArticleChoice(finishedMansSelectedWorker,'finished',e.target.value));
   document.getElementById('fmAddDraft')?.addEventListener('click',addFinishedDraftItem);
