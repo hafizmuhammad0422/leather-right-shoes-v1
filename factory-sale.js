@@ -1233,14 +1233,6 @@ function showSupplierProductionBill(bill){
             toast('Could not generate receipt image');
             return;
           }
-          const blobUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = blobUrl;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
 
           let copied = false;
           try{
@@ -1262,8 +1254,8 @@ function showSupplierProductionBill(bill){
 
           window.open('https://wa.me/', '_blank');
           toast(copied
-            ? 'Voucher image copy aur download ho gayi! WhatsApp me Ctrl+V karein.'
-            : 'Voucher image download ho gayi! WhatsApp me attach kar ke bhein.'
+            ? 'Voucher image copy ho gayi! WhatsApp me Ctrl+V karein.'
+            : 'WhatsApp open ho gaya! Is browser me automatic image copy supported nahi.'
           );
         }catch(err){
           toast('Could not share voucher image');
@@ -2148,17 +2140,7 @@ function factorySaleManualView(id){
             return;
           }
 
-          // 1. Auto download the exact visual image
-          const blobUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = blobUrl;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-
-          // 2. Copy image to clipboard for direct Ctrl+V
+          // 1. Copy image to clipboard for direct Ctrl+V
           let copied = false;
           try{
             if(navigator.clipboard && window.ClipboardItem){
@@ -2167,7 +2149,7 @@ function factorySaleManualView(id){
             }
           }catch(clipErr){}
 
-          // 3. Try native mobile share if available (Android/iOS)
+          // 2. Try native mobile share if available (Android/iOS)
           const file = new File([blob], fileName, {type: 'image/png'});
           if(navigator.share && navigator.canShare && navigator.canShare({files: [file]})){
             try{
@@ -2178,11 +2160,11 @@ function factorySaleManualView(id){
             }
           }
 
-          // 4. Open WhatsApp
+          // 3. Open WhatsApp
           window.open('https://wa.me/', '_blank');
           toast(copied
-            ? 'Voucher image copy aur download ho gayi! WhatsApp me Ctrl+V karein.'
-            : 'Voucher image download ho gayi! WhatsApp me attach kar ke bhein.'
+            ? 'Voucher image copy ho gayi! WhatsApp me Ctrl+V karein.'
+            : 'WhatsApp open ho gaya! Is browser me automatic image copy supported nahi.'
           );
         }catch(err){
           toast('Could not share voucher image');
