@@ -2058,7 +2058,7 @@ function bindModuleCardDragDrop(containerEl,itemSelector,idFn,moduleKey,onReorde
   if(!document.getElementById('moduleCardDragStyle')){
     const style=document.createElement('style');
     style.id='moduleCardDragStyle';
-    style.textContent='.mod-card-drag-item{position:relative!important}.mod-card-drag-grip{position:absolute;top:3px;left:3px;z-index:5;width:20px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;background:rgba(255,255,255,.86);color:#333;font:700 14px/1 Arial,sans-serif;cursor:grab;touch-action:none;user-select:none;opacity:.72;box-shadow:0 1px 2px rgba(0,0,0,.15)}.mod-card-drag-grip:hover{opacity:1;background:#fff}.mod-card-drop-target{outline:2px solid var(--brass,#b88b45)!important;outline-offset:-2px}.mod-card-dragging{opacity:.45}.mod-card-drag-ghost{position:fixed;z-index:99999;pointer-events:none;max-width:200px;padding:6px 10px;border:1px solid #b88b45;border-radius:6px;background:#fff;color:#111;font:700 13px Arial,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.22)}';
+    style.textContent='.mod-card-drag-item{position:relative!important}.mod-card-drag-grip{display:none!important}.mod-card-drop-target{outline:2px solid var(--brass,#b88b45)!important;outline-offset:-2px}.mod-card-dragging{opacity:.45}.mod-card-drag-ghost{position:fixed;z-index:99999;pointer-events:none;max-width:200px;padding:6px 10px;border:1px solid #b88b45;border-radius:6px;background:#fff;color:#111;font:700 13px Arial,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.22)}';
     document.head.appendChild(style);
   }
   if(!document.__modCardDragClickGuard){
@@ -9796,7 +9796,7 @@ function openPressMeterRowEditor(row,deleting=false){
   document.getElementById('pressMeterEditSave').onclick=async()=>{const button=document.getElementById('pressMeterEditSave');button.disabled=true;try{await pressSaveMeterEntry(selected,snapshot,[...document.querySelectorAll('[data-press-meter-edit-quantity]')].map(input=>input.validity?.badInput?'invalid':input.value),deleting);}finally{button.disabled=false;}};
 }
 function pressWorkerWeeks(workerId){
-  const records=(settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(workerId)&&upperProductionRecordMatches(record)&&!record.deletedAt&&record.deleted!==true).slice().sort((a,b)=>(upperWorkTimestamp(b).getTime()||0)-(upperWorkTimestamp(a).getTime()||0)||(new Date(b.createdAt||b.date).getTime()||0)-(new Date(a.createdAt||a.date).getTime()||0)||(Number(b.voucherNo)||0)-(Number(a.voucherNo)||0));
+  const records=(settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(workerId)&&(upperProductionRecordMatches(record)||/^(shoes\s+)?(press|stitch)\s*mans?$/i.test(workerCategoryCompareKey(upperProductionRecordCategory(record))))&&!record.deletedAt&&record.deleted!==true).slice().sort((a,b)=>(upperWorkTimestamp(b).getTime()||0)-(upperWorkTimestamp(a).getTime()||0)||(new Date(b.createdAt||b.date).getTime()||0)-(new Date(a.createdAt||a.date).getTime()||0)||(Number(b.voucherNo)||0)-(Number(a.voucherNo)||0));
   const currentWeekKey=upperLocalDateKey(getUpperWorkWeekRange(new Date()).start),weeks=new Map();
   const fmt=d=>d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
   records.forEach(record=>{
@@ -10722,7 +10722,7 @@ function upperPendingState(workerId,records=settings.upperDistributions||[],thro
 }
 function showUpperVoucher(v,saved=true){
   let activeVoucher=v;
-  const isPressCategory=workerCategoryCompareKey(upperProductionRecordCategory(v))==='shoes press man';
+  const isPressCategory=/^(shoes\s+)?(press|stitch)\s*mans?$/i.test(workerCategoryCompareKey(upperProductionRecordCategory(v)));
   const isWeeklyNav=isPressCategory;
   const weeks=isWeeklyNav?pressWorkerWeeks(v.workerId):[];
   const months=[];const seenMonths=new Set();
@@ -11149,7 +11149,7 @@ function syncProductionDefaultRows(host){
     row.dataset.productionDefaultId=String(article.id);row.dataset.productionDefaultModule=module;bindProductionDefaultRow(row,module);
   });
 }
-function upperVoucherCategoryTitle(v){const category=upperProductionRecordCategory(v);return workerCategoryCompareKey(category)==='shoes press man'?(pressVoucherIsStitch(v)?'Shoes Stitch Man':upperCategoryLabel(category)):workerProductionShoeLamination(category)?'Lamination':upperCategoryLabel(category);}
+function upperVoucherCategoryTitle(v){const category=upperProductionRecordCategory(v);return /^(shoes\s+)?(press|stitch)\s*mans?$/i.test(workerCategoryCompareKey(category))?(pressVoucherIsStitch(v)?'Shoes Stitch Man':upperCategoryLabel(category)):workerProductionShoeLamination(category)?'Lamination':upperCategoryLabel(category);}
 function workerProductionPageConfig(category){
   const pages=settings.workerProductionPages,key=workerProductionPageKey(category);
   const config=pages&&typeof pages==='object'&&!Array.isArray(pages)&&Object.prototype.hasOwnProperty.call(pages,key)?pages[key]:null;
@@ -11190,7 +11190,7 @@ function productionWorkerKharcha(module,workerId){return ({upper:upperWorkerWeek
 function upperShoeWorker(workerId,records=settings.upperDistributions||[]){return workerProductionShoeLamination(workers.find(w=>String(w.id)===String(workerId))?.category||'')||records.some(r=>String(r.workerId)===String(workerId)&&workerProductionShoeLamination(r.workerCategory||''));}
 function upperVoucherHtml(v){
   if(v.workflowVersion!==1)return upperLegacyVoucherHtml(v);
-  if(workerCategoryCompareKey(upperProductionRecordCategory(v))==='shoes press man')return supplierProductionWeeklyVoucherHtml(v);
+  if(/^(shoes\s+)?(press|stitch)\s*mans?$/i.test(workerCategoryCompareKey(upperProductionRecordCategory(v))))return supplierProductionWeeklyVoucherHtml(v);
   const week=upperWeeklyVoucherData(v),rule='<hr style="border:0;border-top:2px solid #000;margin:4px 0;">',dayRule='<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">';
   const row=(label,value,large=false)=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;'+(large?'font-size:16px;font-weight:900;':'')+'"><span style="min-width:0;">'+esc(label)+'</span><span style="white-space:nowrap;">'+esc(String(value))+'</span></div>';
   const box=(title,articles,fallback=null)=>'<div style="box-sizing:border-box;border:2px solid #000;margin:0;margin-top:'+(title==='CURRENT PENDING'?'3px':'0')+';padding:5px 2px;line-height:1.1;"><div style="font-size:15px;font-weight:1000;">'+esc(title)+'</div>'+ (fallback!==null?row('TOTAL ATOMS',fallback+' ATOMS',true):(workerProductionShoeLamination(upperProductionRecordCategory(v))?[...new Set(articles.map(a=>a.unitKey||a.key||a.unit))]:['ATOMS','SET']).map(unit=>{const shoe=workerProductionShoeLamination(upperProductionRecordCategory(v)),matching=articles.filter(a=>(shoe?(a.unitKey||a.key||a.unit):a.unit)===unit),qty=matching.reduce((n,a)=>n+a.qty,0),label=shoe?(matching[0]?.unit||unit):unit;return qty>0?row('TOTAL '+label,qty+' '+label,true):'';}).join(''))+(new Set(articles.filter(a=>a.qty>0).map(a=>a.articleIdentity)).size>=2?'<div style="border-top:1px solid #000;">'+articles.filter(a=>a.qty>0).map(a=>'<div style="display:flex;justify-content:space-between;gap:5px;font-size:12px;font-weight:600;"><span style="min-width:0;overflow-wrap:anywhere;">'+esc(a.name)+'</span><span style="white-space:nowrap;">'+esc(String(a.qty))+' '+esc(a.unit)+'</span></div>').join('')+'</div>':'')+'</div>';
