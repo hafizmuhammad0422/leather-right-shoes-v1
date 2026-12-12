@@ -1752,7 +1752,7 @@ function getSearchableBoxes(){
   list.push({label:"Today's Distribution", run:()=>{ if(currentPage!=='dashboard'){goto('dashboard');setTimeout(()=>scrollHighlightBox('today'),80);} else scrollHighlightBox('today'); }});
   list.push({label:'Low Stock', run:()=>{ if(currentPage!=='dashboard'){goto('dashboard');setTimeout(()=>scrollHighlightBox('lowstock'),80);} else scrollHighlightBox('lowstock'); }});
   list.push({label:'Customers', run:()=>goto('shopkeepers')});
-  (settings.customStats||[]).forEach((cs,i)=>{ if(cs&&cs.name) list.push({label:cs.name, run:()=>{ workerCategoryFilter=cs.name; goto('workers',false,true); }}); });
+  (settings.customStats||[]).forEach((cs,i)=>{ if(cs&&cs.name) list.push({label:cs.name, route:'workers', run:()=>{ workerCategoryFilter=cs.name; goto('workers',false,true); }}); });
   (settings.dashboardMiddleBoxes||[]).forEach((mb,i)=>{ if(mb&&mb.name) list.push({label:mb.name, run:()=>{ const key='mid'+i; if(currentPage!=='dashboard'){goto('dashboard');setTimeout(()=>scrollHighlightBox(key),80);} else scrollHighlightBox(key); }}); });
   list.push({label:'New Distribution', run:()=>goto('issue')});
   list.push({label:'New Article', run:()=>goto('articles')});
@@ -1768,7 +1768,8 @@ function wireDashboardSearch(){
   const input = document.getElementById('dashSearchInput');
   const results = document.getElementById('dashSearchResults');
   if(!input || !results) return;
-  const boxes = getSearchableBoxes();
+  const searchRoutes={Materials:'materials',Workers:'workers',Articles:'articles',Customers:'shopkeepers','New Distribution':'issue','New Article':'articles','New Bill':'bills','Shoe Box Suppliers':'shoeBoxSuppliers','Shoe Sole Suppliers':'shoeSoleSuppliers','Today Factory Summary':'todayFactorySummary','Whole Factory Materials':'wholeFactoryMaterials'};
+  const boxes = getSearchableBoxes().filter(b=>!isRouteDisabled(b.route||searchRoutes[b.label]));
   const renderResults = (q)=>{
     if(!q){ results.style.display='none'; results.innerHTML=''; return; }
     const matches = boxes.filter(b=>b.label.toLowerCase().includes(q.toLowerCase()));
@@ -1992,7 +1993,7 @@ function bindMenuDashboardDragDrop(){
  else if(target.kind==='dashboard'){const config=dashboardCardsLoad(),next=source.kind==='dashboard'?dashboardCardsChange(config,'swap',source.id,target.id):NAV_KEYS.some(([id])=>id===source.id)?dashboardCardsChange(config,'set',target.id,source.id):null;if(next)ok=await dashboardCardsSave(next);}
  if(ok){renderNav();if(currentPage==='dashboard')render();}}
  finally{busy=false;}};
- document.addEventListener('click',event=>{if(event.target.closest?.('[data-ui-layout-grip]')||(Date.now()<suppressUntil&&suppressKeys.has(key(sourceFor(event.target))))){event.preventDefault();event.stopImmediatePropagation();return;}const source=sourceFor(event.target);if(source?.kind==='dashboard'&&!event.target.closest?.('.stat,[data-boximg]')){const slot=dashboardCardsLoad().slots.find(slot=>slot.id===source.id);if(slot?.route){event.preventDefault();event.stopImmediatePropagation();goto(slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route);}}},true);
+ document.addEventListener('click',event=>{const gripEl=event.target.closest?.('[data-ui-layout-grip]');if(gripEl&&Date.now()>=suppressUntil){const gs=sourceFor(gripEl);if(gs?.kind==='menu'&&!gs.element.dataset.menuGroup&&gs.id!=='dashboard'&&gs.id!=='settings'){event.preventDefault();event.stopImmediatePropagation();openSidebarMenuMore(gripEl,gs.id);return;}}if(event.target.closest?.('[data-ui-layout-grip]')||(Date.now()<suppressUntil&&suppressKeys.has(key(sourceFor(event.target))))){event.preventDefault();event.stopImmediatePropagation();return;}const source=sourceFor(event.target);if(source?.kind==='dashboard'&&!event.target.closest?.('.stat,[data-boximg]')){const slot=dashboardCardsLoad().slots.find(slot=>slot.id===source.id);if(slot?.route&&isRouteDisabled(slot.route)){event.preventDefault();event.stopImmediatePropagation();return;}if(slot?.route){event.preventDefault();event.stopImmediatePropagation();goto(slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route);}}},true);
  document.addEventListener('dragstart',event=>{const source=sourceFor(event.target);if(!source)return;if(busy||criticalCloudSaveActive||event.target.closest?.('[data-ui-layout-grip],[data-boximg]')){event.preventDefault();return;}active=source;document.body.classList.add('ui-layout-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-leather-right-ui',JSON.stringify({kind:source.kind,id:source.id}));});
  document.addEventListener('dragover',event=>{if(!active)return;const target=sourceFor(event.target);if(target&&(target.kind==='dashboard'||active.kind==='menu')){event.preventDefault();event.dataTransfer.dropEffect='move';highlight(target);}});
  document.addEventListener('drop',event=>{if(!active)return;const target=sourceFor(event.target),source=active;if(target){event.preventDefault();event.stopPropagation();blockDragClick(source,target);const edge=edgeAt(target,event.clientY);clear();void drop(source,target,edge);}else clear();});
@@ -2186,7 +2187,7 @@ function sidebarMenuValid(config){
       if(!/^group-[a-z0-9-]+$/.test(e.id)||typeof e.label!=='string'||!e.label.trim()||e.label.length>100||e.parent!==null||typeof e.collapsed!=='boolean')return false;
       groups.add(e.id);
     }else if(e.kind==='item'){
-      if(!routes.delete(e.id)||(e.label!==null&&(typeof e.label!=='string'||!e.label.trim()||e.label.length>100))||(e.parent!==null&&typeof e.parent!=='string'))return false;
+      if(!routes.delete(e.id)||(e.label!==null&&(typeof e.label!=='string'||!e.label.trim()||e.label.length>100))||(e.parent!==null&&typeof e.parent!=='string')||(e.disabled!==undefined&&typeof e.disabled!=='boolean'))return false;
     }else return false;
   }
   return routes.size===0&&config.entries.every(e=>e.parent===null||groups.has(e.parent));
@@ -2211,12 +2212,48 @@ function sidebarMenuChange(config,action,id,value){
   }else if(action==='remove'&&item.kind==='group'){
     entries.filter(e=>e.parent===id).forEach(e=>e.parent=null);entries.splice(entries.indexOf(item),1);
   }else if(action==='toggle'&&item.kind==='group')item.collapsed=!item.collapsed;
+  else if((action==='disable'||action==='enable')&&item.kind==='item'){if(action==='disable'){if(id==='dashboard'||id==='settings')return null;item.disabled=true;}else delete item.disabled;}
   else return null;
   return sidebarMenuValid(next)?next:null;
 }
+function isRouteDisabled(route){
+  try{
+    if(typeof route!=='string'||!route||route==='dashboard'||route==='settings')return false;
+    let id=route;const pr=workerProductionRoute(route);
+    if(pr&&workerCategoryCompareKey(pr.category)===workerCategoryCompareKey('UPPER MANS'))id='distributeUpper';
+    return sidebarMenuLoad().entries.some(e=>e.kind==='item'&&e.id===id&&e.disabled===true);
+  }catch(e){return false;}
+}
+async function sidebarMenuSetDisabled(id,disabled){
+  const next=sidebarMenuChange(sidebarMenuLoad(),disabled?'disable':'enable',id);
+  if(!next){toast('This menu cannot be disabled.');return false;}
+  if(!await sidebarMenuSave(next))return false;
+  renderNav();
+  if(disabled&&currentPage===id)goto('dashboard');else if(currentPage==='dashboard'||currentPage==='settings')render();
+  return true;
+}
+function sidebarMenuDisabledHtml(config,always){
+  const list=config.entries.filter(e=>e.kind==='item'&&e.disabled===true);
+  if(!list.length&&!always)return '';
+  return '<div class="card sidebar-menu-disabled-list"><strong>Disabled Menus</strong>'+(list.length?list.map(e=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;"><span>'+esc(e.label===null?navLabel(e.id):e.label)+'</span><button type="button" class="btn brass small" data-settings-enable-menu="'+esc(e.id)+'">Enable</button></div>').join(''):'<div style="font-size:12px;color:var(--muted);margin-top:6px;">No disabled menus.</div>')+'</div>';
+}
+function openSidebarMenuMore(anchor,menuId){
+  document.getElementById('sidebarMenuMorePopup')?.remove();
+  const id=menuId||anchor.dataset.navMore,rect=anchor.getBoundingClientRect(),pop=document.createElement('div');
+  pop.id='sidebarMenuMorePopup';pop.style.cssText='position:fixed;z-index:99998;background:#fff;color:#111;border:1px solid #b88b45;border-radius:6px;box-shadow:0 2px 10px #0003;padding:4px;left:'+Math.max(0,Math.min(rect.right,window.innerWidth-100))+'px;top:'+rect.bottom+'px;';
+  pop.innerHTML='<button type="button" class="btn ghost small">Disable</button>';document.body.appendChild(pop);
+  const outside=e=>{if(!pop.contains(e.target))close();},close=()=>{pop.remove();document.removeEventListener('click',outside,true);};
+  setTimeout(()=>document.addEventListener('click',outside,true),0);
+  pop.querySelector('button').onclick=async()=>{close();await sidebarMenuSetDisabled(id,true);};
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest?.('[data-settings-enable-menu]');if(!b)return;
+  b.disabled=true;
+  if(await sidebarMenuSetDisabled(b.dataset.settingsEnableMenu,false)){if(document.getElementById('sidebarMenuEditor'))openSidebarMenuSettings();}else b.disabled=false;
+});
 function renderNav(){
   const container=document.getElementById('navItems'),config=sidebarMenuLoad(),activePage=factorySaleRoute(currentPage)?'factorySale':wholeFactoryMaterialsRoute(currentPage)?'wholeFactoryMaterials':shoesPressManRoute(currentPage)?'shoesPressMan':homeLaserAndStitchManRoute(currentPage)?'homeLaserAndStitchMan':shoesLabelManRoute(currentPage)?'shoesLabelMan':shoesLaserManRoute(currentPage)?'shoesLaserMan':shoesLaminationShopsRoute(currentPage)?'shoesLaminationShops':workerProductionRoute(currentPage)?(workerCategoryCompareKey(workerProductionRoute(currentPage).category)==='shoes, magzi dori & batawa suppliers'?'shoesMagziDoriBatawaProduction':'distributeUpper'):currentPage;
-  const itemHtml=e=>{const route=NAV_KEYS.find(([id])=>id===e.id);return '<button class="nav-item" data-page="'+e.id+'">'+route[1]+' '+(e.label===null&&!(settings.navLabels&&settings.navLabels[e.id])?'<span data-i18n="'+factoryI18n.keyFor(route[2])+'">'+esc(route[2])+'</span>':esc(e.label===null?navLabel(e.id):e.label))+'</button>';};
+  const itemHtml=e=>{if(e.disabled===true)return '';const route=NAV_KEYS.find(([id])=>id===e.id);return '<button class="nav-item" data-page="'+e.id+'">'+route[1]+' '+(e.label===null&&!(settings.navLabels&&settings.navLabels[e.id])?'<span data-i18n="'+factoryI18n.keyFor(route[2])+'">'+esc(route[2])+'</span>':esc(e.label===null?navLabel(e.id):e.label))+'</button>';};
   container.innerHTML=config.entries.filter(e=>e.parent===null).map(e=>{
     if(e.kind==='item')return itemHtml(e);
     const children=config.entries.filter(child=>child.parent===e.id),active=children.some(child=>child.id===activePage);
@@ -2244,7 +2281,7 @@ function openSidebarMenuSettings(){
   modal('<div id="sidebarMenuEditor"><h3 data-i18n=ui_Menu_20_Settings>Menu Settings</h3><p style="font-size:12px;color:var(--muted);">Menu order and labels are saved in Settings. Renaming changes sidebar labels only.</p><div class="sidebar-menu-add"><input id="sidebarMenuGroupName" maxlength="100" placeholder="New group name" aria-label="New group name"><button type="button" class="btn small" id="sidebarMenuAddGroup" data-i18n=ui_Add_20_Group>Add Group</button></div><div class="sidebar-menu-edit-list">'+ordered.map(e=>{
     const group=e.kind==='group',label=e.label===null?navLabel(e.id):e.label,peers=config.entries.filter(p=>p.parent===e.parent),index=peers.findIndex(p=>p.id===e.id);
     return '<div class="sidebar-menu-edit-row'+(e.parent?' is-child':'')+'" data-menu-row="'+e.id+'"><label><small>'+esc(group?'Group':NAV_KEYS.find(([id])=>id===e.id)[2])+'</small><input data-menu-label maxlength="100" aria-label="Rename '+esc(label)+'" value="'+esc(label)+'"></label>'+(group?'<span class="sidebar-menu-group-caption" data-i18n=ui_Parent_20_group>Parent group</span>':'<select data-menu-parent aria-label="Parent for '+esc(label)+'"><option value="">Top level</option>'+groups.map(g=>'<option value="'+g.id+'"'+(e.parent===g.id?' selected':'')+'>'+esc(g.label)+'</option>').join('')+'</select>')+'<div class="sidebar-menu-edit-actions"><button type="button" class="btn ghost small" data-menu-action="up" aria-label="Move up"'+(index===0?' disabled':'')+'>&#8593;</button><button type="button" class="btn ghost small" data-menu-action="down" aria-label="Move down"'+(index===peers.length-1?' disabled':'')+'>&#8595;</button>'+(group?'<button type="button" class="btn ghost small" data-menu-action="remove" title="Move children to top level and remove group" data-i18n=ui_Remove>Remove</button>':'')+'</div></div>';
-  }).join('')+'</div><div class="modal-actions"><button type="button" class="btn ghost" id="sidebarMenuReset" data-i18n=ui_Reset_20_to_20_Default_20_Menu>Reset to Default Menu</button><button type="button" class="btn brass" id="sidebarMenuClose" data-i18n=ui_Close>Close</button></div></div>');
+  }).join('')+'</div>'+sidebarMenuDisabledHtml(config,true)+'<div class="modal-actions"><button type="button" class="btn ghost" id="sidebarMenuReset" data-i18n=ui_Reset_20_to_20_Default_20_Menu>Reset to Default Menu</button><button type="button" class="btn brass" id="sidebarMenuClose" data-i18n=ui_Close>Close</button></div></div>');
   const host=document.getElementById('sidebarMenuEditor');
   const change=async(action,id,value)=>{const next=sidebarMenuChange(config,action,id,value);if(!next){toast('Enter a valid menu label or group.');return;}if(await sidebarMenuSave(next)){renderNav();openSidebarMenuSettings();}};
   host.querySelectorAll('[data-menu-row]').forEach(row=>{
@@ -2265,6 +2302,7 @@ function goto(page,skipSecurity=false,keepFilters=false,fromBack=false){
   if(['magziBatavaSupplier','magziBatavaProducts','magziBatavaHistory','magziBatavaVoucher','laminationSuppliers'].includes(page))page='dashboard';
   if(WORKER_PRODUCTION_VIEWS.includes(page))page=workerProductionPageRoute(upperProductionCategory,page);
   const productionRoute=workerProductionRoute(page);
+  if(isRouteDisabled(page)){toast('This menu is disabled. Enable it from Settings.');return;}
   if(!skipSecurity && !ensureOwnerUnlocked(productionRoute?.view||page)) return;
   if(!keepFilters) workerCategoryFilter = null;
   if(!fromBack && page!==currentPage){ navHistory.push(currentPage); }
@@ -13955,13 +13993,18 @@ function dashboardCardsLabel(route){
   const item=sidebarMenuLoad().entries.find(e=>e.kind==='item'&&e.id===route);
   return item&&item.label!==null?item.label:navLabel(route);
 }
+function dashboardCardsEmptyHtml(id){
+  const image='<span class="dashboard-card-image" aria-hidden="true" style="'+boxBgStyle(id)+'"></span>',photo='<span class="box-icons"><span data-boximg="'+id+'|'+esc(id)+'" role="button" tabindex="0" aria-label="Change photo">&#128444;</span></span>';
+  return '<button type="button" class="stat dashboard-visual-card custom-empty dashboard-shortcut" id="dashBox-'+id+'" data-dashboard-add="'+id+'">'+(settings.boxImages?.[id]?image:'')+'<span class="dashboard-card-caption">+ Add</span>'+photo+'</button>';
+}
 function dashboardCardsRowHtml(row,original){
  const config=dashboardCardsLoad(),defaults=dashboardCardsDefault();
  const outsideCaption=(html,id)=>{const caption=html.match(/<span class="dashboard-card-caption">[\s\S]*?<\/span>/)?.[0]||'',card=html.replace(caption,'');return '<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'">'+card+'<div class="dashboard-card-footer">'+caption+'</div></div>';};
- return defaults.order[row].map((id,index)=>{const slot=config.slots.find(slot=>slot.id===id);if(!slot)return outsideCaption(original[index],id);
+ const originalRoutes={materials:'materials',workers:'workers',articles:'articles',customers:'shopkeepers',act0:'issue',act1:'articles',act2:'bills',act3:'materials',act4:'workers',act5:'settings'},emptyIfDisabled=(route,id,html)=>isRouteDisabled(route)?outsideCaption(dashboardCardsEmptyHtml(id),id):html;
+  return defaults.order[row].map((id,index)=>{const slot=config.slots.find(slot=>slot.id===id);if(!slot)return emptyIfDisabled(originalRoutes[id],id,outsideCaption(original[index],id));
  const image='<span class="dashboard-card-image" aria-hidden="true" style="'+boxBgStyle(id)+'"></span>',photo='<span class="box-icons"><span data-boximg="'+id+'|'+esc(id)+'" role="button" tabindex="0" aria-label="Change photo">&#128444;</span></span>';
  if(slot.route===null)return outsideCaption('<button type="button" class="stat dashboard-visual-card custom-empty dashboard-shortcut" id="dashBox-'+id+'" data-dashboard-add="'+id+'">'+(settings.boxImages?.[id]?image:'')+'<span class="dashboard-card-caption">+ Add</span>'+photo+'</button>',id);
- const route=slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route;return outsideCaption('<button type="button" class="stat dashboard-visual-card dashboard-shortcut" id="dashBox-'+id+'" data-page="'+esc(route)+'">'+image+'<span class="dashboard-card-caption">'+esc(dashboardCardsLabel(slot.route))+'</span>'+photo+'</button>',id);
+ const route=slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route;return emptyIfDisabled(slot.route,id,outsideCaption('<button type="button" class="stat dashboard-visual-card dashboard-shortcut" id="dashBox-'+id+'" data-page="'+esc(route)+'">'+image+'<span class="dashboard-card-caption">'+esc(dashboardCardsLabel(slot.route))+'</span>'+photo+'</button>',id));
  }).join('');
 }
 function openDashboardCardsSettings(focusSlot=null){
@@ -20888,6 +20931,7 @@ function pageSettings(){
   return `<section data-i18n-scope>
     <div class="card"><label for="appLanguage"><span data-i18n="App Language">App Language</span></label><select id="appLanguage" data-app-language><option value="en">English</option><option value="ur">اردو</option></select></div>
     <h2 class="page-title"><span data-i18n="Settings">Settings</span></h2>
+    ${sidebarMenuDisabledHtml(sidebarMenuLoad())}
     <div class="card grid grid-2">
       <div>
         <label><span data-i18n="Factory Name">Factory Name</span></label>
