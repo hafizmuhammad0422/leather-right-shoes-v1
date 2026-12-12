@@ -8369,7 +8369,9 @@ function supplierProductionBillAccountState(workerId){const account=settings.sup
 function supplierProductionReceivedBillData(worker){
  const {start,end}=getUpperWorkWeekRange(new Date()),history=(settings.supplierProductionBilling?.bills||[]).filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(worker.id)),closed=new Set(history.flatMap(b=>b.sourceRecordIds||[]).map(String)),lines=new Map(),sourceRecordIds=[];
  const released=billAccountReleasedIds(settings.supplierProductionBilling?.bills,worker.id,'supplierId');
- const records=[...new Map([...upperWeeklyRecords(),...(settings.upperDistributions||[]).filter(record=>released.has(String(record.id)))].map(record=>[String(record.id),record])).values()].filter(record=>String(record.workerId)===String(worker.id)),unbilled=records.filter(record=>!closed.has(String(record.id))),present=value=>(typeof value==='number'||typeof value==='string')&&(typeof value!=='string'||value.trim()!==''),name=value=>String(value||'received record');
+ const legacyTimes=history.filter(b=>!Array.isArray(b.sourceRecordIds)).map(b=>new Date(b.createdAt||b.date).getTime()).filter(Number.isFinite),legacyCutoff=legacyTimes.length?Math.max(...legacyTimes):null;
+ const recordTs=record=>{const t=new Date(record.createdAt||record.date).getTime();return Number.isFinite(t)?t:upperWorkTimestamp(record).getTime();};
+ const records=[...new Map((settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(worker.id)&&!record.deletedAt&&record.deleted!==true&&(upperProductionRecordMatches(record)||released.has(String(record.id)))).map(record=>[String(record.id),record])).values()],unbilled=records.filter(record=>!closed.has(String(record.id))&&(legacyCutoff===null||released.has(String(record.id))||recordTs(record)>legacyCutoff)),present=value=>(typeof value==='number'||typeof value==='string')&&(typeof value!=='string'||value.trim()!==''),name=value=>String(value||'received record');
  const add=(record,articleId,articleName,unit,rate,qty)=>{if(!record.id)throw Error('Missing saved received-record ID for '+name(articleName));if(!unit||!String(unit).trim())throw Error('Missing saved Unit for '+name(articleName));const key=JSON.stringify([String(articleId),unit,rate]),line=lines.get(key)||{articleId:String(articleId),articleName,unit,rate,qty:0};line.qty=line.qty+qty;lines.set(key,line);if(!sourceRecordIds.includes(String(record.id)))sourceRecordIds.push(String(record.id));};
  unbilled.forEach(record=>{(record.lines||[]).forEach(saved=>{
    const snapshot=saved.laminationUnit===true||saved.unit==='ATOMS'||saved.unit==='SET',hasEntered=present(saved.enteredReceivedQty),hasRaw=present(saved.receivedQty),unit=typeof saved.unit==='string'&&saved.unit.trim()?saved.unit:upperLineDisplay(saved).unit;
@@ -8382,9 +8384,12 @@ function supplierProductionReceivedBillData(worker){
    if(article&&unit!==upperArticleUnit(article))throw Error('Missing saved rate for received Unit '+unit+' of '+name(saved.articleName||article.name));
    add(record,saved.articleId,saved.articleName||article?.name,unit,Number(rawRate),qty);
   });});
- if(sourceRecordIds.length&&history.some(b=>!Array.isArray(b.sourceRecordIds)&&new Date(b.date)>=start&&new Date(b.date)<end))throw Error('This period has a legacy bill without received-record links. Rebilling is blocked to protect history.');
+ const matchedRecords=unbilled.filter(r=>sourceRecordIds.includes(String(r.id))),matchedDates=matchedRecords.map(r=>upperWorkTimestamp(r)).filter(d=>Number.isFinite(+d)).sort((a,b)=>a-b);
+ const rangeStart=matchedDates.length?matchedDates[0]:start,rangeEnd=matchedDates.length?new Date(matchedDates[matchedDates.length-1].getTime()+86400000):end;
+ const matchedTs=matchedRecords.map(recordTs).filter(Number.isFinite),guardStart=matchedTs.length?Math.min(...matchedTs):rangeStart.getTime();
+ if(sourceRecordIds.length&&history.some(b=>{const bt=new Date(b.createdAt||b.date).getTime();return !Array.isArray(b.sourceRecordIds)&&Number.isFinite(bt)&&bt>=guardStart&&bt<rangeEnd.getTime();}))throw Error('This period has a legacy bill without received-record links. Rebilling is blocked to protect history.');
  const emptyReason=lines.size?'':records.length>unbilled.length?'Already billed: received records for this period are closed.':'No received records for selected period.';
- return {lines:[...lines.values()],sourceRecordIds,periodFrom:upperLocalDateKey(start),periodTo:upperLocalDateKey(new Date(end.getTime()-86400000)),emptyReason};
+ return {lines:[...lines.values()],sourceRecordIds,periodFrom:upperLocalDateKey(rangeStart),periodTo:upperLocalDateKey(matchedDates.length?matchedDates[matchedDates.length-1]:new Date(end.getTime()-86400000)),emptyReason};
 }
 function supplierProductionBillActivity(worker){return JSON.stringify({records:(settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(worker.id)),articles:settings.upperArticles||[]});}
 async function supplierProductionBillFingerprint(activity){const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(activity));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -9538,7 +9543,10 @@ function supplierProductionWeeklyVoucherHtml(v,billView=null){
 function labelManUnbilledVoucherData(workerId){
   const history=(settings.supplierProductionBilling?.bills||[]).filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(workerId));
   const closed=new Set(history.flatMap(b=>b.sourceRecordIds||[]).map(String));
-  const records=(settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(workerId)&&upperProductionRecordMatches(r)&&!r.deletedAt&&r.deleted!==true&&!closed.has(String(r.id))).slice().sort((a,b)=>upperWorkTimestamp(a)-upperWorkTimestamp(b)||new Date(a.createdAt||a.date)-new Date(b.createdAt||b.date));
+  const released=billAccountReleasedIds(settings.supplierProductionBilling?.bills,workerId,'supplierId');
+  const legacyTimes=history.filter(b=>!Array.isArray(b.sourceRecordIds)).map(b=>new Date(b.createdAt||b.date).getTime()).filter(Number.isFinite),legacyCutoff=legacyTimes.length?Math.max(...legacyTimes):null;
+  const recordTs=record=>{const t=new Date(record.createdAt||record.date).getTime();return Number.isFinite(t)?t:upperWorkTimestamp(record).getTime();};
+  const records=(settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(workerId)&&!r.deletedAt&&r.deleted!==true&&(upperProductionRecordMatches(r)||released.has(String(r.id)))&&!closed.has(String(r.id))&&(legacyCutoff===null||released.has(String(r.id))||recordTs(r)>legacyCutoff)).slice().sort((a,b)=>upperWorkTimestamp(a)-upperWorkTimestamp(b)||new Date(a.createdAt||a.date)-new Date(b.createdAt||b.date));
   const dayMap=new Map(),articleMap=new Map();
   records.filter(r=>r.workflowVersion===1).forEach(r=>{
     const ts=upperWorkTimestamp(r),dKey=upperLocalDateKey(ts);
