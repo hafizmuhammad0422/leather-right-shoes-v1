@@ -14698,60 +14698,119 @@ function tfsLaborWeeklyVoucherHtml(data){
       const count=new Set(matchedRows.map(r=>String(r.workerId))).size;
       const kh=matchedRows.reduce((acc,r)=>sum(acc,r.kharcha),0),mz=matchedRows.reduce((acc,r)=>sum(acc,r.amount),0);
       gKharcha=sum(gKharcha,kh);gMazdoori=sum(gMazdoori,mz);
-      return `<tr><td class="tlw-name"><div class="tlw-name-wrap"><span class="tlw-badge">${count}</span><span class="tlw-label">${esc(label)}</span></div></td><td class="tlw-kh"><bdi dir="ltr">${esc(fmt(kh))}</bdi></td><td class="tlw-mz"><bdi dir="ltr">${esc(fmt(mz))}</bdi></td></tr>`;
+      const longCls=String(label||'').length>15?' tlw-label-long':'';
+      return `<tr><td class="tlw-name"><div class="tlw-name-wrap"><span class="tlw-badge">${count}</span><span class="tlw-label${longCls}">${esc(label)}</span></div></td><td class="tlw-kh"><bdi dir="ltr">${esc(fmt(kh))}</bdi></td><td class="tlw-mz"><bdi dir="ltr">${esc(fmt(mz))}</bdi></td></tr>`;
     }).join('');
     return {
       kharcha:gKharcha,mazdoori:gMazdoori,
-      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:46%"><col style="width:27%"><col style="width:27%"></colgroup><thead><tr><th>نام</th><th>ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}<tr class="tlw-total-row"><td>ٹوٹل</td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gKharcha))}</bdi></td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gMazdoori))}</bdi></td></tr></tbody></table></div>`
+      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup><thead><tr><th>نام</th><th class="tlw-th-kh">ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}<tr class="tlw-total-row"><td>ٹوٹل</td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gKharcha))}</bdi></td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gMazdoori))}</bdi></td></tr></tbody></table></div>`
     };
   };
   const group1=buildGroup('حساب دینے والے کا نام: بھائی اعجاز صاحب','blue',[[0,'اپر مین'],[1,'باٹم مین'],[2,'فنش مین'],[3,'پریس مین'],[4,'اسٹچ مین'],[8,'لیبل مین',isBoota]]);
   const group2=buildGroup('حساب دینے والے کا نام: حاجی عابد صاحب','purple',[[6,'ولید لیزر والا'],[7,'رمضان لیزر پروئی والا'],[5,'بلا مگزی والا',isBilla],[5,'امین تھانیدار چکوا والا',isAmin]]);
   const grandKharcha=sum(group1.kharcha,group2.kharcha),grandMazdoori=sum(group1.mazdoori,group2.mazdoori),grandTotal=sum(grandKharcha,grandMazdoori);
+  const wordsText='رقم الفاظ میں: '+tfsNumberToUrduWords(grandTotal);
+  const wordsCls=wordsText.length>46?' tlw-words-xl':wordsText.length>36?' tlw-words-lg':wordsText.length>26?' tlw-words-md':'';
   return `<div class="tfs-labor-weekly" lang="ur" dir="rtl"><style>
-  .tfs-labor-weekly{box-sizing:border-box;width:80mm;max-width:100%;margin:0 auto;background:#fff;color:#0a2540;border:1.5px solid #0a3d6b;border-radius:2.5mm;overflow:hidden;font-family:'Noto Naskh Arabic',serif;font-weight:700;text-align:center;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tfs-labor-weekly{box-sizing:border-box;width:100%;max-width:410px;margin:0 auto;background:#fff;color:#0a2540;border:2px solid #0a3d6b;border-radius:10px;overflow:hidden;font-family:'Noto Naskh Arabic',serif;font-weight:700;text-align:center;line-height:1.3;container-type:inline-size;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .tfs-labor-weekly *{box-sizing:border-box}
-  .tfs-labor-weekly .tlw-top{background:#0a3d6b;color:#fff;padding:2.4mm 1.8mm 1.8mm}
-  .tfs-labor-weekly .tlw-brand{font:800 4.8mm/1.15 'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.2px;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
-  .tfs-labor-weekly .tlw-subtitle{display:flex;align-items:center;gap:1.5mm;font-size:3.4mm;font-weight:700;margin-top:1mm;white-space:nowrap}
+  .tfs-labor-weekly .tlw-top{background:#0a3d6b;color:#fff;padding:9px 8px 7px}
+  .tfs-labor-weekly .tlw-brand{font:800 24px/1.15 'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.2px;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+  .tfs-labor-weekly .tlw-subtitle{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:700;margin-top:4px;white-space:nowrap}
   .tfs-labor-weekly .tlw-subtitle:before,.tfs-labor-weekly .tlw-subtitle:after{content:'';flex:1;border-top:1px solid rgba(255,255,255,.55)}
-  .tfs-labor-weekly .tlw-period{background:#eaf4fc;color:#0a3d6b;border-radius:1.4mm;margin:1.6mm .8mm 1.4mm;padding:.9mm 1mm;font-size:2.85mm;font-weight:700;white-space:nowrap}
-  .tfs-labor-weekly .tlw-card{margin:0 .8mm 1.6mm;border-radius:2mm;overflow:hidden;border:1.3px solid #0c62a8;break-inside:avoid;page-break-inside:avoid}
+  .tfs-labor-weekly .tlw-period{background:#eaf4fc;color:#0a3d6b;border-radius:6px;margin:6px 5px;padding:4px 5px;font-size:16.5px;font-weight:700;white-space:nowrap;overflow:hidden}
+  .tfs-labor-weekly .tlw-card{margin:0 5px 7px;border-radius:8px;overflow:hidden;border:1.5px solid #0c62a8;break-inside:avoid;page-break-inside:avoid}
   .tfs-labor-weekly .tlw-card.tlw-purple{border-color:#624bb8}
-  .tfs-labor-weekly .tlw-card-head{background:#0c62a8;color:#fff;padding:1mm 1mm;font-size:3.15mm;font-weight:700;white-space:nowrap}
+  .tfs-labor-weekly .tlw-card-head{background:#0c62a8;color:#fff;padding:4px 5px;font-size:18.5px;font-weight:700;white-space:nowrap;overflow:hidden}
   .tfs-labor-weekly .tlw-card.tlw-purple .tlw-card-head{background:#624bb8}
   .tfs-labor-weekly table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;color:#111}
-  .tfs-labor-weekly th,.tfs-labor-weekly td{padding:.85mm .4mm;text-align:center;vertical-align:middle;border:0;border-bottom:1px solid #d4e3f0;background:#fff;font-weight:700;white-space:nowrap;overflow-wrap:normal;overflow:hidden}
+  .tfs-labor-weekly th,.tfs-labor-weekly td{padding:4px 2.5px;text-align:center;vertical-align:middle;border:0;border-bottom:1px solid #d4e3f0;background:#fff;font-weight:700;white-space:nowrap;overflow-wrap:normal;overflow:hidden}
   .tfs-labor-weekly .tlw-card.tlw-purple th,.tfs-labor-weekly .tlw-card.tlw-purple td{border-bottom-color:#ded7f5}
   .tfs-labor-weekly th+th,.tfs-labor-weekly td+td{border-right:1px solid #c5dcf0}
   .tfs-labor-weekly .tlw-card.tlw-purple th+th,.tfs-labor-weekly .tlw-card.tlw-purple td+td{border-right-color:#d4ccf2}
-  .tfs-labor-weekly thead th{background:#d4ebfa;color:#0a3d6b;font-size:2.95mm;padding:1mm .35mm;border-bottom:1.2px solid #9ec7e8;white-space:nowrap}
+  .tfs-labor-weekly thead th{background:#d4ebfa;color:#0a3d6b;font-size:18px;padding:4px 2px;border-bottom:1.5px solid #9ec7e8;white-space:nowrap}
+  .tfs-labor-weekly thead th.tlw-th-kh{font-size:14px}
   .tfs-labor-weekly .tlw-card.tlw-purple thead th{background:#e2ddf8;color:#3d2c8d;border-bottom-color:#bdb2ea}
-  .tfs-labor-weekly td.tlw-name{text-align:right;padding:.85mm .65mm;color:#111}
-  .tfs-labor-weekly .tlw-name-wrap{display:flex;align-items:center;gap:.8mm;white-space:nowrap}
-  .tfs-labor-weekly .tlw-badge{display:inline-flex;align-items:center;justify-content:center;min-width:3.8mm;height:3.8mm;padding:0 .55mm;border-radius:50%;background:#0c62a8;color:#fff;font:800 2.3mm/1 Arial,sans-serif;flex-shrink:0}
+  .tfs-labor-weekly td.tlw-name{text-align:right;padding:4px 4px;color:#111}
+  .tfs-labor-weekly .tlw-name-wrap{display:flex;align-items:center;gap:4px;white-space:nowrap}
+  .tfs-labor-weekly .tlw-badge{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;padding:0 3px;border-radius:50%;background:#0c62a8;color:#fff;font:800 14px/1 Arial,sans-serif;flex-shrink:0}
   .tfs-labor-weekly .tlw-card.tlw-purple .tlw-badge{background:#624bb8}
-  .tfs-labor-weekly .tlw-label{font-size:2.85mm;line-height:1.25;white-space:nowrap}
-  .tfs-labor-weekly td.tlw-kh{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:3.45mm;font-weight:800;letter-spacing:0;color:#b03a1a;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .tfs-labor-weekly td.tlw-mz{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:3.45mm;font-weight:800;letter-spacing:0;color:#111;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .tfs-labor-weekly tr.tlw-total-row td{background:#e3f2fd;color:#0a3d6b;font-size:3.4mm;font-weight:900;border-bottom:0;border-top:1.2px solid #9ec7e8;padding:1mm .4mm;white-space:nowrap}
+  .tfs-labor-weekly .tlw-label{font-size:18px;line-height:1.25;white-space:nowrap}
+  .tfs-labor-weekly .tlw-label.tlw-label-long{font-size:14.5px}
+  .tfs-labor-weekly td.tlw-kh{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:18.5px;font-weight:800;letter-spacing:0;color:#b03a1a;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tfs-labor-weekly td.tlw-mz{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:18.5px;font-weight:800;letter-spacing:0;color:#111;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tfs-labor-weekly tr.tlw-total-row td{background:#e3f2fd;color:#0a3d6b;font-size:19px;font-weight:900;border-bottom:0;border-top:1.5px solid #9ec7e8;padding:4px 2.5px;white-space:nowrap}
   .tfs-labor-weekly .tlw-card.tlw-purple tr.tlw-total-row td{background:#ede9fb;color:#3d2c8d;border-top-color:#bdb2ea}
-  .tfs-labor-weekly td.tlw-total-num{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:3.6mm;font-weight:900;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .tfs-labor-weekly .tlw-summary{margin:0 .8mm 1.6mm;border:1.5px solid #0a3d6b;border-radius:2mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
-  .tfs-labor-weekly .tlw-summary td{background:#eaf4fc;color:#0a3d6b;padding:1mm .75mm;font-size:3.45mm;border-bottom:1px solid #bfd7eb;white-space:nowrap;overflow-wrap:normal;overflow:hidden}
-  .tfs-labor-weekly .tlw-summary td+td{border-right:1px solid #bfd7eb;font-family:'Bahnschrift Condensed','Arial Narrow','Noto Naskh Arabic',Arial,sans-serif;font-size:3.6mm;letter-spacing:0}
+  .tfs-labor-weekly td.tlw-total-num{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-size:19px;font-weight:900;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tfs-labor-weekly .tlw-summary{margin:0 5px 7px;border:1.5px solid #0a3d6b;border-radius:8px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+  .tfs-labor-weekly .tlw-summary td{background:#eaf4fc;color:#0a3d6b;padding:4px 4px;font-size:18.5px;border-bottom:1px solid #bfd7eb;white-space:nowrap;overflow-wrap:normal;overflow:hidden}
+  .tfs-labor-weekly .tlw-summary td+td{border-right:1px solid #bfd7eb;font-family:'Bahnschrift Condensed','Arial Narrow','Noto Naskh Arabic',Arial,sans-serif;font-size:19px;letter-spacing:0}
   .tfs-labor-weekly .tlw-summary .tlw-sum-kh{color:#b03a1a;font-weight:900}
   .tfs-labor-weekly .tlw-summary .tlw-sum-mz{color:#0a3d6b;font-weight:900}
-  .tfs-labor-weekly .tlw-summary tr.tlw-grand td{background:#072b4d;color:#fff;font-size:3.9mm;font-weight:900;padding:1.2mm .75mm;border-bottom:0;border-right-color:#265078;white-space:nowrap}
-  .tfs-labor-weekly .tlw-summary tr.tlw-grand td+td{font-size:4.1mm}
-  .tfs-labor-weekly .tlw-words{background:#d8ecfa;color:#0a3d6b;padding:1.1mm 1.3mm;font-size:2.85mm;font-weight:700;border-top:1px solid #9ec7e8;line-height:1.45;white-space:normal;overflow-wrap:break-word}
-  .tfs-labor-weekly .tlw-warning{font-size:2.9mm;color:#b03a1a;margin:0 .8mm 1.4mm}
-  @media print{#aggregateThermalReceipt:has(> .tfs-labor-weekly){padding-top:0}}
-  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${group1.html}${group2.html}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words">رقم الفاظ میں: ${esc(tfsNumberToUrduWords(grandTotal))}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
+  .tfs-labor-weekly .tlw-summary tr.tlw-grand td{background:#072b4d;color:#fff;font-size:21px;font-weight:900;padding:5px 4px;border-bottom:0;border-right-color:#265078;white-space:nowrap}
+  .tfs-labor-weekly .tlw-summary tr.tlw-grand td+td{font-size:22px}
+  .tfs-labor-weekly .tlw-words{background:#d8ecfa;color:#0a3d6b;padding:5px 5px;font-size:17px;font-weight:700;border-top:1px solid #9ec7e8;line-height:1.35;white-space:nowrap;overflow:hidden}
+  .tfs-labor-weekly .tlw-words.tlw-words-md{font-size:15px}
+  .tfs-labor-weekly .tlw-words.tlw-words-lg{font-size:13.5px}
+  .tfs-labor-weekly .tlw-words.tlw-words-xl{font-size:12px}
+  .tfs-labor-weekly .tlw-warning{font-size:12px;color:#b03a1a;margin:0 5px 6px}
+  @container (max-width:384px){
+    .tfs-labor-weekly .tlw-top{padding:8px 6px 6px}
+    .tfs-labor-weekly .tlw-brand{font-size:22px}
+    .tfs-labor-weekly .tlw-subtitle{font-size:18px}
+    .tfs-labor-weekly .tlw-period{font-size:14.5px;margin:5px 4px;padding:3px 4px}
+    .tfs-labor-weekly .tlw-card,.tfs-labor-weekly .tlw-summary{margin:0 4px 6px}
+    .tfs-labor-weekly .tlw-card-head{font-size:16.5px}
+    .tfs-labor-weekly thead th{font-size:16px}
+    .tfs-labor-weekly thead th.tlw-th-kh{font-size:12.5px}
+    .tfs-labor-weekly .tlw-badge{min-width:22px;height:22px;font-size:12.5px}
+    .tfs-labor-weekly .tlw-label{font-size:16px}
+    .tfs-labor-weekly .tlw-label.tlw-label-long{font-size:13px}
+    .tfs-labor-weekly td.tlw-kh,.tfs-labor-weekly td.tlw-mz{font-size:16.5px}
+    .tfs-labor-weekly tr.tlw-total-row td,.tfs-labor-weekly td.tlw-total-num{font-size:17px}
+    .tfs-labor-weekly .tlw-summary td{font-size:16.5px}
+    .tfs-labor-weekly .tlw-summary td+td{font-size:17px}
+    .tfs-labor-weekly .tlw-summary tr.tlw-grand td{font-size:19px}
+    .tfs-labor-weekly .tlw-summary tr.tlw-grand td+td{font-size:20px}
+    .tfs-labor-weekly .tlw-words{font-size:15px}
+    .tfs-labor-weekly .tlw-words.tlw-words-md{font-size:13.5px}
+    .tfs-labor-weekly .tlw-words.tlw-words-lg{font-size:12px}
+    .tfs-labor-weekly .tlw-words.tlw-words-xl{font-size:10.5px}
+  }
+  @container (max-width:330px){
+    .tfs-labor-weekly .tlw-top{padding:7px 5px 5px}
+    .tfs-labor-weekly .tlw-brand{font-size:19.5px}
+    .tfs-labor-weekly .tlw-subtitle{font-size:15.5px;gap:4px}
+    .tfs-labor-weekly .tlw-period{font-size:12px;margin:4px 3px;padding:3px 3px}
+    .tfs-labor-weekly .tlw-card,.tfs-labor-weekly .tlw-summary{margin:0 3px 5px;border-radius:6px}
+    .tfs-labor-weekly .tlw-card-head{font-size:14px;padding:3px 4px}
+    .tfs-labor-weekly th,.tfs-labor-weekly td{padding:3px 2px}
+    .tfs-labor-weekly thead th{font-size:13.5px;padding:3px 1.5px}
+    .tfs-labor-weekly thead th.tlw-th-kh{font-size:10.8px}
+    .tfs-labor-weekly td.tlw-name{padding:3px 3px}
+    .tfs-labor-weekly .tlw-name-wrap{gap:3px}
+    .tfs-labor-weekly .tlw-badge{min-width:19px;height:19px;font-size:10.5px;padding:0 2px}
+    .tfs-labor-weekly .tlw-label{font-size:13.5px}
+    .tfs-labor-weekly .tlw-label.tlw-label-long{font-size:11px}
+    .tfs-labor-weekly td.tlw-kh,.tfs-labor-weekly td.tlw-mz{font-size:14.5px}
+    .tfs-labor-weekly tr.tlw-total-row td{font-size:14.5px;padding:3.5px 2px}
+    .tfs-labor-weekly td.tlw-total-num{font-size:15px}
+    .tfs-labor-weekly .tlw-summary td{font-size:14px;padding:3.5px 3px}
+    .tfs-labor-weekly .tlw-summary td+td{font-size:14.5px}
+    .tfs-labor-weekly .tlw-summary tr.tlw-grand td{font-size:16.5px;padding:4px 3px}
+    .tfs-labor-weekly .tlw-summary tr.tlw-grand td+td{font-size:17.5px}
+    .tfs-labor-weekly .tlw-words{font-size:12.5px;padding:4px 4px}
+    .tfs-labor-weekly .tlw-words.tlw-words-md{font-size:11px}
+    .tfs-labor-weekly .tlw-words.tlw-words-lg{font-size:10px}
+    .tfs-labor-weekly .tlw-words.tlw-words-xl{font-size:9px}
+  }
+  #aggregateThermalReceipt:has(> .tfs-labor-weekly){padding:1mm!important}
+  @media print{.tfs-labor-weekly{width:100%;max-width:none;zoom:1}}
+  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${group1.html}${group2.html}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
 }
 function openTfsLaborWeeklyVoucher(){
   const html=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData());
-  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="tfsLaborWeeklyPreview" class="receipt-paper" style="width:80mm;margin:auto;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsLaborWeeklyPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsLaborWeeklyShare">Share</button><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
+  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="tfsLaborWeeklyPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:auto;padding:0;border:0!important;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsLaborWeeklyPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsLaborWeeklyShare">Share</button><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
   const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.width='min(440px, calc(100vw - 24px))';dialog.style.maxHeight='90dvh';dialog.style.overflow='auto';}
   document.getElementById('tfsLaborWeeklyPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsLaborWeeklyPreview').innerHTML,'Hafta Waar Mazdoori Voucher','element',{settledSizing:true,continuousReceipt:true});
   document.getElementById('tfsLaborWeeklyShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborWeeklyPreview','hafta-waar-mazdoori-voucher.png','Hafta Waar Mazdoori Voucher');
