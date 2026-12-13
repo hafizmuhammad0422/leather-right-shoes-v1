@@ -14595,7 +14595,7 @@ function bindTfsBottomProduction(){
 }
 
 function tfsLaborWeeklyData(now=new Date()){
-  const {start,end}=getUpperWorkWeekRange(now),through=new Date(now);through.setHours(24,0,0,0);
+  const {start,end}=getUpperWorkWeekRange(now),curRange=getUpperWorkWeekRange(new Date()),through=start<curRange.start?new Date(end):new Date(new Date().setHours(24,0,0,0));
   const active=r=>!r.deletedAt&&r.deleted!==true,dateOf=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt),inWeek=r=>{const date=dateOf(r);return date>=start&&date<end&&date<through&&date.getDay()!==5;},groups=new Map();
   const titles=['اپر مین','باٹم مین','فنش مین','پریس مین','اسٹچ مین','مغزی ڈوری و بتاوا','لیزر والے','لیزر پروئی والے','لیبل مین'];
   const ensureRow=(module,category,workerId,source=settings,sourceWorkers=workers,sourceKey='main',name='')=>{
@@ -14808,10 +14808,54 @@ function tfsLaborWeeklyVoucherHtml(data){
   @media print{.tfs-labor-weekly{width:100%;max-width:none;zoom:1}}
   </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${group1.html}${group2.html}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
 }
+function tfsLaborWeeklyWeeks(){
+  const active=r=>r&&!r.deletedAt&&r.deleted!==true,dateOf=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
+  const cur=getUpperWorkWeekRange(new Date()),curKey=upperLocalDateKey(cur.start),fmt=d=>d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}),weeks=new Map();
+  const addDate=dt=>{if(!Number.isFinite(+dt))return;const range=getUpperWorkWeekRange(dt),weekKey=upperLocalDateKey(range.start);if(!weeks.has(weekKey)){const thu=new Date(range.start);thu.setDate(thu.getDate()+5);weeks.set(weekKey,{weekKey,monthKey:weekKey.slice(0,7),monthLabel:range.start.toLocaleDateString('en-GB',{month:'short',year:'numeric'}),label:fmt(range.start)+' – '+fmt(thu)+(weekKey===curKey?' (Current Week)':''),start:range.start});}};
+  addDate(cur.start);
+  (settings.upperDistributions||[]).filter(active).forEach(r=>addDate(dateOf(r)));
+  (settings.productionKharchaAdjustments||[]).forEach(r=>addDate(new Date(r.date)));
+  ['shoesPressManProduction','shoesLaserManProduction','homeLaserAndStitchManProduction','shoesLabelManProduction'].forEach(k=>{
+    const src=settings[k]?.settings;if(!src)return;
+    (src.upperDistributions||[]).filter(active).forEach(r=>addDate(dateOf(r)));
+    (src.productionKharchaAdjustments||[]).forEach(r=>addDate(new Date(r.date)));
+  });
+  ['batam','finished'].forEach(mod=>{
+    const vouchers=settings[mod+'MansProductionVouchers']||[],entries=settings[mod+'MansProduction']||[];
+    vouchers.filter(active).forEach(v=>addDate(dateOf(v)));
+    entries.filter(active).forEach(r=>{const parent=r.voucherId?vouchers.find(x=>String(x.id)===String(r.voucherId)):null;if(!r.voucherId||(parent&&active(parent)))addDate(dateOf(r.workDate?r:parent||r));});
+  });
+  return [...weeks.values()].sort((a,b)=>b.weekKey.localeCompare(a.weekKey));
+}
 function openTfsLaborWeeklyVoucher(){
-  const html=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData());
-  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="tfsLaborWeeklyPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:auto;padding:0;border:0!important;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsLaborWeeklyPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsLaborWeeklyShare">Share</button><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
+  const weeks=tfsLaborWeeklyWeeks(),months=[],seen=new Set();
+  weeks.forEach(w=>{if(!seen.has(w.monthKey)){seen.add(w.monthKey);months.push({key:w.monthKey,label:w.monthLabel});}});
+  const initialWeek=weeks[0];
+  const bar=weeks.length?`<div id="tfsLaborPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:410px;box-sizing:border-box;">
+    <select id="tfsLaborMonthFilter" style="min-width:110px;width:auto;padding:5px 8px;font-size:12px;margin:0;"><option value="all">All Months</option>${months.map(m=>`<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('')}</select>
+    <button type="button" class="btn ghost small" id="tfsLaborPrevWeek" title="Previous Week">◀ Prev</button>
+    <select id="tfsLaborWeekSelect" style="flex:1;min-width:170px;width:auto;padding:5px 8px;font-size:12px;margin:0;">${weeks.map(w=>`<option value="${esc(w.weekKey)}" ${w.weekKey===initialWeek?.weekKey?'selected':''}>${esc(w.label)}</option>`).join('')}</select>
+    <button type="button" class="btn ghost small" id="tfsLaborNextWeek" title="Next Week">Next ▶</button>
+  </div>`:'';
+  const html=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData(initialWeek?.start||new Date()));
+  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;">'+bar+'<div id="tfsLaborWeeklyPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:auto;padding:0;border:0!important;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsLaborWeeklyPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsLaborWeeklyShare">Share</button><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
   const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.width='min(440px, calc(100vw - 24px))';dialog.style.maxHeight='90dvh';dialog.style.overflow='auto';}
+  if(weeks.length){
+    const monthEl=document.getElementById('tfsLaborMonthFilter'),weekEl=document.getElementById('tfsLaborWeekSelect'),prevBtn=document.getElementById('tfsLaborPrevWeek'),nextBtn=document.getElementById('tfsLaborNextWeek');
+    let filtered=weeks;
+    const syncNav=()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(prevBtn)prevBtn.disabled=idx<0||idx>=filtered.length-1;if(nextBtn)nextBtn.disabled=idx<=0;};
+    const renderWeek=weekKey=>{
+      const entry=filtered.find(w=>w.weekKey===weekKey)||filtered[0];if(!entry)return;
+      const area=document.getElementById('tfsLaborWeeklyPreview');
+      if(area)area.innerHTML=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData(entry.start));
+      weekEl.value=entry.weekKey;syncNav();
+    };
+    monthEl?.addEventListener('change',()=>{const m=monthEl.value;filtered=m==='all'?weeks:weeks.filter(w=>w.monthKey===m);weekEl.innerHTML=filtered.map(w=>`<option value="${esc(w.weekKey)}">${esc(w.label)}</option>`).join('');if(filtered.length)renderWeek(filtered[0].weekKey);else syncNav();});
+    weekEl?.addEventListener('change',()=>renderWeek(weekEl.value));
+    prevBtn?.addEventListener('click',()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(idx>=0&&idx<filtered.length-1)renderWeek(filtered[idx+1].weekKey);});
+    nextBtn?.addEventListener('click',()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(idx>0)renderWeek(filtered[idx-1].weekKey);});
+    syncNav();
+  }
   document.getElementById('tfsLaborWeeklyPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsLaborWeeklyPreview').innerHTML,'Hafta Waar Mazdoori Voucher','element',{settledSizing:true,continuousReceipt:true});
   document.getElementById('tfsLaborWeeklyShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborWeeklyPreview','hafta-waar-mazdoori-voucher.png','Hafta Waar Mazdoori Voucher');
   document.getElementById('tfsLaborWeeklyClose').onclick=closeModal;
