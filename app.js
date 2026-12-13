@@ -14678,7 +14678,7 @@ function tfsNumberToUrduWords(value){
   };
   return convert(n)+' روپے صرف';
 }
-function tfsLaborWeeklyVoucherHtml(data){
+function tfsLaborWeeklyVoucherHtml(data,groupKey){
   const fmt=v=>{const n=Math.round((Number(v)||0)*100)/100;return n>0?n.toLocaleString('en-US',{maximumFractionDigits:2}):'-';};
   const fmtTotal=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})+' روپے';
   const sum=(a,b)=>(Math.round((Number(a)||0)*100)+Math.round((Number(b)||0)*100))/100;
@@ -14691,7 +14691,8 @@ function tfsLaborWeeklyVoucherHtml(data){
   const isBoota=r=>{const n=normName(r.name);return /\bboota\b|بوٹا/.test(n)&&!/shabbir|gujjar|ali\s*sher|makhan|mohsin|dibba|dabba|box|شبیر|گجر|مکھن|محسن|ڈب/.test(n);};
   const isBilla=r=>{const n=normName(r.name);return /\bbilla\b|\bbila\b|\bmagzi\b|\bmaghzi\b|بلا|مگزی|مغزی/.test(n);};
   const isAmin=r=>{const n=normName(r.name);return /\bamin\b|\bameen\b|\bthanedar\b|\bchakwal\b|\bchakwa\b|امین|تھانیدار|چکوال|چکوا/.test(n);};
-  const buildGroup=(heading,theme,spec)=>{
+  const singleMode=groupKey==='ijaz'||groupKey==='abid';
+  const buildGroup=(heading,theme,spec,withTotal)=>{
     let gKharcha=0,gMazdoori=0;
     const rowsHtml=spec.map(([catId,label,filterFn])=>{
       const c=byCat.get(catId),matchedRows=c?(filterFn?c.rows.filter(filterFn):c.rows):[];
@@ -14701,14 +14702,17 @@ function tfsLaborWeeklyVoucherHtml(data){
       const longCls=String(label||'').length>15?' tlw-label-long':'';
       return `<tr><td class="tlw-name"><div class="tlw-name-wrap"><span class="tlw-badge">${count}</span><span class="tlw-label${longCls}">${esc(label)}</span></div></td><td class="tlw-kh"><bdi dir="ltr">${esc(fmt(kh))}</bdi></td><td class="tlw-mz"><bdi dir="ltr">${esc(fmt(mz))}</bdi></td></tr>`;
     }).join('');
+    const totalRowHtml=withTotal?`<tr class="tlw-total-row"><td>ٹوٹل</td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gKharcha))}</bdi></td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gMazdoori))}</bdi></td></tr>`:'';
     return {
       kharcha:gKharcha,mazdoori:gMazdoori,
-      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup><thead><tr><th>نام</th><th class="tlw-th-kh">ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}<tr class="tlw-total-row"><td>ٹوٹل</td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gKharcha))}</bdi></td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gMazdoori))}</bdi></td></tr></tbody></table></div>`
+      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup><thead><tr><th>نام</th><th class="tlw-th-kh">ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}${totalRowHtml}</tbody></table></div>`
     };
   };
-  const group1=buildGroup('حساب دینے والے کا نام: بھائی اعجاز صاحب','blue',[[0,'اپر مین'],[1,'باٹم مین'],[2,'فنش مین'],[3,'پریس مین'],[4,'اسٹچ مین'],[8,'لیبل مین',isBoota]]);
-  const group2=buildGroup('حساب دینے والے کا نام: حاجی عابد صاحب','purple',[[6,'ولید لیزر والا'],[7,'رمضان لیزر پروئی والا'],[5,'بلا مگزی والا',isBilla],[5,'امین تھانیدار چکوا والا',isAmin]]);
-  const grandKharcha=sum(group1.kharcha,group2.kharcha),grandMazdoori=sum(group1.mazdoori,group2.mazdoori),grandTotal=sum(grandKharcha,grandMazdoori);
+  const group1=buildGroup('حساب دینے والے کا نام: بھائی اعجاز صاحب','blue',[[0,'اپر مین'],[1,'باٹم مین'],[2,'فنش مین'],[3,'پریس مین'],[4,'اسٹچ مین'],[8,'لیبل مین',isBoota]],!singleMode);
+  const group2=buildGroup('حساب دینے والے کا نام: حاجی عابد صاحب','purple',[[6,'ولید لیزر والا'],[7,'رمضان لیزر پروئی والا'],[5,'بلا مگزی والا',isBilla],[5,'امین تھانیدار چکوا والا',isAmin]],!singleMode);
+  const activeGroups=groupKey==='ijaz'?[group1]:groupKey==='abid'?[group2]:[group1,group2];
+  const grandKharcha=activeGroups.reduce((acc,g)=>sum(acc,g.kharcha),0),grandMazdoori=activeGroups.reduce((acc,g)=>sum(acc,g.mazdoori),0),grandTotal=sum(grandKharcha,grandMazdoori);
+  const groupsHtml=activeGroups.map(g=>g.html).join('');
   const wordsText='رقم الفاظ میں: '+tfsNumberToUrduWords(grandTotal);
   const wordsCls=wordsText.length>46?' tlw-words-xl':wordsText.length>36?' tlw-words-lg':wordsText.length>26?' tlw-words-md':'';
   return `<div class="tfs-labor-weekly" lang="ur" dir="rtl"><style>
@@ -14806,7 +14810,7 @@ function tfsLaborWeeklyVoucherHtml(data){
   }
   #aggregateThermalReceipt:has(> .tfs-labor-weekly){padding:1mm!important}
   @media print{.tfs-labor-weekly{width:100%;max-width:none;zoom:1}}
-  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${group1.html}${group2.html}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
+  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${groupsHtml}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
 }
 function tfsLaborWeeklyWeeks(){
   const active=r=>r&&!r.deletedAt&&r.deleted!==true,dateOf=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
@@ -14831,23 +14835,32 @@ function openTfsLaborWeeklyVoucher(){
   const weeks=tfsLaborWeeklyWeeks(),months=[],seen=new Set();
   weeks.forEach(w=>{if(!seen.has(w.monthKey)){seen.add(w.monthKey);months.push({key:w.monthKey,label:w.monthLabel});}});
   const initialWeek=weeks[0];
-  const bar=weeks.length?`<div id="tfsLaborPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:410px;box-sizing:border-box;">
+  const bar=weeks.length?`<div id="tfsLaborPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:560px;box-sizing:border-box;">
     <select id="tfsLaborMonthFilter" style="min-width:110px;width:auto;padding:5px 8px;font-size:12px;margin:0;"><option value="all">All Months</option>${months.map(m=>`<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('')}</select>
     <button type="button" class="btn ghost small" id="tfsLaborPrevWeek" title="Previous Week">◀ Prev</button>
     <select id="tfsLaborWeekSelect" style="flex:1;min-width:170px;width:auto;padding:5px 8px;font-size:12px;margin:0;">${weeks.map(w=>`<option value="${esc(w.weekKey)}" ${w.weekKey===initialWeek?.weekKey?'selected':''}>${esc(w.label)}</option>`).join('')}</select>
     <button type="button" class="btn ghost small" id="tfsLaborNextWeek" title="Next Week">Next ▶</button>
   </div>`:'';
-  const html=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData(initialWeek?.start||new Date()));
-  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;">'+bar+'<div id="tfsLaborWeeklyPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:auto;padding:0;border:0!important;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsLaborWeeklyPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsLaborWeeklyShare">Share</button><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
-  const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.width='min(440px, calc(100vw - 24px))';dialog.style.maxHeight='90dvh';dialog.style.overflow='auto';}
+  const initialData=tfsLaborWeeklyData(initialWeek?.start||new Date());
+  const ijazHtml=tfsLaborWeeklyVoucherHtml(initialData,'ijaz'),abidHtml=tfsLaborWeeklyVoucherHtml(initialData,'abid');
+  const dualStyle='<style>.tfs-labor-dual-root{display:flex;flex-direction:column;align-items:center;width:100%}.tfs-labor-dual-grid{display:grid;grid-template-columns:repeat(2,minmax(360px,410px));justify-content:center;align-items:start;gap:20px;width:100%}.tfs-labor-dual-col{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0}@media (max-width:860px){.tfs-labor-dual-grid{grid-template-columns:minmax(0,410px);gap:14px}}</style>';
+  modal(dualStyle+'<div class="tfs-labor-dual-root">'+bar
+    +'<div class="tfs-labor-dual-grid">'
+    +'<div class="tfs-labor-dual-col"><div id="tfsLaborIjazPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+ijazHtml+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;"><button type="button" class="btn brass" id="tfsLaborIjazPrint">🖨️ Print (Bhai Ijaz)</button><button type="button" class="btn ghost" id="tfsLaborIjazShare">Share (Bhai Ijaz)</button></div></div>'
+    +'<div class="tfs-labor-dual-col"><div id="tfsLaborAbidPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+abidHtml+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;"><button type="button" class="btn brass" id="tfsLaborAbidPrint">🖨️ Print (Haji Abid)</button><button type="button" class="btn ghost" id="tfsLaborAbidShare">Share (Haji Abid)</button></div></div>'
+    +'</div>'
+    +'<div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:14px;"><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
+  const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.setProperty('width','calc(100vw - 16px)','important');dialog.style.setProperty('max-width','calc(100vw - 16px)','important');dialog.style.setProperty('height','calc(100dvh - 16px)','important');dialog.style.setProperty('max-height','calc(100dvh - 16px)','important');dialog.style.setProperty('padding','14px','important');dialog.style.overflow='auto';}
   if(weeks.length){
     const monthEl=document.getElementById('tfsLaborMonthFilter'),weekEl=document.getElementById('tfsLaborWeekSelect'),prevBtn=document.getElementById('tfsLaborPrevWeek'),nextBtn=document.getElementById('tfsLaborNextWeek');
     let filtered=weeks;
     const syncNav=()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(prevBtn)prevBtn.disabled=idx<0||idx>=filtered.length-1;if(nextBtn)nextBtn.disabled=idx<=0;};
     const renderWeek=weekKey=>{
       const entry=filtered.find(w=>w.weekKey===weekKey)||filtered[0];if(!entry)return;
-      const area=document.getElementById('tfsLaborWeeklyPreview');
-      if(area)area.innerHTML=tfsLaborWeeklyVoucherHtml(tfsLaborWeeklyData(entry.start));
+      const d=tfsLaborWeeklyData(entry.start);
+      const ijazArea=document.getElementById('tfsLaborIjazPreview'),abidArea=document.getElementById('tfsLaborAbidPreview');
+      if(ijazArea)ijazArea.innerHTML=tfsLaborWeeklyVoucherHtml(d,'ijaz');
+      if(abidArea)abidArea.innerHTML=tfsLaborWeeklyVoucherHtml(d,'abid');
       weekEl.value=entry.weekKey;syncNav();
     };
     monthEl?.addEventListener('change',()=>{const m=monthEl.value;filtered=m==='all'?weeks:weeks.filter(w=>w.monthKey===m);weekEl.innerHTML=filtered.map(w=>`<option value="${esc(w.weekKey)}">${esc(w.label)}</option>`).join('');if(filtered.length)renderWeek(filtered[0].weekKey);else syncNav();});
@@ -14856,9 +14869,229 @@ function openTfsLaborWeeklyVoucher(){
     nextBtn?.addEventListener('click',()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(idx>0)renderWeek(filtered[idx-1].weekKey);});
     syncNav();
   }
-  document.getElementById('tfsLaborWeeklyPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsLaborWeeklyPreview').innerHTML,'Hafta Waar Mazdoori Voucher','element',{settledSizing:true,continuousReceipt:true});
-  document.getElementById('tfsLaborWeeklyShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborWeeklyPreview','hafta-waar-mazdoori-voucher.png','Hafta Waar Mazdoori Voucher');
+  document.getElementById('tfsLaborIjazPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsLaborIjazPreview').innerHTML,'Bhai Ijaz Sahab - Hafta Waar Mazdoori','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('tfsLaborIjazShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborIjazPreview','bhai-ijaz-hafta-waar-mazdoori.png','Bhai Ijaz Sahab - Hafta Waar Mazdoori');
+  document.getElementById('tfsLaborAbidPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsLaborAbidPreview').innerHTML,'Haji Abid Sahab - Hafta Waar Mazdoori','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('tfsLaborAbidShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborAbidPreview','haji-abid-hafta-waar-mazdoori.png','Haji Abid Sahab - Hafta Waar Mazdoori');
   document.getElementById('tfsLaborWeeklyClose').onclick=closeModal;
+}
+function tfsWeeklyMaterialUnitUrdu(unit){
+  const u=String(unit||'').trim();if(!u||/^unit\s*missing/i.test(u)||/^custom$/i.test(u))return 'آئٹم';
+  const map={atoms:'آئٹم',atom:'آئٹم',items:'آئٹم',item:'آئٹم',set:'سیٹ',sets:'سیٹ',packet:'پیکٹ',packets:'پیکٹ',pair:'جوڑا',pairs:'جوڑے',box:'ڈبہ',boxes:'ڈبہ',roll:'رول',rolls:'رول',role:'رول',roles:'رول',rule:'رول',meter:'میٹر',meters:'میٹر',dozen:'درجن',dozens:'درجن',kg:'کلو',kilogram:'کلو',tin:'ٹین',tins:'ٹین',liter:'لیٹر',litre:'لیٹر',bag:'بوری',bags:'بوری',sheet:'شیٹ',sheets:'شیٹ',piece:'عدد',pieces:'عدد'};
+  const key=u.toLowerCase();
+  if(map[key])return map[key];
+  return typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(u,true):u;
+}
+function tfsWeeklyMaterialNameUrdu(value,isSupplier=false){
+  const raw=String(value??'').trim();if(!raw)return '';
+  if(typeof voucherEntityUrduLookup==='function'){const hit=voucherEntityUrduLookup(raw);if(hit)return hit;}
+  const norm=raw.toLowerCase().replace(/\s+/g,' ');
+  const exact={'nazim gas shops':'ناظم گیس','nazim gas shop':'ناظم گیس','nazim gas':'ناظم گیس','ijaz gas':'اعجاز گیس','ejaz gas':'اعجاز گیس','tony sole':'ٹونی سول','toni sole':'ٹونی سول','nadeem sole':'ندیم سول','rehman goods adda':'رحمان گڈز اڈہ','rahman goods adda':'رحمان گڈز اڈہ'};
+  if(exact[norm])return exact[norm];
+  if(/shabbir|gujjar|dibba|dabba|شبیر|گجر/.test(norm)&&isSupplier)return 'شبیر گجر';
+  if(isSupplier&&typeof shoeSoleVoucherUrduName==='function')return shoeSoleVoucherUrduName(raw);
+  if(!isSupplier&&typeof shoeSoleVoucherArticleName==='function')return shoeSoleVoucherArticleName(raw);
+  return typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(raw):raw;
+}
+function tfsIsShabbirBoxWorker(name){
+  const n=String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
+  return /(shabbir|gujjar|dibba|dabba|شبیر|گجر|ڈب)/.test(n)&&!/(boota|ali\s*sher|makhan|mohsin|بوٹا|مکھن|محسن)/.test(n);
+}
+function tfsWeeklyMaterialWeeks(){
+  const active=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const cur=getUpperWorkWeekRange(new Date()),curKey=upperLocalDateKey(cur.start),fmt=d=>d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}),weeks=new Map();
+  const addDate=dt=>{if(!Number.isFinite(+dt))return;const range=getUpperWorkWeekRange(dt),weekKey=upperLocalDateKey(range.start);if(!weeks.has(weekKey)){const thu=new Date(range.start);thu.setDate(thu.getDate()+5);weeks.set(weekKey,{weekKey,monthKey:weekKey.slice(0,7),monthLabel:range.start.toLocaleDateString('en-GB',{month:'short',year:'numeric'}),label:fmt(range.start)+' – '+fmt(thu)+(weekKey===curKey?' (Current Week)':''),start:range.start});}};
+  addDate(cur.start);
+  (settings.shoeSoleSuppliers||[]).forEach(s=>(s.purchases||[]).filter(active).forEach(p=>addDate(new Date(p.date))));
+  (settings.wholeFactoryMaterials?.shoeSoleSuppliers||[]).forEach(s=>(s.purchases||[]).filter(active).forEach(p=>addDate(new Date(p.date))));
+  (gasVouchers||[]).filter(active).forEach(v=>addDate(new Date(v.date)));
+  const lblState=settings.shoesLabelManProduction,lblWorkers=lblState?.workers||[];
+  (lblState?.settings?.upperDistributions||[]).filter(active).forEach(r=>{
+    const w=lblWorkers.find(x=>String(x.id)===String(r.workerId));
+    if(tfsIsShabbirBoxWorker(w?.name||r.workerName))addDate(r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt));
+  });
+  return [...weeks.values()].sort((a,b)=>b.weekKey.localeCompare(a.weekKey));
+}
+function tfsWeeklyMaterialData(baseDate=new Date()){
+  const {start,end}=getUpperWorkWeekRange(baseDate),curRange=getUpperWorkWeekRange(new Date()),through=start<curRange.start?new Date(end):new Date(new Date().setHours(24,0,0,0));
+  const inRange=dt=>Number.isFinite(+dt)&&dt>=start&&dt<end&&dt<through;
+  const active=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const fmtQty=n=>{const v=Math.round((Number(n)||0)*1000)/1000;return Number(v).toLocaleString('en-US',{maximumFractionDigits:3});};
+  const addUnit=(map,unit,qty)=>{const u=tfsWeeklyMaterialUnitUrdu(unit);map.set(u,(map.get(u)||0)+qty);};
+  const formatUnitMap=map=>[...map.entries()].filter(([,q])=>q>0).map(([u,q])=>`${fmtQty(q)} ${u}`).join(' + ');
+
+  // 1. Shoe Sole Suppliers
+  const soleMap=new Map(),soleTotals=new Map();
+  (settings.shoeSoleSuppliers||[]).forEach((supplier,idx)=>{
+    const shopRaw=typeof shoeSoleSupplierDisplayName==='function'?shoeSoleSupplierDisplayName(supplier,idx):(supplier.name||'Sole Supplier');
+    const shop=tfsWeeklyMaterialNameUrdu(shopRaw,true);
+    (supplier.purchases||[]).filter(p=>active(p)&&inRange(new Date(p.date))).forEach(p=>{
+      const qty=Number(p.atoms??p.items??p.boxes);if(!Number.isFinite(qty)||qty<=0)return;
+      const prod=(supplier.products||[]).find(a=>String(a.id)===String(p.productId));
+      const rawUnit=typeof shoeSoleReceiptUnit==='function'?shoeSoleReceiptUnit(p):(p.unit||prod?.customUnit||prod?.unit||'ATOMS');
+      const unit=tfsWeeklyMaterialUnitUrdu(rawUnit),name=tfsWeeklyMaterialNameUrdu(prod?.name||p.productName||'سول',false);
+      const key=JSON.stringify([String(supplier.id||idx),String(p.productId||name),unit]);
+      const row=soleMap.get(key)||{name,unit,qty:0,shop};row.qty+=qty;soleMap.set(key,row);
+      addUnit(soleTotals,rawUnit,qty);
+    });
+  });
+
+  // 2. Whole Factory Materials
+  const wfmMap=new Map(),wfmTotals=new Map();
+  (settings.wholeFactoryMaterials?.shoeSoleSuppliers||[]).forEach((supplier,idx)=>{
+    const shopRaw=supplier.name||`Material Supplier ${idx+1}`;
+    const shop=tfsWeeklyMaterialNameUrdu(shopRaw,true);
+    (supplier.purchases||[]).filter(p=>active(p)&&inRange(new Date(p.date))).forEach(p=>{
+      const qty=Number(p.atoms??p.items??p.boxes);if(!Number.isFinite(qty)||qty<=0)return;
+      const prod=(supplier.products||[]).find(a=>String(a.id)===String(p.productId));
+      const rawUnit=(typeof p.unit==='string'&&p.unit.trim()&&p.unit!=='Custom')?p.unit:(prod?.unit==='Custom'?prod?.customUnit:prod?.unit)||'ATOMS';
+      const unit=tfsWeeklyMaterialUnitUrdu(rawUnit),name=tfsWeeklyMaterialNameUrdu(prod?.name||p.productName||'مٹیریل',false);
+      const key=JSON.stringify([String(supplier.id||idx),String(p.productId||name),unit]);
+      const row=wfmMap.get(key)||{name,unit,qty:0,shop};row.qty+=qty;wfmMap.set(key,row);
+      addUnit(wfmTotals,rawUnit,qty);
+    });
+  });
+
+  // 3. Gas Shop
+  const gasMap=new Map();let gasTotalKg=0;
+  const gasSuppliersList=Array.isArray(settings.gasSuppliers)?settings.gasSuppliers:(settings.gasSupplier?[settings.gasSupplier]:[]);
+  (gasVouchers||[]).filter(v=>active(v)&&inRange(new Date(v.date))).forEach(v=>{
+    const kg=Number(v.qtyKg);if(!Number.isFinite(kg)||kg<=0)return;
+    const sup=gasSuppliersList.find(s=>String(s.id)===String(v.supplierId));
+    const shopRaw=v.supplierName||sup?.name||settings.gasSupplier?.name||'ناظم گیس';
+    const shop=tfsWeeklyMaterialNameUrdu(shopRaw,true);
+    const key=shop;const row=gasMap.get(key)||{name:'گیس',unit:'کلو',qty:0,shop};row.qty+=kg;gasMap.set(key,row);
+    gasTotalKg+=kg;
+  });
+
+  // 4. Shoes Label Man -> strictly Shabbir Gujjar Shoes Dibbay Wala
+  const boxUnits=new Map();
+  const lblState=settings.shoesLabelManProduction,lblWorkers=lblState?.workers||[];
+  (lblState?.settings?.upperDistributions||[]).filter(r=>active(r)&&r.workflowVersion===1).forEach(r=>{
+    const dt=r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
+    if(!inRange(dt)||dt.getDay()===5)return;
+    const w=lblWorkers.find(x=>String(x.id)===String(r.workerId));
+    if(!tfsIsShabbirBoxWorker(w?.name||r.workerName))return;
+    (r.lines||[]).forEach(l=>{
+      const d=upperLineDisplay(l),qty=Number(d.received)||0;
+      if(qty<=0)return;
+      addUnit(boxUnits,d.unit||l.unit||'ATOMS',qty);
+    });
+  });
+  const boxSummaryParts=[...boxUnits.entries()].filter(([,q])=>q>0).map(([u,q])=>`${fmtQty(q)} ${u}`);
+
+  return {
+    now:baseDate,
+    soleRows:[...soleMap.values()],soleTotalText:formatUnitMap(soleTotals),
+    wfmRows:[...wfmMap.values()],wfmTotalText:formatUnitMap(wfmTotals),
+    gasRows:[...gasMap.values()],gasTotalText:gasTotalKg>0?`${fmtQty(gasTotalKg)} کلو`:'',
+    boxQtyLines:boxSummaryParts,boxTotalText:boxSummaryParts.join(' + ')
+  };
+}
+function tfsWeeklyMaterialVoucherHtml(data){
+  const fmtQty=n=>{const v=Math.round((Number(n)||0)*1000)/1000;return Number(v).toLocaleString('en-US',{maximumFractionDigits:3});};
+  const {start}=getUpperWorkWeekRange(data.now),thu=new Date(start);thu.setDate(thu.getDate()+5);
+  const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'],urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+  const fmtUrduDate=d=>`${urduDays[d.getDay()]} ${d.getDate()} ${urduMonths[d.getMonth()]} ${d.getFullYear()}`;
+  const periodText=`${fmtUrduDate(start)} تا ${fmtUrduDate(thu)}`;
+  const blocks=[];
+  if(data.soleRows.length)blocks.push(data.soleRows.map((r,i)=>`<tr class="twm-sole${i===0?' twm-sec-start':''}"><td class="twm-item">${esc(r.name)}</td><td class="twm-qty"><bdi dir="rtl">${esc(fmtQty(r.qty)+' '+r.unit)}</bdi></td><td class="twm-shop">${esc(r.shop)}</td></tr>`).join(''));
+  if(data.wfmRows.length)blocks.push(data.wfmRows.map((r,i)=>`<tr class="twm-wfm${i===0?' twm-sec-start':''}"><td class="twm-item">${esc(r.name)}</td><td class="twm-qty"><bdi dir="rtl">${esc(fmtQty(r.qty)+' '+r.unit)}</bdi></td><td class="twm-shop">${esc(r.shop)}</td></tr>`).join(''));
+  if(data.gasRows.length)blocks.push(data.gasRows.map((r,i)=>`<tr class="twm-gas${i===0?' twm-sec-start':''}"><td class="twm-item">${esc(r.name)}</td><td class="twm-qty"><bdi dir="rtl">${esc(fmtQty(r.qty)+' '+r.unit)}</bdi></td><td class="twm-shop">${esc(r.shop)}</td></tr>`).join(''));
+  if(data.boxQtyLines.length)blocks.push(`<tr class="twm-box twm-sec-start"><td class="twm-item">شوز ڈبہ</td><td class="twm-qty">${data.boxQtyLines.map(line=>`<div><bdi dir="rtl">${esc(line)}</bdi></div>`).join('')}</td><td class="twm-shop">شبیر گجر</td></tr>`);
+  const bodyHtml=blocks.length?blocks.join(''):'<tr><td colspan="3" style="padding:10px;color:#555;">اس ہفتے کوئی میٹریل وصول نہیں ہوا</td></tr>';
+  const sumRows=[
+    ['ٹوٹل سول',data.soleTotalText||'-'],
+    ...(data.wfmTotalText?[['ٹوٹل فیکٹری مٹیریل',data.wfmTotalText]]:[]),
+    ['ٹوٹل گیس',data.gasTotalText||'-'],
+    ['ٹوٹل شوز ڈبہ',data.boxTotalText||'-']
+  ].map(([lbl,val])=>`<tr><td class="twm-sum-lbl">${esc(lbl)}</td><td class="twm-sum-val"><bdi dir="rtl">${esc(val)}</bdi></td></tr>`).join('');
+  return `<div class="tfs-weekly-material" lang="ur" dir="rtl"><style>
+  .tfs-weekly-material{box-sizing:border-box;width:100%;max-width:410px;margin:0 auto;background:#fff;color:#0a2540;border:2px solid #0a4275;border-radius:10px;overflow:hidden;font-family:'Noto Naskh Arabic',serif;font-weight:700;text-align:center;line-height:1.35;container-type:inline-size;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tfs-weekly-material *{box-sizing:border-box}
+  .tfs-weekly-material .twm-top{background:#0a4275;color:#fff;padding:10px 8px 8px}
+  .tfs-weekly-material .twm-brand{font:800 22px/1.15 'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.3px;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+  .tfs-weekly-material .twm-sub{font-size:18px;font-weight:700;color:#d6ebff;margin-top:3px;white-space:nowrap}
+  .tfs-weekly-material .twm-period{background:#eaf4fc;color:#0a4275;border-radius:6px;margin:7px 6px;padding:5px 6px;font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden}
+  .tfs-weekly-material .twm-card{margin:0 6px 8px;border:1.5px solid #0a4275;border-radius:9px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+  .tfs-weekly-material .twm-card-head{background:#0c62a8;color:#fff;padding:6px 6px;font-size:17.5px;font-weight:700;white-space:nowrap;overflow:hidden}
+  .tfs-weekly-material .twm-sum-head{background:#072b4d;color:#fff;padding:6px 6px;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden}
+  .tfs-weekly-material table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;color:#111}
+  .tfs-weekly-material th,.tfs-weekly-material td{padding:5px 3px;text-align:center;vertical-align:middle;border:0;border-bottom:1px solid #d4e3f0;background:#fff;font-weight:700;white-space:nowrap;overflow-wrap:normal;overflow:hidden}
+  .tfs-weekly-material th+th,.tfs-weekly-material td+td{border-right:1px solid #c5dcf0}
+  .tfs-weekly-material thead th{background:#c8e6fc;color:#0a4275;font-size:16px;padding:6px 3px;border-bottom:1.5px solid #0a4275;white-space:nowrap}
+  .tfs-weekly-material tbody tr.twm-sec-start:not(:first-child) td{border-top:1.8px solid #0a4275}
+  .tfs-weekly-material tbody tr:last-child td{border-bottom:0}
+  .tfs-weekly-material td.twm-item{color:#0a4275;font-size:15.5px}
+  .tfs-weekly-material td.twm-qty{color:#111;font-family:'Bahnschrift Condensed','Arial Narrow','Noto Naskh Arabic',Arial,sans-serif;font-size:16px;font-weight:800;line-height:1.25}
+  .tfs-weekly-material td.twm-shop{color:#222;font-size:15px}
+  .tfs-weekly-material tr.twm-gas td{background:#f3f0fc;border-bottom-color:#ddd6f5;border-right-color:#ddd6f5}
+  .tfs-weekly-material tr.twm-gas td.twm-item{color:#5b3fa8}
+  .tfs-weekly-material tr.twm-box td{background:#f0f7fc}
+  .tfs-weekly-material .twm-summary td{background:#e9f4fc;color:#0a3d6b;padding:6px 6px;font-size:16.5px;border-bottom:1px solid #bfd7eb;white-space:nowrap;overflow:hidden}
+  .tfs-weekly-material .twm-summary tr:last-child td{border-bottom:0}
+  .tfs-weekly-material .twm-summary td.twm-sum-val{font-family:'Bahnschrift Condensed','Arial Narrow','Noto Naskh Arabic',Arial,sans-serif;font-size:17px;font-weight:900}
+  @container (max-width:384px){
+    .tfs-weekly-material .twm-brand{font-size:20px}
+    .tfs-weekly-material .twm-sub{font-size:16px}
+    .tfs-weekly-material .twm-period{font-size:13.5px}
+    .tfs-weekly-material .twm-card-head,.tfs-weekly-material .twm-sum-head{font-size:15.5px}
+    .tfs-weekly-material thead th{font-size:14px}
+    .tfs-weekly-material td.twm-item,.tfs-weekly-material td.twm-qty{font-size:14px}
+    .tfs-weekly-material td.twm-shop{font-size:13.5px}
+    .tfs-weekly-material .twm-summary td,.tfs-weekly-material .twm-summary td.twm-sum-val{font-size:14.5px}
+  }
+  @container (max-width:330px){
+    .tfs-weekly-material .twm-top{padding:7px 5px 5px}
+    .tfs-weekly-material .twm-brand{font-size:18px}
+    .tfs-weekly-material .twm-sub{font-size:14px}
+    .tfs-weekly-material .twm-period{font-size:11.8px;margin:5px 4px;padding:3.5px 4px}
+    .tfs-weekly-material .twm-card{margin:0 4px 6px;border-radius:7px}
+    .tfs-weekly-material .twm-card-head,.tfs-weekly-material .twm-sum-head{font-size:13.5px;padding:4px 4px}
+    .tfs-weekly-material th,.tfs-weekly-material td{padding:3.5px 2px}
+    .tfs-weekly-material thead th{font-size:12.5px;padding:4px 2px}
+    .tfs-weekly-material td.twm-item{font-size:12px}
+    .tfs-weekly-material td.twm-qty{font-size:12.5px}
+    .tfs-weekly-material td.twm-shop{font-size:11.5px}
+    .tfs-weekly-material .twm-summary td{font-size:12.5px;padding:4.5px 4px}
+    .tfs-weekly-material .twm-summary td.twm-sum-val{font-size:13px}
+  }
+  #aggregateThermalReceipt:has(> .tfs-weekly-material){padding:1mm!important}
+  @media print{.tfs-weekly-material{width:100%;max-width:none;zoom:1}}
+  </style><div class="twm-top"><div class="twm-brand">LEATHER RIGHT SHOES BY ABID</div><div class="twm-sub">ہفتہ وار وصول شدہ مٹیریل</div></div><div class="twm-period">${esc(periodText)}</div><div class="twm-card"><div class="twm-card-head">اس ہفتے آنے والا سامان</div><table><colgroup><col style="width:42%"><col style="width:26%"><col style="width:32%"></colgroup><thead><tr><th>سامان کا نام</th><th>مقدار</th><th>دکان / اڈہ</th></tr></thead><tbody>${bodyHtml}</tbody></table></div><div class="twm-card twm-summary"><div class="twm-sum-head">خلاصہ: اس ہفتے کا ٹوٹل سامان</div><table><colgroup><col style="width:45%"><col style="width:55%"></colgroup><tbody>${sumRows}</tbody></table></div></div>`;
+}
+function openTfsWeeklyMaterialVoucher(){
+  const weeks=tfsWeeklyMaterialWeeks(),months=[],seen=new Set();
+  weeks.forEach(w=>{if(!seen.has(w.monthKey)){seen.add(w.monthKey);months.push({key:w.monthKey,label:w.monthLabel});}});
+  const initialWeek=weeks[0];
+  const bar=weeks.length?`<div id="tfsMatPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:410px;box-sizing:border-box;">
+    <select id="tfsMatMonthFilter" style="min-width:110px;width:auto;padding:5px 8px;font-size:12px;margin:0;"><option value="all">All Months</option>${months.map(m=>`<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('')}</select>
+    <button type="button" class="btn ghost small" id="tfsMatPrevWeek" title="Previous Week">◀ Prev</button>
+    <select id="tfsMatWeekSelect" style="flex:1;min-width:170px;width:auto;padding:5px 8px;font-size:12px;margin:0;">${weeks.map(w=>`<option value="${esc(w.weekKey)}" ${w.weekKey===initialWeek?.weekKey?'selected':''}>${esc(w.label)}</option>`).join('')}</select>
+    <button type="button" class="btn ghost small" id="tfsMatNextWeek" title="Next Week">Next ▶</button>
+  </div>`:'';
+  const html=tfsWeeklyMaterialVoucherHtml(tfsWeeklyMaterialData(initialWeek?.start||new Date()));
+  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;">'+bar+'<div id="tfsWeeklyMaterialPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:auto;padding:0;border:0!important;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="tfsWeeklyMaterialPrint">🖨️ Print</button><button type="button" class="btn ghost" id="tfsWeeklyMaterialShare">Share</button><button type="button" class="btn ghost" id="tfsWeeklyMaterialClose" data-i18n=ui_Close>Close</button></div></div>');
+  const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.width='min(440px, calc(100vw - 24px))';dialog.style.maxHeight='90dvh';dialog.style.overflow='auto';}
+  if(weeks.length){
+    const monthEl=document.getElementById('tfsMatMonthFilter'),weekEl=document.getElementById('tfsMatWeekSelect'),prevBtn=document.getElementById('tfsMatPrevWeek'),nextBtn=document.getElementById('tfsMatNextWeek');
+    let filtered=weeks;
+    const syncNav=()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(prevBtn)prevBtn.disabled=idx<0||idx>=filtered.length-1;if(nextBtn)nextBtn.disabled=idx<=0;};
+    const renderWeek=weekKey=>{
+      const entry=filtered.find(w=>w.weekKey===weekKey)||filtered[0];if(!entry)return;
+      const area=document.getElementById('tfsWeeklyMaterialPreview');
+      if(area)area.innerHTML=tfsWeeklyMaterialVoucherHtml(tfsWeeklyMaterialData(entry.start));
+      weekEl.value=entry.weekKey;syncNav();
+    };
+    monthEl?.addEventListener('change',()=>{const m=monthEl.value;filtered=m==='all'?weeks:weeks.filter(w=>w.monthKey===m);weekEl.innerHTML=filtered.map(w=>`<option value="${esc(w.weekKey)}">${esc(w.label)}</option>`).join('');if(filtered.length)renderWeek(filtered[0].weekKey);else syncNav();});
+    weekEl?.addEventListener('change',()=>renderWeek(weekEl.value));
+    prevBtn?.addEventListener('click',()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(idx>=0&&idx<filtered.length-1)renderWeek(filtered[idx+1].weekKey);});
+    nextBtn?.addEventListener('click',()=>{const idx=filtered.findIndex(w=>w.weekKey===weekEl.value);if(idx>0)renderWeek(filtered[idx-1].weekKey);});
+    syncNav();
+  }
+  document.getElementById('tfsWeeklyMaterialPrint').onclick=()=>printAggregateThermal(document.getElementById('tfsWeeklyMaterialPreview').innerHTML,'Hafta Waar Wasool Material Voucher','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('tfsWeeklyMaterialShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsWeeklyMaterialPreview','hafta-waar-wasool-material.png','Hafta Waar Wasool Material Voucher');
+  document.getElementById('tfsWeeklyMaterialClose').onclick=closeModal;
 }
 function tfsOnePieceFormatQty(n){const v=Math.round((Number(n)||0)*1000)/1000;return Number.isInteger(v)?String(v):String(v);}
 function tfsIsOnePieceSetArticle(name){
@@ -17319,6 +17552,7 @@ function bindTodayFactorySummaryCards(){
     if(card.dataset.tfsCard==='6'){card.addEventListener('click',()=>{if(!source)openTfsFlexibleItemVerification();});card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTfsFlexibleItemVerification();}});}
     if(card.dataset.tfsCard==='7'){card.addEventListener('click',()=>{if(!source)openTfsMoza8814Verification();});card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTfsMoza8814Verification();}});}
     if(card.dataset.tfsCard==='8'){card.addEventListener('click',()=>{if(!source)openTfsPumpiKidsSetVerification();});card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTfsPumpiKidsSetVerification();}});}
+    if(card.dataset.tfsCard==='9'){card.addEventListener('click',()=>{if(!source)openTfsWeeklyMaterialVoucher();});card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTfsWeeklyMaterialVoucher();}});}
     card.addEventListener('dragstart',event=>{source=card;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',card.dataset.tfsCard);});
     card.addEventListener('dragend',()=>{source=null;});
     card.addEventListener('dragover',event=>{if(source&&source!==card){event.preventDefault();event.dataTransfer.dropEffect='move';}});
@@ -17348,7 +17582,7 @@ function pageTodayFactorySummary(){
 .tfs-placeholder-page .tfs-card{height:clamp(44px,calc((100dvh - 230px)/5),76px);min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:700;overflow-wrap:anywhere}
 @media(max-width:700px){.tfs-placeholder-page .tfs-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tfs-placeholder-page .tfs-card{height:64px}}
 @media(max-width:400px){.tfs-placeholder-page .tfs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style><div class="tfs-heading"><h2 data-i18n=ui_Today_20_Factory_20_Summary>Today Factory Summary</h2></div><div class="tfs-grid">${todayFactorySummaryCardOrder().map(id=>id===1?tfsUpperProductionCard():id===2?tfsBottomProductionCard():id===3?'<div class="tfs-card" draggable="true" data-tfs-card="3" role="button" tabindex="0" style="cursor:pointer">ہفتہ وار مزدوری واؤچر</div>':id===4?tfsOnePieceSetCard():id===5?tfsOnePieceAtomCard():id===6?tfsFlexibleItemCard():id===7?tfsMoza8814Card():id===8?tfsPumpiKidsSetCard():'<div class="tfs-card" draggable="true" data-tfs-card="'+id+'">Card '+id+'</div>').join('')}</div></section>`;
+</style><div class="tfs-heading"><h2 data-i18n=ui_Today_20_Factory_20_Summary>Today Factory Summary</h2></div><div class="tfs-grid">${todayFactorySummaryCardOrder().map(id=>id===1?tfsUpperProductionCard():id===2?tfsBottomProductionCard():id===3?'<div class="tfs-card" draggable="true" data-tfs-card="3" role="button" tabindex="0" style="cursor:pointer">ہفتہ وار مزدوری واؤچر</div>':id===4?tfsOnePieceSetCard():id===5?tfsOnePieceAtomCard():id===6?tfsFlexibleItemCard():id===7?tfsMoza8814Card():id===8?tfsPumpiKidsSetCard():id===9?'<div class="tfs-card" draggable="true" data-tfs-card="9" role="button" tabindex="0" style="cursor:pointer">ہفتہ وار وصول میٹریل</div>':'<div class="tfs-card" draggable="true" data-tfs-card="'+id+'">Card '+id+'</div>').join('')}</div></section>`;
 }
 
 function pageDashboard(){
