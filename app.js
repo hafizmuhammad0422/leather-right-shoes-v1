@@ -9540,97 +9540,6 @@ function supplierProductionWeeklyVoucherHtml(v,billView=null){
   </style><div class="um-brand">LEATHER RIGHT SHOES BY ABID</div><div class="um-title" style="white-space:normal;">SHOES LABEL MAN WEEKLY VOUCHER</div><div class="um-person"><span>${esc(moduleVoucherUrduName(v.workerName))}</span><span>#${esc(v.voucherNo)}</span></div><div class="um-stamp"><span>${esc(date)}</span><span>●</span><span>${esc(time)}</span></div><hr class="um-rule"><div class="um-frame"><table><colgroup><col style="width:52%"><col style="width:48%"></colgroup><thead><tr><th dir="rtl">دن</th><th>${isIssuedView?'جاری آئٹمز':'Received Items'}</th></tr></thead><tbody>${days}</tbody></table></div>${totalReceived}<div class="um-frame"><table class="um-money"><colgroup><col style="width:58%"><col style="width:42%"></colgroup><tbody><tr><td>TOTAL LABOUR</td><td>${esc(upperMoney(summary.grossEarned))}</td></tr>${summary.kharcha?'<tr><td>WEEKLY KHARCHA</td><td>'+esc(upperMoney(summary.kharcha))+'</td></tr>':''}<tr class="um-remaining"><td>REMAINING</td><td>${esc(upperMoney(summary.netEarned))}</td></tr></tbody></table></div>${pendingBlock}<hr class="um-rule"><div class="um-footer">For Contact Dial 03226574565</div></div>`);
   const host=document.createElement('div');host.innerHTML=html;host.querySelectorAll('[data-label-voucher-name]').forEach(node=>{node.textContent=node.getAttribute('data-label-voucher-name');node.removeAttribute('data-label-voucher-name');});return host.innerHTML;
 }
-function labelManUnbilledVoucherData(workerId){
-  const history=(settings.supplierProductionBilling?.bills||[]).filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(workerId));
-  const closed=new Set(history.flatMap(b=>b.sourceRecordIds||[]).map(String));
-  const released=billAccountReleasedIds(settings.supplierProductionBilling?.bills,workerId,'supplierId');
-  const legacyTimes=history.filter(b=>!Array.isArray(b.sourceRecordIds)).map(b=>new Date(b.createdAt||b.date).getTime()).filter(Number.isFinite),legacyCutoff=legacyTimes.length?Math.max(...legacyTimes):null;
-  const recordTs=record=>{const t=new Date(record.createdAt||record.date).getTime();return Number.isFinite(t)?t:upperWorkTimestamp(record).getTime();};
-  const records=(settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(workerId)&&!r.deletedAt&&r.deleted!==true&&(upperProductionRecordMatches(r)||released.has(String(r.id)))&&!closed.has(String(r.id))&&(legacyCutoff===null||released.has(String(r.id))||recordTs(r)>legacyCutoff)).slice().sort((a,b)=>upperWorkTimestamp(a)-upperWorkTimestamp(b)||new Date(a.createdAt||a.date)-new Date(b.createdAt||b.date));
-  const dayMap=new Map(),articleMap=new Map();
-  records.filter(r=>r.workflowVersion===1).forEach(r=>{
-    const ts=upperWorkTimestamp(r),dKey=upperLocalDateKey(ts);
-    (r.lines||[]).forEach(l=>{
-      const display=upperLineDisplay(l),qty=Number(display.received)||0;
-      if(qty<=0)return;
-      if(dKey){
-        let day=dayMap.get(dKey);
-        if(!day){const d=new Date(ts);d.setHours(0,0,0,0);day={date:d,units:new Map()};dayMap.set(dKey,day);}
-        day.units.set(display.unit,(day.units.get(display.unit)||0)+qty);
-      }
-      if(!l.articleId&&!l.articleName)return;
-      const identity=l.articleId?'id:'+String(l.articleId):'name:'+String(l.articleName);
-      const saved=(settings.upperArticles||[]).find(item=>identity==='id:'+String(item.id)&&workerCategoryCompareKey(item.workerCategory)==='shoes label man');
-      const name=saved?.name||l.articleName||String(l.articleId);
-      const aKey=JSON.stringify([identity,display.unit,display.rate]);
-      const item=articleMap.get(aKey)||{articleIdentity:identity,name,unit:display.unit,rate:display.rate,qty:0,amount:0};
-      item.qty+=qty;item.amount+=qty*display.rate;
-      articleMap.set(aKey,item);
-    });
-  });
-  const days=[...dayMap.values()].sort((a,b)=>a.date-b.date),articles=[...articleMap.values()],today=new Date();today.setHours(0,0,0,0);
-  const receivedGroups=upperShoeQuantityGroups(records.filter(r=>r.workflowVersion===1),'received');
-  return {start:days.length?days[0].date:today,end:days.length?days[days.length-1].date:today,days,articles,receivedGroups,amount:articles.reduce((n,a)=>n+a.amount,0),records};
-}
-function labelManUnbilledVoucherHtml(worker){
-  const data=labelManUnbilledVoucherData(worker.id);
-  const fmtRange=(s,e)=>{
-    const mStart=s.toLocaleDateString('ur-PK-u-ca-gregory',{month:'long'}),mEnd=e.toLocaleDateString('ur-PK-u-ca-gregory',{month:'long'});
-    if(s.getFullYear()!==e.getFullYear())return `${s.getDate()} ${mStart} ${s.getFullYear()} تا ${e.getDate()} ${mEnd} ${e.getFullYear()}`;
-    if(s.getMonth()===e.getMonth()&&s.getDate()===e.getDate())return `${s.getDate()} ${mStart}`;
-    if(s.getMonth()===e.getMonth())return `${s.getDate()} تا ${e.getDate()} ${mStart}`;
-    return `${s.getDate()} ${mStart} تا ${e.getDate()} ${mEnd}`;
-  };
-  const rangeText=data.days.length?fmtRange(data.start,data.end):'کوئی وصولی نہیں';
-  const daysHtml=data.days.length?data.days.map(day=>{
-    const dateLabel=day.date.toLocaleDateString('ur-PK',{weekday:'long'})+'، '+day.date.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'});
-    const qtyLabel=[...day.units].map(([unit,qty])=>qty+' '+moduleVoucherUnitText(unit)).join(' / ');
-    return '<tr><td dir="rtl">'+esc(dateLabel)+'</td><td>'+esc(qtyLabel)+'</td></tr>';
-  }).join(''):'<tr><td colspan="2" dir="rtl">کوئی وصولی نہیں</td></tr>';
-  const totalQtyText=moduleVoucherUnitText(upperShoeQuantityText(data.receivedGroups));
-  const totalReceived='<div class="um-frame um-received"><div class="um-received-title">کل وصول شدہ آئٹمز</div>'+(data.articles.length?moduleVoucherArticleTable(data.articles,false):'<div style="padding:2mm;font-size:3.6mm;" dir="rtl">کوئی وصولی نہیں</div>')+'</div><div class="um-frame um-total-single"><span>کل وصول شدہ آئٹمز</span><span>'+esc(totalQtyText)+'</span></div>';
-  const account=settings.supplierProductionBilling?.accounts?.[String(worker.id)];
-  const pichli=Number(account?.currentBalance??account?.openingAmount??0)||0;
-  const nayaBill=Number(data.amount)||0;
-  const totalRaqam=(Math.round(pichli*100)+Math.round(nayaBill*100))/100;
-  const moneyRow=(label,value,remaining=false)=>'<tr'+(remaining?' class="um-remaining"':'')+'><td>'+esc(label)+'</td><td>'+esc(upperMoney(value))+'</td></tr>';
-  const moneyHtml='<div class="um-frame"><table class="um-money"><colgroup><col style="width:58%"><col style="width:42%"></colgroup><tbody>'+moneyRow('پچھلی رقم',pichli)+moneyRow('نئے بل کی رقم',nayaBill)+moneyRow('ٹوٹل رقم',totalRaqam)+moneyRow('باقی رقم',totalRaqam,true)+'</tbody></table></div>';
-  const pendingGroups=upperShoePendingState(worker.id,settings.upperDistributions||[]).groups.map(group=>({...group}));
-  const pendingTotal=pendingGroups.reduce((n,group)=>n+group.qty,0);
-  const pendingArticles=pendingGroups.some(group=>group.unit!=='ATOMS'&&group.qty!==0)?null:upperVoucherPendingArticles(worker.id,pendingTotal);
-  const opening=supplierProductionReportOpening(worker.id),openingTotal=[...opening.values()].reduce((n,item)=>n+item.qty,0);
-  if(openingTotal){const atoms=pendingGroups.find(group=>group.unit==='ATOMS');if(atoms)atoms.qty+=openingTotal;else pendingGroups.push({key:'supplier-opening',unit:'ATOMS',qty:openingTotal});}
-  if(pendingArticles){opening.forEach((item,id)=>{if(!item.qty)return;const article=pendingArticles.find(article=>article.articleIdentity===id);if(article)article.qty+=item.qty;else pendingArticles.push({articleIdentity:id,name:item.name,qty:item.qty,unit:'ATOMS'});});}
-  const pendingBlock=pendingGroups.some(group=>group.qty>0)?moduleVoucherPendingTable(upperShoeQuantityText(pendingGroups),pendingArticles):'';
-  const now=new Date(),date=now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}),time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true});
-  const html=urduProductionWeeklyVoucherHtml(`<div class="upper-man-weekly label-man-weekly"><style>
-    .urdu-production-weekly-voucher .label-man-weekly{font-family:'Noto Naskh Arabic',serif!important;}
-    .urdu-production-weekly-voucher .label-man-weekly .um-received-title{font-size:4.3mm;padding:.6mm;line-height:1.5!important;}
-    .urdu-production-weekly-voucher .label-man-weekly .um-money td{height:auto;padding:.7mm 1.3mm;font-size:4.3mm;line-height:1.55!important;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;}
-    .urdu-production-weekly-voucher .label-man-weekly .um-money td:first-child{text-align:right!important;}
-    .urdu-production-weekly-voucher .label-man-weekly .um-money td:last-child{text-align:center!important;unicode-bidi:plaintext;font-variant-numeric:tabular-nums;}
-    .urdu-production-weekly-voucher .label-man-weekly .um-money .um-remaining td{height:auto;padding:.9mm 1.3mm;font-size:4.8mm;}
-    .upper-man-weekly{box-sizing:border-box;width:100%;padding:4mm 0 1mm;color:#000;background:#fff;font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:600;line-height:1.1;text-align:center;}
-    .upper-man-weekly *{box-sizing:border-box;}.upper-man-weekly .um-brand{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;font-size:5.2mm;letter-spacing:0;white-space:nowrap;}.upper-man-weekly .um-title{font-family:"Arial Narrow",Arial,sans-serif;font-weight:600;display:flex;align-items:center;gap:1.5mm;font-size:4.25mm;margin:1.5mm 0 2mm;white-space:nowrap;}.upper-man-weekly .um-title:before,.upper-man-weekly .um-title:after{content:'';flex:1;border-top:1px solid #000;}
-    .upper-man-weekly .um-person{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:600;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1mm;font-size:4.6mm;min-height:7mm;align-items:center;}.upper-man-weekly .um-person span{min-width:0;white-space:nowrap;text-align:left;}.upper-man-weekly .um-person span+span{white-space:nowrap;padding-left:2mm;text-align:right;border-left:1px solid #000;}.upper-man-weekly .um-stamp{font-weight:600;display:flex;justify-content:space-between;align-items:center;font-family:'Arial Narrow',Arial,sans-serif;font-size:3.6mm;margin:2mm 0;}
-    .upper-man-weekly .um-rule{border:0;border-top:1px dashed #000;margin:2mm 0;}.upper-man-weekly .um-frame{border:1.5px solid #000;border-radius:1.2mm;overflow:hidden;margin-top:1mm;}.upper-man-weekly table{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;color:#000;font-size:4.4mm;}.upper-man-weekly th,.upper-man-weekly td{padding:0 1mm;height:6.25mm;text-align:center;border:0;border-bottom:1px solid #000;font-weight:600;background:#fff;}.upper-man-weekly tr:last-child td{border-bottom:0;}.upper-man-weekly th+th,.upper-man-weekly td+td{border-left:1px solid #000;}.upper-man-weekly th{font-family:"Arial Narrow",Arial,sans-serif;background:#fff!important;color:#000!important;font-weight:700;height:7.5mm;font-size:4.3mm;}.upper-man-weekly td[dir=rtl]{color:#000!important;font-weight:700;}.upper-man-weekly td[dir=rtl],.upper-man-weekly th[dir=rtl]{font-family:'Noto Naskh Arabic',serif;font-size:4.2mm;}
-    .upper-man-weekly .um-total-single{display:flex;justify-content:space-between;align-items:center;gap:1mm;padding:1mm 2mm;min-height:7mm;font-family:"Arial Narrow",Arial,sans-serif;font-size:3.8mm;font-weight:600;}.upper-man-weekly .um-total-single span:first-child,.upper-man-weekly .um-pending td{font-weight:700;}.upper-man-weekly .um-money td:first-child,.upper-man-weekly .um-pending td:first-child{text-align:left;padding-left:2mm;}.upper-man-weekly .um-money td{font-size:4mm;height:6mm;}.upper-man-weekly .um-money .um-remaining td{height:8mm;font-size:5.5mm;font-weight:700;}.upper-man-weekly .um-footer{font-family:'Arial Narrow',Arial,sans-serif;font-size:3mm;font-weight:700;letter-spacing:.15mm;}.upper-man-weekly .um-received-title{font-family:"Arial Narrow",Arial,sans-serif;font-size:4.8mm;font-weight:700;padding:1mm;}
-  </style><div class="um-brand">LEATHER RIGHT SHOES BY ABID</div><div class="um-title" style="white-space:normal;">SHOES LABEL MAN UNBILLED VOUCHER</div><div class="um-person"><span>${esc(moduleVoucherUrduName(worker.name))}</span><span dir="rtl" style="font-size:3.6mm;">${esc(rangeText)}</span></div><div class="um-stamp"><span>${esc(date)}</span><span>●</span><span>${esc(time)}</span></div><hr class="um-rule"><div class="um-frame"><table><colgroup><col style="width:52%"><col style="width:48%"></colgroup><thead><tr><th dir="rtl">دن اور تاریخ</th><th>وصول آئٹمز</th></tr></thead><tbody>${daysHtml}</tbody></table></div>${totalReceived}${moneyHtml}${pendingBlock}<hr class="um-rule"><div class="um-footer">For Contact Dial 03226574565</div></div>`);
-  const host=document.createElement('div');host.innerHTML=html;host.querySelectorAll('[data-label-voucher-name]').forEach(node=>{node.textContent=node.getAttribute('data-label-voucher-name');node.removeAttribute('data-label-voucher-name');});return host.innerHTML;
-}
-function openLabelManUnbilledVoucher(workerId,mode='unbilled'){
-  const worker=workers.find(w=>String(w.id)===String(workerId));if(!worker)return;
-  if(mode==='weekly'){
-    const latest=labelWorkerWeeks(workerId)[0]?.latestRecord;
-    if(!latest){toast('No saved voucher for this worker.');return;}
-    showUpperVoucher({...latest,latestWeekly:true});
-    return;
-  }
-  modal(`<h3 style="margin-top:0;">${esc(moduleVoucherUrduName(worker.name))} — All Unbilled Voucher</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><label style="width:100%;max-width:440px;">Period<select id="labelUnbilledVoucherMode"><option value="unbilled" selected>All Unbilled</option><option value="weekly">Weekly</option></select></label><div id="labelUnbilledPreview" class="receipt-paper" style="width:80mm;margin:auto;">${labelManUnbilledVoucherHtml(worker)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="labelUnbilledPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="labelUnbilledClose" data-i18n=ui_Close>Close</button></div></div>`);
-  document.getElementById('labelUnbilledVoucherMode').onchange=event=>openLabelManUnbilledVoucher(workerId,event.target.value);
-  document.getElementById('labelUnbilledPrint').onclick=()=>printAggregateThermal(document.getElementById('labelUnbilledPreview').outerHTML,'Shoes Label Man All Unbilled Voucher','element',{settledSizing:true,continuousReceipt:true});
-  document.getElementById('labelUnbilledClose').onclick=closeModal;
-}
 function upperLegacyVoucherHtml(v){
   const articleOnly=upperVoucherArticleOnly(v),s=settings,c=upperVoucherFieldStyle;
   const factory=c('factoryName'),title=c('title'),voucherNo=c('voucherNo'),date=c('date'),time=c('time'),worker=c('worker'),workerType=c('workerType'),am=c('articleMaterial'),qty=c('quantity'),labour=c('labourWeeklyKharcha'),summary=c('receivingSummary'),total=c('totalItems');
@@ -9733,7 +9642,7 @@ function upperVoucherFieldStyle(id){const f=(settings.upperVoucherCustomization|
   document.querySelectorAll('[data-upper-pickworker]').forEach(b=>{
     let clickTimer;
     b.addEventListener('click',event=>{clearTimeout(clickTimer);if(event.detail>1)return;clickTimer=setTimeout(()=>supplierProductionBillWorker(b.dataset.upperPickworker)?openSupplierProductionProfile(b.dataset.upperPickworker):setUpperWorkerSelection(b.dataset.upperPickworker),500);});
-    b.addEventListener('dblclick',event=>{event.preventDefault();clearTimeout(clickTimer);openLabelManUnbilledVoucher(b.dataset.upperPickworker);});
+    b.addEventListener('dblclick',event=>{event.preventDefault();clearTimeout(clickTimer);const latest=(settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(b.dataset.upperPickworker)&&upperProductionRecordMatches(record)&&!record.deletedAt&&record.deleted!==true).sort((a,b)=>(new Date(b.createdAt||b.date).getTime()||0)-(new Date(a.createdAt||a.date).getTime()||0)||(Number(b.voucherNo)||0)-(Number(a.voucherNo)||0))[0];if(!latest){toast('No saved voucher for this worker.');return;}showUpperVoucher({...latest,latestWeekly:true});});
   });
 
   document.querySelectorAll('[data-supplier-production-bill]').forEach(b=>b.addEventListener('click',()=>openSupplierProductionBill(b.dataset.supplierProductionBill)));
@@ -18284,7 +18193,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
 [data-supplier-production-layout] .upper-autocomplete-results:empty{display:none}
 @media(max-width:600px){[data-supplier-production-layout] .upper-main-compact-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>`:'';
-  const upperManCardStyle=upperMan?"<style>[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)!important;align-items:center!important;gap:4px!important;height:38px!important;min-height:38px!important;max-height:38px!important;box-sizing:border-box;font-family:Arial,sans-serif!important;letter-spacing:0!important;padding:3px 2px!important;white-space:normal!important;min-width:0!important}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard)>span{min-width:0;font-size:9px!important;font-weight:800;line-height:1.1;overflow-wrap:anywhere;text-align:left;color:inherit}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard)>strong{min-width:0;margin:0!important;font-size:9.5px!important;line-height:1.15!important;text-align:right;font-weight:900!important}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard)>strong>span{font-size:9.5px!important;font-weight:900!important;color:inherit;line-height:1.15!important}</style>":'';
+  const upperManCardStyle=upperMan?"<style>[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard,#upperWeeklySalaryKharchaCard){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)!important;align-items:center!important;gap:4px!important;height:38px!important;min-height:38px!important;max-height:38px!important;box-sizing:border-box;font-family:Arial,sans-serif!important;letter-spacing:0!important;padding:3px 2px!important;white-space:normal!important;min-width:0!important}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard,#upperWeeklySalaryKharchaCard)>span{min-width:0;font-size:9px!important;font-weight:800;line-height:1.1;overflow-wrap:anywhere;text-align:left;color:inherit}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard,#upperWeeklySalaryKharchaCard)>strong{min-width:0;margin:0!important;font-size:9.5px!important;line-height:1.15!important;text-align:right;font-weight:900!important}[data-upper-man-cards]>:is(#upperTodayIssuedCard,#upperTodayReceivedCard,#upperPendingCard,#upperTodayArticlesCard,#upperTodayMaterialsCard,#upperWeeklyKharchaCard,#upperWeeklySalaryKharchaCard)>strong>span{font-size:9.5px!important;font-weight:900!important;color:inherit;line-height:1.15!important}</style>":'';
   return `${upperManCardStyle}${supplierLayout}${supplierProduction?'':`<label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 14px 6px;font-size:12px;max-width:100%;">Worker Filter:<select id="upperCategoryFilter" style="width:150px;max-width:55vw;padding:5px;font-size:12px;">${workerCategoryOptions(upperProductionCategory,true).filter(category=>workerCategoryCompareKey(category)!=='shoes, magzi dori & batawa suppliers').map(category=>`<option value="${esc(category)}" ${workerCategoryCompareKey(category)===workerCategoryCompareKey(upperProductionCategory)?'selected':''}>${esc(category)}</option>`).join('')}</select></label>`}<div class="bm-compact-page upper-compact-v15"${supplierProduction?' data-supplier-production-layout="true"':''}${shoeLamination?' data-shoe-lamination="true"':''}>
     <div class="card bm-main-compact-row upper-main-compact-row"${upperMan?' data-upper-man-cards':''}>
       ${shoeLamination?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${supplierProduction?'Today Article Issued':'Today Articles Issued'}</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords)))} </strong></button>
@@ -18300,7 +18209,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" style="display:flex;flex-direction:column;gap:2px;${upperMan?'height:38px!important;min-height:38px!important;white-space:normal!important;':''}"><span>${upperMan?'Today<br>Pending':'Today Pending'}</span><strong${upperMan?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;"':''}>${upperMan?upperManPendingCards:pendingTotal+' ATOMS'}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperMaterialList">📦 ${esc(categoryLabel)} Materials</button>
-      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>${upperMan?'Weekly<br>Kharcha':'Weekly Kharcha'}</span><strong>${upperMoney(weeklyAmount)}</strong></button>
+      ${upperMan?'<button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button>':`<button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>Weekly Kharcha</span><strong>${upperMoney(weeklyAmount)}</strong></button>`}
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayMaterialsCard"><span>${upperMan?'Today<br>Materials Issued':'Today Materials Issued'}</span><strong>${totalMaterial} ATOMS</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${upperMan?'Today<br>Articles Issued':'Today Articles Issued'}</span><strong>${upperMan?upperManCardQuantityHtml(upperManQuantityGroups(allUpperRecords)):totalArticle+' ATOMS'}</strong></button>`}
     </div>
@@ -19943,6 +19852,49 @@ function magziWorkerWeeks(workerId){
     weeks.set(currentWeekKey,{weekKey:currentWeekKey,monthKey,monthLabel,label,latestRecord:{id:'__magzi_current_week__',workerId:String(workerId),workerName:worker?.name||'',workerCategory:worker?.category||'SHOES, MAGZI DORI & BATAWA SUPPLIERS',date:new Date().toISOString(),workDate:upperLocalDateKey(new Date()),voucherNo:'—',lines:[],workflowVersion:1,latestWeekly:true}});
   }
   return [...weeks.values()].sort((a,b)=>b.weekKey.localeCompare(a.weekKey));
+}
+function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
+ const {start}=getUpperWorkWeekRange(baseDate),end=new Date(start);end.setDate(end.getDate()+5);
+ const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'],urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+ const fmtUrduDate=d=>`${urduDays[d.getDay()]} ${d.getDate()} ${urduMonths[d.getMonth()]} ${d.getFullYear()}`;
+ const periodText=`${fmtUrduDate(start)} تا ${fmtUrduDate(end)}`;
+ const list=sortCardsByUserOrder(workers.filter(upperProductionWorkerMatches).map((w,i)=>({w,i})),x=>x.w.id,'upper',(a,b)=>a.i-b.i).map(x=>x.w);
+ let totalKharcha=0,totalMazdoori=0;
+ const fmtNum=v=>{const n=Math.round((Number(v)||0)*100)/100;return n>0?n.toLocaleString('en-US',{maximumFractionDigits:2}):'-';};
+ const fmtTotal=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})+' روپے';
+ const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate);return {w,kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
+ const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz})=>{
+  totalKharcha+=kh;totalMazdoori+=mz;
+  const urduName=typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(w.name||'',true):(w.name||'');
+  return `<tr><td class="usk-name">${esc(urduName)}</td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(kh))}</bdi></td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></td></tr>`;
+ }).join(''):'<tr><td colspan="3">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>';
+ return `<div class="usk-voucher"><style>
+  .usk-voucher{box-sizing:border-box;width:100%;max-width:80mm;margin:0 auto;padding:3.5mm 2.5mm;color:#000;background:#fff;border:1.5px dashed #000;font-family:'Noto Naskh Arabic',serif;font-weight:700;text-align:center;direction:rtl;line-height:1.45;}
+  .usk-voucher *{box-sizing:border-box;}
+  .usk-voucher .usk-brand{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:800;font-size:5.3mm;letter-spacing:.2px;white-space:nowrap;direction:ltr;unicode-bidi:isolate;line-height:1.1;margin-bottom:1.5mm;}
+  .usk-voucher .usk-title{display:flex;align-items:center;gap:2mm;font-size:4.4mm;font-weight:700;margin:1mm 0 1.5mm;white-space:nowrap;}
+  .usk-voucher .usk-title:before,.usk-voucher .usk-title:after{content:'';flex:1;border-top:1.2px solid #000;}
+  .usk-voucher .usk-period{font-size:3.5mm;font-weight:700;margin:0 0 2mm;}
+  .usk-voucher .usk-rule{border:0;border-top:1.5px dashed #000;margin:2mm 0;}
+  .usk-voucher .usk-box{border:1.5px solid #000;border-radius:2mm;overflow:hidden;margin-top:2mm;}
+  .usk-voucher table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;color:#000;}
+  .usk-voucher th,.usk-voucher td{padding:1.2mm 1mm;text-align:center;vertical-align:middle;border:0;border-bottom:1px solid #bbb;background:#fff;color:#000;font-weight:700;overflow-wrap:anywhere;}
+  .usk-voucher thead th{border-bottom:1.5px solid #000;font-size:3.9mm;padding:1.5mm 1mm;}
+  .usk-voucher tbody tr:last-child td{border-bottom:0;}
+  .usk-voucher th+th,.usk-voucher td+td{border-right:1.2px solid #000;}
+  .usk-voucher td.usk-name{font-size:3.9mm;}
+  .usk-voucher td.usk-num{font-family:Arial,sans-serif;font-size:3.8mm;font-weight:800;font-variant-numeric:tabular-nums;}
+  .usk-voucher .usk-totals td{padding:1.6mm 1.5mm;font-size:4mm;border-bottom:1px solid #bbb;}
+  .usk-voucher .usk-totals tr:last-child td{border-bottom:0;font-size:4.4mm;font-weight:900;}
+  .usk-voucher .usk-footer{font-size:3.4mm;font-weight:700;margin-top:1mm;}
+  @page{size:80mm auto;margin:0;}
+ </style><div class="usk-brand">LEATHER RIGHT SHOES BY ABID</div><div class="usk-title">اپر مین ہفتہ وار مزدوری</div><div class="usk-period">${esc(periodText)}</div><hr class="usk-rule"><div class="usk-box"><table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><thead><tr><th>نام</th><th>ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="usk-box"><table class="usk-totals"><colgroup><col style="width:52%"><col style="width:48%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td><bdi dir="rtl">${esc(fmtTotal(totalKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td><bdi dir="rtl">${esc(fmtTotal(totalMazdoori))}</bdi></td></tr><tr><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(totalKharcha+totalMazdoori))}</bdi></td></tr></tbody></table></div><hr class="usk-rule"><div class="usk-footer">رابطے کے لیے ڈائل کریں 03226574565</div></div>`;
+}
+function openUpperWeeklySalaryKharchaVoucher(baseDate=new Date()){
+ modal(`<h3 style="margin-top:0;">Weekly Salary and Kharcha</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="upperWeeklySalaryKharchaArea" class="receipt-paper" style="width:80mm;margin:auto;">${upperWeeklySalaryKharchaHtml(baseDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="upperWeeklySalaryKharchaPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaShare">Share</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaClose" data-i18n=ui_Close>Close</button></div></div>`);
+ document.getElementById('upperWeeklySalaryKharchaPrint').onclick=()=>printAggregateThermal(document.getElementById('upperWeeklySalaryKharchaArea').outerHTML,'Upper Man Weekly Salary & Kharcha','element',{settledSizing:true,continuousReceipt:true});
+ document.getElementById('upperWeeklySalaryKharchaShare').onclick=()=>shareVoucherElementFactoryStyle('#upperWeeklySalaryKharchaArea','upper-weekly-salary-kharcha.png','Upper Man Weekly Salary & Kharcha');
+ document.getElementById('upperWeeklySalaryKharchaClose').onclick=closeModal;
 }
 function showUpperVoucher(v,saved=true){
   if(v.workflowVersion===1&&workerCategoryCompareKey(upperProductionRecordCategory(v))==='shoes, magzi dori & batawa suppliers'){
@@ -28975,6 +28927,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('upperTodayArticlesCard')?.addEventListener('click',()=>{if(supplierProductionReportScope()){supplierProductionReportFilters.issued.mode='week';goto('upperIssuedReport');return;}window.__upperSummaryFilterMode='today';goto('upperArticleSummary');});
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__upperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
+  document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>openUpperWeeklySalaryKharchaVoucher());
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
