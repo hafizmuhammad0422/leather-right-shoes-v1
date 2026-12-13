@@ -4521,7 +4521,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords,'received')))}</strong></button>
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" ${laserPendingEligibleRecords(supplierProductionActiveWorker()?.id).length?'':'disabled'} style="display:flex;flex-direction:column;gap:2px;"><span>Today Pending</span><strong>${laserPendingEligibleRecords(supplierProductionActiveWorker()?.id).length?esc(upperShoeQuantityText(upperShoeFilterPending())):'Inactive'}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList"${supplierProduction?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;overflow:hidden;font-size:10px!important;line-height:1.1;padding:3px 4px!important;"':''}>${supplierProduction?'Shoes Laser':`👞 ${esc(categoryLabel)} Articles`}</button>
-      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>Weekly Kharcha</span><strong>${upperMoney(weeklyAmount)}</strong></button><button type="button" class="btn brass small bm-top-card" id="btnRollStock">Roll Stock</button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
+      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button><button type="button" class="btn brass small bm-top-card" id="btnRollStock">Roll Stock</button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${upperMovementRows('received','today',upperNow).reduce((n,r)=>n+r.quantity,0)} ATOMS</strong></button>
       <div class="bm-top-stat"><span>Today Pending</span><strong>${pendingWorkers}</strong></div>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
@@ -6111,6 +6111,7 @@ function upperVoucherFieldStyle(id){const f=(settings.upperVoucherCustomization|
   document.getElementById('upperTodayArticlesCard')?.addEventListener('click',()=>{if(supplierProductionReportScope()){supplierProductionReportFilters.issued.mode='week';goto('upperIssuedReport');return;}window.__shoesLaserManUpperSummaryFilterMode='today';goto('upperArticleSummary');});
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__shoesLaserManUpperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
+  document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>{const now=new Date();openWeeklySalaryKharchaModal({titleUrdu:'شوز لیزر مین ہفتہ وار واؤچر',titleEn:'Shoes Laser Man Weekly Salary & Kharcha',fileName:'shoes-laser-weekly-salary-kharcha.png',baseDate:now,rows:workers.filter(upperProductionWorkerMatches).map(w=>{const s=upperWorkerWeekSummary(w.id,now);return {name:w.name||'',kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};})});});
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
@@ -8053,7 +8054,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords,'received')))}</strong></button>
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" style="display:flex;flex-direction:column;gap:2px;"><span>Today Pending</span><strong>${esc(upperShoeQuantityText(upperShoeFilterPending()))}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList"${supplierProduction?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;overflow:hidden;font-size:10px!important;line-height:1.1;padding:3px 4px!important;"':''}>${supplierProduction?'Shoes Label':`👞 ${esc(categoryLabel)} Articles`}</button>
-      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>Weekly Kharcha</span><strong>${upperMoney(weeklyAmount)}</strong></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
+      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${upperMovementRows('received','today',upperNow).reduce((n,r)=>n+r.quantity,0)} ATOMS</strong></button>
       <div class="bm-top-stat"><span>Today Pending</span><strong>${pendingWorkers}</strong></div>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
@@ -9606,6 +9607,7 @@ function upperVoucherFieldStyle(id){const f=(settings.upperVoucherCustomization|
   document.getElementById('upperTodayArticlesCard')?.addEventListener('click',()=>{if(supplierProductionReportScope()){supplierProductionReportFilters.issued.mode='week';goto('upperIssuedReport');return;}window.__shoesLabelManUpperSummaryFilterMode='today';goto('upperArticleSummary');});
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__shoesLabelManUpperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
+  document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>{const now=new Date();openWeeklySalaryKharchaModal({titleUrdu:'شوز لیبل مین ہفتہ وار واؤچر',titleEn:'Shoes Label Man Weekly Salary & Kharcha',fileName:'shoes-label-weekly-salary-kharcha.png',baseDate:now,rows:workers.filter(upperProductionWorkerMatches).map(w=>{const s=upperWorkerWeekSummary(w.id,now);return {name:w.name||'',kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};})});});
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
@@ -9980,7 +9982,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Cutting</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords,'received')))}</strong></button>
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" style="display:flex;flex-direction:column;gap:2px;"><span>Today Pending</span><strong>${esc(upperShoeQuantityText(upperShoeFilterPending()))}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList"${supplierProduction?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;overflow:hidden;font-size:10px!important;line-height:1.1;padding:3px 4px!important;"':''}>${supplierProduction?'Shoes Press':`👞 ${esc(categoryLabel)} Articles`}</button>
-      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>Weekly Kharcha</span><strong>${upperMoney(weeklyAmount)}</strong></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
+      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Cutting</span><strong>${upperMovementRows('received','today',upperNow).reduce((n,r)=>n+r.quantity,0)} ATOMS</strong></button>
       <div class="bm-top-stat"><span>Today Pending</span><strong>${pendingWorkers}</strong></div>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
@@ -11508,6 +11510,7 @@ function upperVoucherFieldStyle(id){const f=(settings.upperVoucherCustomization|
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__shoesPressManUpperSummaryFilterMode='today';goto('upperMaterialSummary');});
   
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
+  document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>{const now=new Date(),isStitch=pressWorkerCategoryFilter==='Stitch Man';openWeeklySalaryKharchaModal({titleUrdu:isStitch?'اسٹچ مین ہفتہ وار واؤچر':'پریس مین ہفتہ وار واؤچر',titleEn:isStitch?'Stitch Man Weekly Salary & Kharcha':'Press Man Weekly Salary & Kharcha',fileName:isStitch?'stitch-man-weekly-salary-kharcha.png':'press-man-weekly-salary-kharcha.png',baseDate:now,rows:pressVisibleWorkers().map(w=>{const s=upperWorkerWeekSummary(w.id,now);return {name:w.name||'',kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};})});});
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
@@ -11656,7 +11659,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords,'received')))}</strong></button>
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" style="display:flex;flex-direction:column;gap:2px;"><span>Today Pending</span><strong>${esc(upperShoeQuantityText(upperShoeFilterPending()))}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList"${supplierProduction?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;overflow:hidden;font-size:10px!important;line-height:1.1;padding:3px 4px!important;"':''}>${supplierProduction?'Home Laser and Stitch Man':`👞 ${esc(categoryLabel)} Articles`}</button>
-      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>Weekly Kharcha</span><strong>${upperMoney(weeklyAmount)}</strong></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
+      <button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button>`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>Today Articles Issued</span><strong>${totalArticle} ATOMS</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>Today Received</span><strong>${upperMovementRows('received','today',upperNow).reduce((n,r)=>n+r.quantity,0)} ATOMS</strong></button>
       <div class="bm-top-stat"><span>Today Pending</span><strong>${pendingWorkers}</strong></div>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
@@ -13251,6 +13254,7 @@ function bind(){bindProductionWorkerFeatures();document.getElementById('btnBackD
   document.getElementById('upperTodayArticlesCard')?.addEventListener('click',()=>{if(supplierProductionReportScope()){supplierProductionReportFilters.issued.mode='week';goto('upperIssuedReport');return;}window.__homeLaserAndStitchMan_upperSummaryFilterMode='today';goto('upperArticleSummary');});
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__homeLaserAndStitchMan_upperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
+  document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>{const now=new Date();openWeeklySalaryKharchaModal({titleUrdu:'ہوم لیزر اینڈ اسٹچ مین ہفتہ وار واؤچر',titleEn:'Home Laser & Stitch Man Weekly Salary & Kharcha',fileName:'home-laser-stitch-weekly-salary-kharcha.png',baseDate:now,rows:workers.filter(upperProductionWorkerMatches).map(w=>{const s=upperWorkerWeekSummary(w.id,now);return {name:w.name||'',kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};})});});
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
@@ -18167,7 +18171,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
   const totalBaqi=upperWorkers.reduce((n,w)=>n+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
   const backDisabled=navHistory.length?'':'disabled';
   const supplierLayout=supplierProduction?`<style id="supplier-production-entry-layout">
-[data-supplier-production-layout] .upper-main-compact-row{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+[data-supplier-production-layout] .upper-main-compact-row{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 [data-supplier-production-layout] .upper-main-compact-row>button{min-width:0!important;max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
 [data-supplier-production-layout] .bm-worker-box[data-upper-pickworker]{padding:0!important;overflow:hidden!important}
 [data-supplier-production-layout] .bm-worker-box[data-upper-pickworker] .entity-photo{position:absolute;inset:0;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border-radius:inherit!important}
@@ -18200,7 +18204,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>${upperMan?'Today<br>Received':'Today Received'}</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords,'received')))}</strong></button>
       <button type="button" class="btn ghost small bm-top-card" id="upperPendingCard" style="display:flex;flex-direction:column;gap:2px;"><span>${upperMan?'Today<br>Pending':'Today Pending'}</span><strong>${esc(upperShoeQuantityText(upperShoeFilterPending()))}</strong></button>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList"${supplierProduction?' style="min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;overflow:hidden;font-size:10px!important;line-height:1.1;padding:3px 4px!important;"':''}>${supplierProduction?'Shoes, Magzi, Dori &amp; Batawa':`👞 ${esc(categoryLabel)} Articles`}</button>
-      ${supplierProduction?'':`<button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>${upperMan?'Weekly<br>Kharcha':'Weekly Kharcha'}</span><strong>${upperMoney(weeklyAmount)}</strong></button>`}`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${upperMan?'Today<br>Articles Issued':'Today Articles Issued'}</span><strong>${upperMan?upperManCardQuantityHtml(upperManQuantityGroups(allUpperRecords)):totalArticle+' ATOMS'}</strong></button>
+      ${supplierProduction?'<button type="button" class="bm-top-stat upper-click-stat" id="magziWeeklySalaryKharchaCard"><span style="grid-column:1 / -1;text-align:center;">Weekly Salary<br>and Kharcha</span></button>':`<button type="button" class="bm-top-stat upper-click-stat" id="upperWeeklyKharchaCard"><span>${upperMan?'Weekly<br>Kharcha':'Weekly Kharcha'}</span><strong>${upperMoney(weeklyAmount)}</strong></button>`}`:articleOnly?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${upperMan?'Today<br>Articles Issued':'Today Articles Issued'}</span><strong>${upperMan?upperManCardQuantityHtml(upperManQuantityGroups(allUpperRecords)):totalArticle+' ATOMS'}</strong></button>
       <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayReceivedCard"><span>${upperMan?'Today<br>Received':'Today Received'}</span><strong>${upperMan?upperManCardQuantityHtml(upperManQuantityGroups(allUpperRecords,'received')):upperMovementRows('received','today',upperNow).reduce((n,r)=>n+r.quantity,0)+' ATOMS'}</strong></button>
       <div class="bm-top-stat"><span>${upperMan?'Today<br>Pending':'Today Pending'}</span><strong>${pendingWorkers}</strong></div>
       <button type="button" class="btn brass small bm-top-card" id="btnUpperArticleList">👞 ${esc(categoryLabel)} Articles</button>
@@ -19853,6 +19857,17 @@ function magziWorkerWeeks(workerId){
   }
   return [...weeks.values()].sort((a,b)=>b.weekKey.localeCompare(a.weekKey));
 }
+function weeklySalaryUrduName(value){
+ const raw=String(value??'').trim();
+ if(!raw)return '';
+ if(typeof voucherEntityUrduLookup==='function'){const hit=voucherEntityUrduLookup(raw);if(hit)return hit;}
+ const norm=raw.toLowerCase().replace(/\s+/g,' ');
+ const exact={'billa magzi wala':'بلا مگزی والا','bila magzi wala':'بلا مگزی والا','billa maghzi wala':'بلا مگزی والا','bila maghzi wala':'بلا مگزی والا','walid':'ولید','waleed':'ولید','muhammad boota':'محمد بوٹا'};
+ if(exact[norm])return exact[norm];
+ const extra={walid:'ولید',waleed:'ولید',billa:'بلا',bila:'بلا',magzi:'مگزی',maghzi:'مگزی',wala:'والا',boota:'بوٹا',batawa:'بتاوا',batava:'بتاوا',btava:'بتاوا',dori:'ڈوری',doori:'ڈوری',laser:'لیزر',stitch:'اسٹچ',press:'پریس',label:'لیبل',bhai:'بھائی',bahi:'بھائی'};
+ const pre=raw.replace(/[A-Za-z]+/g,w=>extra[w.toLowerCase()]||w);
+ return typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(pre,true):pre;
+}
 function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
  const {start}=getUpperWorkWeekRange(baseDate),end=new Date(start);end.setDate(end.getDate()+5);
  const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'],urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
@@ -19865,7 +19880,7 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
  const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate);return {w,kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
  const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz})=>{
   totalKharcha+=kh;totalMazdoori+=mz;
-  const urduName=typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(w.name||'',true):(w.name||'');
+  const urduName=weeklySalaryUrduName(w.name||'');
   return `<tr><td class="usk-name">${esc(urduName)}</td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(kh))}</bdi></td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></td></tr>`;
  }).join(''):'<tr><td colspan="3">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>';
  return `<div class="usk-voucher"><style>
@@ -19913,7 +19928,7 @@ function bfWeeklySalaryKharchaHtml(module,baseDate=new Date()){
  const activeRows=list.map(w=>{const s=weekSummaryFn(w.id,baseDate);return {w,kh:Number(s.kharcha)||0,mz:Number(labourByWorker.get(String(w.id)))||0};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
  const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz})=>{
   totalKharcha+=kh;totalMazdoori+=mz;
-  const urduName=typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(w.name||'',true):(w.name||'');
+  const urduName=weeklySalaryUrduName(w.name||'');
   return `<tr><td class="usk-name">${esc(urduName)}</td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(kh))}</bdi></td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></td></tr>`;
  }).join(''):'<tr><td colspan="3">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>';
  return `<div class="usk-voucher"><style>
@@ -19945,6 +19960,48 @@ function openBfWeeklySalaryKharchaVoucher(module,baseDate=new Date()){
  document.getElementById('bfWeeklySalaryKharchaPrint').onclick=()=>printAggregateThermal(document.getElementById('bfWeeklySalaryKharchaArea').outerHTML,titleEn,'element',{settledSizing:true,continuousReceipt:true});
  document.getElementById('bfWeeklySalaryKharchaShare').onclick=()=>shareVoucherElementFactoryStyle('#bfWeeklySalaryKharchaArea',fileName,titleEn);
  document.getElementById('bfWeeklySalaryKharchaClose').onclick=closeModal;
+}
+function buildWeeklySalaryKharchaVoucherHtml({titleUrdu='ہفتہ وار واؤچر',baseDate=new Date(),rows=[]}={}){
+ const {start}=getUpperWorkWeekRange(baseDate),end=new Date(start);end.setDate(end.getDate()+5);
+ const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'],urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+ const fmtUrduDate=d=>`${urduDays[d.getDay()]} ${d.getDate()} ${urduMonths[d.getMonth()]} ${d.getFullYear()}`;
+ const periodText=`${fmtUrduDate(start)} تا ${fmtUrduDate(end)}`;
+ let totalKharcha=0,totalMazdoori=0;
+ const fmtNum=v=>{const n=Math.round((Number(v)||0)*100)/100;return n>0?n.toLocaleString('en-US',{maximumFractionDigits:2}):'-';};
+ const fmtTotal=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})+' روپے';
+ const activeRows=(rows||[]).filter(r=>Math.round((Number(r.kh)||0)*100)>0||Math.round((Number(r.mz)||0)*100)>0);
+ const rowsHtml=activeRows.length?activeRows.map(({name,kh,mz})=>{
+  const k=Number(kh)||0,m=Number(mz)||0;totalKharcha+=k;totalMazdoori+=m;
+  const urduName=weeklySalaryUrduName(name||'');
+  return `<tr><td class="usk-name">${esc(urduName)}</td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(k))}</bdi></td><td class="usk-num"><bdi dir="ltr">${esc(fmtNum(m))}</bdi></td></tr>`;
+ }).join(''):'<tr><td colspan="3">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>';
+ return `<div class="usk-voucher"><style>
+  .usk-voucher{box-sizing:border-box;width:100%;max-width:80mm;margin:0 auto;padding:3.5mm 2.5mm;color:#000;background:#fff;border:1.5px dashed #000;font-family:'Noto Naskh Arabic',serif;font-weight:700;text-align:center;direction:rtl;line-height:1.45;}
+  .usk-voucher *{box-sizing:border-box;}
+  .usk-voucher .usk-brand{font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:800;font-size:5.3mm;letter-spacing:.2px;white-space:nowrap;direction:ltr;unicode-bidi:isolate;line-height:1.1;margin-bottom:1.5mm;}
+  .usk-voucher .usk-title{display:flex;align-items:center;gap:2mm;font-size:4.4mm;font-weight:700;margin:1mm 0 1.5mm;white-space:nowrap;}
+  .usk-voucher .usk-title:before,.usk-voucher .usk-title:after{content:'';flex:1;border-top:1.2px solid #000;}
+  .usk-voucher .usk-period{font-size:3.5mm;font-weight:700;margin:0 0 2mm;}
+  .usk-voucher .usk-rule{border:0;border-top:1.5px dashed #000;margin:2mm 0;}
+  .usk-voucher .usk-box{border:1.5px solid #000;border-radius:2mm;overflow:hidden;margin-top:2mm;}
+  .usk-voucher table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;color:#000;}
+  .usk-voucher th,.usk-voucher td{padding:1.2mm 1mm;text-align:center;vertical-align:middle;border:0;border-bottom:1px solid #bbb;background:#fff;color:#000;font-weight:700;overflow-wrap:anywhere;}
+  .usk-voucher thead th{border-bottom:1.5px solid #000;font-size:3.9mm;padding:1.5mm 1mm;}
+  .usk-voucher tbody tr:last-child td{border-bottom:0;}
+  .usk-voucher th+th,.usk-voucher td+td{border-right:1.2px solid #000;}
+  .usk-voucher td.usk-name{font-size:3.9mm;}
+  .usk-voucher td.usk-num{font-family:Arial,sans-serif;font-size:3.8mm;font-weight:800;font-variant-numeric:tabular-nums;}
+  .usk-voucher .usk-totals td{padding:1.6mm 1.5mm;font-size:4mm;border-bottom:1px solid #bbb;}
+  .usk-voucher .usk-totals tr:last-child td{border-bottom:0;font-size:4.4mm;font-weight:900;}
+  .usk-voucher .usk-footer{font-size:3.4mm;font-weight:700;margin-top:1mm;}
+  @page{size:80mm auto;margin:0;}
+ </style><div class="usk-brand">LEATHER RIGHT SHOES BY ABID</div><div class="usk-title">${esc(titleUrdu)}</div><div class="usk-period">${esc(periodText)}</div><hr class="usk-rule"><div class="usk-box"><table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><thead><tr><th>نام</th><th>ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="usk-box"><table class="usk-totals"><colgroup><col style="width:52%"><col style="width:48%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td><bdi dir="rtl">${esc(fmtTotal(totalKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td><bdi dir="rtl">${esc(fmtTotal(totalMazdoori))}</bdi></td></tr><tr><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(totalKharcha+totalMazdoori))}</bdi></td></tr></tbody></table></div><hr class="usk-rule"><div class="usk-footer">رابطے کے لیے ڈائل کریں 03226574565</div></div>`;
+}
+function openWeeklySalaryKharchaModal({titleUrdu,titleEn='Weekly Salary & Kharcha',fileName='weekly-salary-kharcha.png',baseDate=new Date(),rows=[]}={}){
+ modal(`<h3 style="margin-top:0;">Weekly Salary and Kharcha</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="modWeeklySalaryKharchaArea" class="receipt-paper" style="width:80mm;margin:auto;">${buildWeeklySalaryKharchaVoucherHtml({titleUrdu,baseDate,rows})}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="modWeeklySalaryKharchaPrint">🖨️ Print</button><button type="button" class="btn ghost" id="modWeeklySalaryKharchaShare">Share</button><button type="button" class="btn ghost" id="modWeeklySalaryKharchaClose" data-i18n=ui_Close>Close</button></div></div>`);
+ document.getElementById('modWeeklySalaryKharchaPrint').onclick=()=>printAggregateThermal(document.getElementById('modWeeklySalaryKharchaArea').outerHTML,titleEn,'element',{settledSizing:true,continuousReceipt:true});
+ document.getElementById('modWeeklySalaryKharchaShare').onclick=()=>shareVoucherElementFactoryStyle('#modWeeklySalaryKharchaArea',fileName,titleEn);
+ document.getElementById('modWeeklySalaryKharchaClose').onclick=closeModal;
 }
 function showUpperVoucher(v,saved=true){
   if(v.workflowVersion===1&&workerCategoryCompareKey(upperProductionRecordCategory(v))==='shoes, magzi dori & batawa suppliers'){
@@ -28978,6 +29035,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('upperTodayMaterialsCard')?.addEventListener('click',()=>{window.__upperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperWeeklyKharchaCard')?.addEventListener('click',()=>goto('upperWeeklyKharcha'));
   document.getElementById('upperWeeklySalaryKharchaCard')?.addEventListener('click',()=>openUpperWeeklySalaryKharchaVoucher());
+  document.getElementById('magziWeeklySalaryKharchaCard')?.addEventListener('click',()=>{const now=new Date();openWeeklySalaryKharchaModal({titleUrdu:'مغزی ڈوری بتاوا ہفتہ وار واؤچر',titleEn:'Shoes Magzi Dori & Batawa Weekly Salary & Kharcha',fileName:'magzi-dori-batawa-weekly-salary-kharcha.png',baseDate:now,rows:workers.filter(upperProductionWorkerMatches).map(w=>{const s=upperWorkerWeekSummary(w.id,now);return {name:w.name||'',kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};})});});
   document.getElementById('upperWeeklyBack')?.addEventListener('click',()=>goto('distributeUpper',false,false,true));
   document.getElementById('upperWeeklyPageSearch')?.addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.upper-detail-row-v17').forEach(r=>r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none');});
   document.getElementById('upperWeeklyPrint')?.addEventListener('click',()=>printBatamMansHtml(upperWeeklyKharchaPrintHtml(),'Upper Mans Weekly Kharcha'));
