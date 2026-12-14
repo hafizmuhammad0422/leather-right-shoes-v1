@@ -14835,7 +14835,7 @@ function openTfsLaborWeeklyVoucher(){
   const weeks=tfsLaborWeeklyWeeks(),months=[],seen=new Set();
   weeks.forEach(w=>{if(!seen.has(w.monthKey)){seen.add(w.monthKey);months.push({key:w.monthKey,label:w.monthLabel});}});
   const initialWeek=weeks[0];
-  const bar=weeks.length?`<div id="tfsLaborPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:410px;box-sizing:border-box;">
+  const bar=weeks.length?`<div id="tfsLaborPeriodBar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,#f8f9fa);width:100%;max-width:560px;box-sizing:border-box;">
     <select id="tfsLaborMonthFilter" style="min-width:110px;width:auto;padding:5px 8px;font-size:12px;margin:0;"><option value="all">All Months</option>${months.map(m=>`<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('')}</select>
     <button type="button" class="btn ghost small" id="tfsLaborPrevWeek" title="Previous Week">◀ Prev</button>
     <select id="tfsLaborWeekSelect" style="flex:1;min-width:170px;width:auto;padding:5px 8px;font-size:12px;margin:0;">${weeks.map(w=>`<option value="${esc(w.weekKey)}" ${w.weekKey===initialWeek?.weekKey?'selected':''}>${esc(w.label)}</option>`).join('')}</select>
@@ -14843,13 +14843,14 @@ function openTfsLaborWeeklyVoucher(){
   </div>`:'';
   const initialData=tfsLaborWeeklyData(initialWeek?.start||new Date());
   const ijazHtml=tfsLaborWeeklyVoucherHtml(initialData,'ijaz'),abidHtml=tfsLaborWeeklyVoucherHtml(initialData,'abid');
-  modal('<div style="display:flex;flex-direction:column;align-items:center;width:100%;">'+bar
-    +'<div id="tfsLaborIjazPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+ijazHtml+'</div>'
-    +'<div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin:8px 0 16px;"><button type="button" class="btn brass" id="tfsLaborIjazPrint">🖨️ Print (Bhai Ijaz)</button><button type="button" class="btn ghost" id="tfsLaborIjazShare">Share (Bhai Ijaz)</button></div>'
-    +'<div id="tfsLaborAbidPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+abidHtml+'</div>'
-    +'<div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin:8px 0 10px;"><button type="button" class="btn brass" id="tfsLaborAbidPrint">🖨️ Print (Haji Abid)</button><button type="button" class="btn ghost" id="tfsLaborAbidShare">Share (Haji Abid)</button></div>'
-    +'<div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:4px;"><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
-  const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.width='min(440px, calc(100vw - 24px))';dialog.style.maxHeight='90dvh';dialog.style.overflow='auto';}
+  const dualStyle='<style>.tfs-labor-dual-root{display:flex;flex-direction:column;align-items:center;width:100%}.tfs-labor-dual-grid{display:grid;grid-template-columns:repeat(2,minmax(340px,410px));justify-content:center;align-items:start;gap:18px;width:100%}.tfs-labor-dual-col{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0}@media (max-width:740px){.tfs-labor-dual-grid{grid-template-columns:minmax(0,410px);gap:14px}}</style>';
+  modal(dualStyle+'<div class="tfs-labor-dual-root">'+bar
+    +'<div class="tfs-labor-dual-grid" dir="ltr">'
+    +'<div class="tfs-labor-dual-col"><div id="tfsLaborIjazPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+ijazHtml+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;"><button type="button" class="btn brass" id="tfsLaborIjazPrint">🖨️ Print (Bhai Ijaz)</button><button type="button" class="btn ghost" id="tfsLaborIjazShare">Share (Bhai Ijaz)</button></div></div>'
+    +'<div class="tfs-labor-dual-col"><div id="tfsLaborAbidPreview" class="receipt-paper" style="width:100%;max-width:410px;margin:0 auto;padding:0;border:0!important;">'+abidHtml+'</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;"><button type="button" class="btn brass" id="tfsLaborAbidPrint">🖨️ Print (Haji Abid)</button><button type="button" class="btn ghost" id="tfsLaborAbidShare">Share (Haji Abid)</button></div></div>'
+    +'</div>'
+    +'<div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn ghost" id="tfsLaborWeeklyClose" data-i18n=ui_Close>Close</button></div></div>');
+  const dialog=document.querySelector('#modalRoot .modal');if(dialog){dialog.style.setProperty('width','calc(100vw - 16px)','important');dialog.style.setProperty('max-width','calc(100vw - 16px)','important');dialog.style.setProperty('height','calc(100dvh - 16px)','important');dialog.style.setProperty('max-height','calc(100dvh - 16px)','important');dialog.style.setProperty('padding','12px','important');dialog.style.overflow='auto';}
   if(weeks.length){
     const monthEl=document.getElementById('tfsLaborMonthFilter'),weekEl=document.getElementById('tfsLaborWeekSelect'),prevBtn=document.getElementById('tfsLaborPrevWeek'),nextBtn=document.getElementById('tfsLaborNextWeek');
     let filtered=weeks;
@@ -14874,23 +14875,63 @@ function openTfsLaborWeeklyVoucher(){
   document.getElementById('tfsLaborAbidShare').onclick=()=>shareVoucherElementFactoryStyle('#tfsLaborAbidPreview','haji-abid-hafta-waar-mazdoori.png','Haji Abid Sahab - Hafta Waar Mazdoori');
   document.getElementById('tfsLaborWeeklyClose').onclick=closeModal;
 }
+function tfsLatinWordToUrdu(word){
+  const w=String(word||'').toLowerCase();
+  if(!w||!/[a-z]/.test(w))return word;
+  const digs={sh:'ش',ch:'چ',kh:'خ',gh:'غ',ph:'ف',th:'تھ',dh:'دھ',bh:'بھ',zh:'ژ',ck:'ک',ng:'نگ',qu:'کو',oo:'و',ou:'او',ee:'ی',ea:'ی',ai:'ے',ay:'ے',au:'او',aw:'او'};
+  const sing={a:'ا',b:'ب',c:'ک',d:'ڈ',e:'ی',f:'ف',g:'گ',h:'ہ',i:'ی',j:'ج',k:'ک',l:'ل',m:'م',n:'ن',o:'و',p:'پ',q:'ق',r:'ر',s:'س',t:'ٹ',u:'و',v:'و',w:'و',x:'کس',y:'ی',z:'ز'};
+  let out='',i=0;
+  while(i<w.length){
+    const two=w.slice(i,i+2);
+    if(digs[two]){
+      out+=(i===0&&(two==='oo'||two==='ou'||two==='au'||two==='aw')?'ا':'')+digs[two];
+      i+=2;continue;
+    }
+    const ch=w[i],isStart=i===0,isEnd=i===w.length-1;
+    if(ch==='e'&&isEnd&&w.length>2){i++;continue;}
+    if(ch==='e'&&!isStart&&!isEnd&&w[i+1]==='r'){i++;continue;}
+    if(isStart&&(ch==='i'||ch==='e')){out+='ای';i++;continue;}
+    if(isStart&&(ch==='o'||ch==='u')){out+='او';i++;continue;}
+    if(ch==='c'&&/^[eiy]/.test(w[i+1]||'')){out+='س';i++;continue;}
+    if(ch==='a'&&isEnd){out+='ا';i++;continue;}
+    out+=sing[ch]||'';
+    i++;
+  }
+  return out||word;
+}
 function tfsWeeklyMaterialUnitUrdu(unit){
   const u=String(unit||'').trim();if(!u||/^unit\s*missing/i.test(u)||/^custom$/i.test(u))return 'آئٹم';
-  const map={atoms:'آئٹم',atom:'آئٹم',items:'آئٹم',item:'آئٹم',set:'سیٹ',sets:'سیٹ',packet:'پیکٹ',packets:'پیکٹ',pair:'جوڑا',pairs:'جوڑے',box:'ڈبہ',boxes:'ڈبہ',roll:'رول',rolls:'رول',role:'رول',roles:'رول',rule:'رول',meter:'میٹر',meters:'میٹر',dozen:'درجن',dozens:'درجن',kg:'کلو',kilogram:'کلو',tin:'ٹین',tins:'ٹین',liter:'لیٹر',litre:'لیٹر',bag:'بوری',bags:'بوری',sheet:'شیٹ',sheets:'شیٹ',piece:'عدد',pieces:'عدد'};
+  const map={atoms:'آئٹم',atom:'آئٹم',items:'آئٹم',item:'آئٹم',set:'سیٹ',sets:'سیٹ',packet:'پیکٹ',packets:'پیکٹ',pkt:'پیکٹ',pkts:'پیکٹ',pckt:'پیکٹ',pckts:'پیکٹ',pack:'پیکٹ',packs:'پیکٹ',pair:'جوڑا',pairs:'جوڑے',jora:'جوڑا',jori:'جوڑی',box:'ڈبہ',boxes:'ڈبہ',dibba:'ڈبہ',dabba:'ڈبہ',dibbay:'ڈبہ',dabbay:'ڈبہ',carton:'کارٹن',cartons:'کارٹن',ctn:'کارٹن',ctns:'کارٹن',karton:'کارٹن',roll:'رول',rolls:'رول',role:'رول',roles:'رول',rol:'رول',rols:'رول',rule:'رول',meter:'میٹر',meters:'میٹر',mtr:'میٹر',mtrs:'میٹر',dozen:'درجن',dozens:'درجن',dzn:'درجن',darjan:'درجن',kg:'کلو',kgs:'کلو',kilo:'کلو',kilos:'کلو',kilogram:'کلو',kilograms:'کلو',gram:'گرام',grams:'گرام',gm:'گرام',gms:'گرام',g:'گرام',tin:'ٹین',tins:'ٹین',drum:'ڈرم',drums:'ڈرم',dram:'ڈرم',gallon:'گیلن',gallons:'گیلن',galon:'گیلن',galons:'گیلن',gal:'گیلن',can:'کین',cans:'کین',bottle:'بوتل',bottles:'بوتل',botal:'بوتل',liter:'لیٹر',liters:'لیٹر',litre:'لیٹر',litres:'لیٹر',ltr:'لیٹر',ltrs:'لیٹر',bag:'بوری',bags:'بوری',bori:'بوری',boriyan:'بوری',bora:'بورا',boray:'بورا',boras:'بورا',borah:'بورا',bundle:'بنڈل',bundles:'بنڈل',bandal:'بنڈل',sheet:'شیٹ',sheets:'شیٹ',piece:'عدد',pieces:'عدد',pcs:'عدد',pc:'عدد',adad:'عدد',feet:'فٹ',foot:'فٹ',ft:'فٹ',yard:'گز',yards:'گز',gaz:'گز',inch:'انچ',inches:'انچ',jar:'جار',jars:'جار',bucket:'بالٹی',buckets:'بالٹی',balti:'بالٹی',tube:'ٹیوب',tubes:'ٹیوب',cone:'کون',cones:'کون',spool:'ریل',spools:'ریل',reel:'ریل',reels:'ریل',than:'تھان',thaan:'تھان'};
   const key=u.toLowerCase();
   if(map[key])return map[key];
-  return typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(u,true):u;
+  let out=typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(u,true):u;
+  if(/[A-Za-z]/.test(out))out=out.replace(/[A-Za-z]+/g,w=>map[w.toLowerCase()]||tfsLatinWordToUrdu(w));
+  return out;
 }
 function tfsWeeklyMaterialNameUrdu(value,isSupplier=false){
   const raw=String(value??'').trim();if(!raw)return '';
-  if(typeof voucherEntityUrduLookup==='function'){const hit=voucherEntityUrduLookup(raw);if(hit)return hit;}
   const norm=raw.toLowerCase().replace(/\s+/g,' ');
-  const exact={'nazim gas shops':'ناظم گیس','nazim gas shop':'ناظم گیس','nazim gas':'ناظم گیس','ijaz gas':'اعجاز گیس','ejaz gas':'اعجاز گیس','tony sole':'ٹونی سول','toni sole':'ٹونی سول','nadeem sole':'ندیم سول','rehman goods adda':'رحمان گڈز اڈہ','rahman goods adda':'رحمان گڈز اڈہ'};
+  const exact={'nazim gas shops':'ناظم گیس','nazim gas shop':'ناظم گیس','nazim gas':'ناظم گیس','ijaz gas':'اعجاز گیس','ejaz gas':'اعجاز گیس','ijaz gas shop':'اعجاز گیس','tony sole':'ٹونی سول','toni sole':'ٹونی سول','tony soles':'ٹونی سول','noni sole':'نونی سول','noni soles':'نونی سول','nooni sole':'نونی سول','nadeem sole':'ندیم سول','nadeem soles':'ندیم سول','rana cargo':'رانا کارگو','rana cargo service':'رانا کارگو','rana cargo adda':'رانا کارگو اڈہ','rehman goods adda':'رحمان گڈز اڈہ','rahman goods adda':'رحمان گڈز اڈہ','rehman goods':'رحمان گڈز','rahman goods':'رحمان گڈز'};
   if(exact[norm])return exact[norm];
   if(/shabbir|gujjar|dibba|dabba|شبیر|گجر/.test(norm)&&isSupplier)return 'شبیر گجر';
-  if(isSupplier&&typeof shoeSoleVoucherUrduName==='function')return shoeSoleVoucherUrduName(raw);
-  if(!isSupplier&&typeof shoeSoleVoucherArticleName==='function')return shoeSoleVoucherArticleName(raw);
-  return typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(raw):raw;
+  let out='';
+  if(typeof voucherEntityUrduLookup==='function'){const hit=voucherEntityUrduLookup(raw);if(hit)out=hit;}
+  if(!out){
+    if(isSupplier&&typeof shoeSoleVoucherUrduName==='function')out=shoeSoleVoucherUrduName(raw);
+    else if(!isSupplier&&typeof shoeSoleVoucherArticleName==='function')out=shoeSoleVoucherArticleName(raw);
+    else out=typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(raw):raw;
+  }
+  if(!/[A-Za-z]/.test(out))return out;
+  const phrases={'one piece':'ون پیس','double color':'ڈبل کلر','double colour':'ڈبل کلر','off white':'آف وائٹ','goods adda':'گڈز اڈہ','sole supplier':'سول سپلائر','material supplier':'مٹیریل سپلائر','gas shop':'گیس شاپ','air sole':'ایئر سول','baby moza':'بیبی موزہ','kids pumpi':'کڈز پمپی','kids pumpy':'کڈز پمپی','bachkana sole':'بچکانہ سول','moza sole':'موزہ سول','flexible sole':'فلیکسیبل سول','shoes box':'شوز ڈبہ','shoe box':'شوز ڈبہ','shoes dibba':'شوز ڈبہ','shoes dabba':'شوز ڈبہ'};
+  for(const [en,ur] of Object.entries(phrases))out=out.replace(new RegExp('\\b'+en.replace(/ /g,'\\s+')+'\\b','gi'),ur);
+  const dict={rana:'رانا',cargo:'کارگو',goods:'گڈز',adda:'اڈہ',ada:'اڈہ',transport:'ٹرانسپورٹ',express:'ایکسپریس',service:'سروس',noni:'نونی',nooni:'نونی',tony:'ٹونی',toni:'ٹونی',nadeem:'ندیم',rehman:'رحمان',rahman:'رحمان',nazim:'ناظم',ijaz:'اعجاز',ejaz:'اعجاز',shabbir:'شبیر',gujjar:'گجر',gujar:'گجر',traders:'ٹریڈرز',trader:'ٹریڈر',chemicals:'کیمیکلز',chemical:'کیمیکل',hardware:'ہارڈویئر',plastics:'پلاسٹک',plastic:'پلاسٹک',industries:'انڈسٹریز',factory:'فیکٹری',brothers:'برادرز',bros:'بروز',sons:'سنز',enterprises:'انٹرپرائزز',store:'اسٹور',shop:'شاپ',shops:'شاپس',center:'سینٹر',centre:'سینٹر',market:'مارکیٹ',house:'ہاؤس',agency:'ایجنسی',point:'پوائنٹ',mart:'مارٹ',depot:'ڈپو',lahore:'لاہور',karachi:'کراچی',faisalabad:'فیصل آباد',multan:'ملتان',sialkot:'سیالکوٹ',gujranwala:'گوجرانوالہ',rawalpindi:'راولپنڈی',peshawar:'پشاور',quetta:'کوئٹہ',gujrat:'گجرات',kasur:'قصور',sahiwal:'ساہیوال',sheikhupura:'شیخوپورہ',shahdara:'شاہدرہ',moti:'موتی',bazar:'بازار',bazaar:'بازار',chungi:'چنگی',road:'روڈ',chowk:'چوک',colony:'کالونی',sole:'سول',soles:'سول',insole:'ان سول',midsole:'مڈ سول',outsole:'آؤٹ سول',upper:'اپر',bottom:'باٹم',batam:'باٹم',finish:'فنش',moza:'موزہ',pumpy:'پمپی',pumpi:'پمپی',flexible:'فلیکسیبل',bachkana:'بچکانہ',mardana:'مردانہ',zanana:'زنانہ',ladies:'لیڈیز',gents:'جینٹس',gent:'جینٹس',baby:'بیبی',kids:'کڈز',kidz:'کڈز',boys:'بوائز',girls:'گرلز',school:'اسکول',jogger:'جوگر',joggers:'جوگر',loafer:'لوفر',loafers:'لوفر',sandal:'سینڈل',sandals:'سینڈل',chappal:'چپل',chapal:'چپل',slipper:'سلیپر',boot:'بوٹ',boots:'بوٹ',peshawari:'پشاوری',court:'کورٹ',heel:'ہیل',toe:'ٹو',puff:'پف',shank:'شینک',counter:'کاؤنٹر',lining:'لائننگ',astar:'استر',rexine:'ریگزین',rexin:'ریگزین',leather:'لیدر',suede:'سویڈ',velvet:'مخمل',mesh:'میش',cloth:'کپڑا',fabric:'کپڑا',foam:'فوم',rubber:'ربڑ',sheet:'شیٹ',sheets:'شیٹ',eva:'ای وی اے',pvc:'پی وی سی',pu:'پی یو',tpr:'ٹی پی آر',air:'ایئر',light:'لائٹ',heavy:'ہیوی',soft:'سافٹ',hard:'ہارڈ',double:'ڈبل',single:'سنگل',one:'ون',piece:'پیس',two:'ٹو',three:'تھری',new:'نیا',old:'پرانا',big:'بڑا',small:'چھوٹا',medium:'میڈیم',large:'لارج',extra:'ایکسٹرا',full:'فل',half:'ہاف',mix:'مکس',fancy:'فینسی',plain:'سادہ',print:'پرنٹ',printed:'پرنٹڈ',design:'ڈیزائن',pattern:'پیٹرن',cut:'کٹ',cutting:'کٹنگ',role:'رول',roll:'رول',lacquer:'لیکر',lacker:'لیکر',polish:'پالش',cream:'کریم',wax:'ویکس',thinner:'تھنر',cleaner:'کلینر',solution:'سلوشن',glue:'گلو',gum:'گم',bond:'بانڈ',samad:'صمد',tape:'ٹیپ',thread:'دھاگہ',dhaga:'دھاگہ',needle:'سوئی',nail:'کیل',nails:'کیل',keel:'کیل',tack:'ٹیک',tacks:'ٹیک',buckle:'بکل',eyelet:'آئی لیٹ',rivet:'ریوٹ',zip:'زپ',zipper:'زپر',elastic:'الاسٹک',lace:'تسمہ',laces:'تسمے',dori:'ڈوری',magzi:'مگزی',maghzi:'مگزی',batawa:'بتاوا',label:'لیبل',sticker:'اسٹیکر',tag:'ٹیگ',polythene:'پولی تھین',poly:'پولی',bag:'بوری',bags:'بوری',bora:'بورا',boray:'بورا',bori:'بوری',box:'ڈبہ',dibba:'ڈبہ',dabba:'ڈبہ',gatta:'گتہ',paper:'پیپر',tissue:'ٹشو',sponge:'اسپنج',brush:'برش',blade:'بلیڈ',gas:'گیس',oil:'آئل',grease:'گریس',powder:'پاؤڈر',paint:'پینٹ',color:'کلر',colour:'کلر',shade:'شیڈ',black:'بلیک',white:'وائٹ',brown:'براؤن',tan:'ٹین',camel:'کیمل',beige:'بیج',blue:'بلیو',navy:'نیوی',red:'ریڈ',maroon:'میرون',green:'گرین',grey:'گرے',gray:'گرے',yellow:'یلو',mustard:'مسٹرڈ',pink:'پنک',peach:'پیچ',purple:'پرپل',orange:'اورنج',gold:'گولڈ',golden:'گولڈن',silver:'سلور',coffee:'کافی',choco:'چاکو',chocolate:'چاکلیٹ',dark:'ڈارک',sky:'اسکائی',skin:'اسکن',fawn:'فان',mehndi:'مہندی',lv:'ایل وی',lr:'ایل آر',no:'نمبر',size:'سائز',rate:'ریٹ',special:'اسپیشل',super:'سپر',best:'بیسٹ',quality:'کوالٹی',original:'اوریجنل',local:'لوکل',china:'چائنہ',imported:'امپورٹڈ',wala:'والا',wale:'والے',walay:'والے',wali:'والی',shoes:'شوز',shoe:'شوز',supplier:'سپلائر',suppliers:'سپلائرز',material:'مٹیریل',materials:'مٹیریل',packet:'پیکٹ',pack:'پیک',carton:'کارٹن',drum:'ڈرم',gallon:'گیلن',tin:'ٹین',bottle:'بوتل',set:'سیٹ',kg:'کلو',pair:'جوڑا',pairs:'جوڑے',atoms:'آئٹم',atom:'آئٹم',items:'آئٹم',item:'آئٹم'};
+  return out.replace(/[A-Za-z]+/g,word=>{
+    const lower=word.toLowerCase();
+    if(dict[lower])return dict[lower];
+    const p=typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(word,true):word;
+    if(p&&!/[A-Za-z]/.test(p))return p;
+    return tfsLatinWordToUrdu(word);
+  });
 }
 function tfsIsShabbirBoxWorker(name){
   const n=String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
