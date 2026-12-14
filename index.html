@@ -1265,7 +1265,12 @@
 </style>
 <style id="batam-completed-badge-v7">
 .bm-completed-badge{position:absolute;top:3px;right:3px;background:#1f9d55;color:#fff;border-radius:999px;padding:2px 5px;font-size:9px;font-weight:800;line-height:1.2;z-index:3;white-space:nowrap}
-.bm-worker-box>.production-completed-tick{position:absolute;top:1px;right:2px;width:8px;height:9px;padding:0;background:none;border:0;color:#16833b;font-size:9px;font-weight:900;line-height:9px;pointer-events:none;}
+.bm-worker-box:has(>.production-completed-tick){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:#16a34a;color:#064e3b;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 6px rgba(22,163,74,.14);}
+.bm-worker-box:has(>.production-completed-tick):hover{border-color:#15803d;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 5px 12px rgba(22,163,74,.22);}
+.bm-worker-box:has(>.production-completed-tick) .bm-worker-name{color:#064e3b;}
+.bm-worker-box:has(>.production-completed-tick) .bm-worker-baqi{color:#0f5132;}
+.bm-worker-box.selected:has(>.production-completed-tick){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:var(--brass);box-shadow:0 0 0 2px rgba(184,134,11,.38),0 4px 10px rgba(22,163,74,.18);}
+.bm-worker-box>.production-completed-tick{position:absolute;top:3px;right:3px;width:14px;height:14px;padding:0;border-radius:50%;background:#15803d;border:0;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.18);pointer-events:none;}
 </style>
 <style id="batam-final-points-v8">
 .bm-worker-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
@@ -1928,10 +1933,12 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   .sole-supplier-page .sole-supplier-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;}
   .sole-supplier-page .sole-supplier-grid>.empty{grid-column:1/-1;}
   .sole-supplier-page .sole-supplier-card{min-width:0;min-height:88px;padding:7px 4px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;font-family:inherit;}
-  .sole-supplier-page .sole-supplier-card.selected{border-color:var(--brass);background:#edf7ef;}
+  .sole-supplier-page .sole-supplier-card.selected{border-color:var(--brass);background:#fdf1de;}
+  .sole-supplier-page .sole-supplier-card:has(>.sole-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:#16a34a;color:#064e3b;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 6px rgba(22,163,74,.14);}
+  .sole-supplier-page .sole-supplier-card.selected:has(>.sole-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:var(--brass);box-shadow:0 0 0 2px rgba(184,134,11,.38),0 4px 10px rgba(22,163,74,.18);}
   .sole-supplier-page .sole-supplier-card strong{font-size:11px;max-width:100%;overflow-wrap:anywhere;}
   .sole-supplier-page .sole-supplier-card span{font-size:10px;}
-  .sole-supplier-page .sole-supplier-completed{color:#23785c;font-weight:800;}
+  .sole-supplier-page .sole-supplier-completed{background:#15803d;color:#fff;font-weight:800;padding:1px 7px;border-radius:999px;font-size:9px!important;line-height:1.35;}
   .sole-supplier-page .sole-entry-heading{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:7px;}
   .sole-supplier-page .sole-entry-heading h3{margin:0;}
   .sole-supplier-page .sole-receive-entry{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(0,2fr) minmax(90px,1fr) auto;gap:7px;align-items:end;}
