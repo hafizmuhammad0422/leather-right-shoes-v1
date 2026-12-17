@@ -14692,12 +14692,30 @@ function tfsLaborWeeklyVoucherHtml(data,groupKey){
   const isBilla=r=>{const n=normName(r.name);return /\bbilla\b|\bbila\b|\bmagzi\b|\bmaghzi\b|بلا|مگزی|مغزی/.test(n);};
   const isAmin=r=>{const n=normName(r.name);return /\bamin\b|\bameen\b|\bthanedar\b|\bchakwal\b|\bchakwa\b|امین|تھانیدار|چکوال|چکوا/.test(n);};
   const singleMode=groupKey==='ijaz'||groupKey==='abid';
-  const buildGroup=(heading,theme,spec,withTotal)=>{
+  const prevBaqayaFor=(catId,filterFn,matchedRows)=>{
+    const cfg=catId===6?{src:settings.shoesLaserManProduction?.settings,list:settings.shoesLaserManProduction?.workers,cat:'shoes laser man'}
+      :catId===7?{src:settings.homeLaserAndStitchManProduction?.settings,list:settings.homeLaserAndStitchManProduction?.workers,cat:'home laser and stitch man'}
+      :catId===5?{src:settings,list:workers,cat:'shoes, magzi dori & batawa suppliers'}:null;
+    const ids=new Set(matchedRows.map(r=>String(r.workerId)));
+    if(!cfg)return {kh:0,workerIds:ids};
+    const accounts=cfg.src?.supplierProductionBilling?.accounts||{},checked=new Set();
+    let kh=0;
+    const addId=id=>{
+      const key=String(id);if(checked.has(key))return;checked.add(key);
+      const acc=accounts[key],bal=Math.max(0,Number(acc?.currentBalance??acc?.openingAmount??0)||0);
+      if(Math.round(bal*100)>0){kh=sum(kh,bal);ids.add(key);}
+    };
+    (cfg.list||[]).filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)===cfg.cat&&(!filterFn||filterFn(w))).forEach(w=>addId(w.id));
+    matchedRows.forEach(r=>addId(r.workerId));
+    return {kh,workerIds:ids};
+  };
+  const buildGroup=(heading,theme,spec,withTotal,usePrevBaqaya=false)=>{
     let gKharcha=0,gMazdoori=0;
     const rowsHtml=spec.map(([catId,label,filterFn])=>{
       const c=byCat.get(catId),matchedRows=c?(filterFn?c.rows.filter(filterFn):c.rows):[];
-      const count=new Set(matchedRows.map(r=>String(r.workerId))).size;
-      const kh=matchedRows.reduce((acc,r)=>sum(acc,r.kharcha),0),mz=matchedRows.reduce((acc,r)=>sum(acc,r.amount),0);
+      const prev=usePrevBaqaya?prevBaqayaFor(catId,filterFn,matchedRows):null;
+      const count=prev?prev.workerIds.size:new Set(matchedRows.map(r=>String(r.workerId))).size;
+      const kh=prev?prev.kh:matchedRows.reduce((acc,r)=>sum(acc,r.kharcha),0),mz=matchedRows.reduce((acc,r)=>sum(acc,r.amount),0);
       gKharcha=sum(gKharcha,kh);gMazdoori=sum(gMazdoori,mz);
       const longCls=String(label||'').length>15?' tlw-label-long':'';
       return `<tr><td class="tlw-name"><div class="tlw-name-wrap"><span class="tlw-badge">${count}</span><span class="tlw-label${longCls}">${esc(label)}</span></div></td><td class="tlw-kh"><bdi dir="ltr">${esc(fmt(kh))}</bdi></td><td class="tlw-mz"><bdi dir="ltr">${esc(fmt(mz))}</bdi></td></tr>`;
@@ -14705,11 +14723,11 @@ function tfsLaborWeeklyVoucherHtml(data,groupKey){
     const totalRowHtml=withTotal?`<tr class="tlw-total-row"><td>ٹوٹل</td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gKharcha))}</bdi></td><td class="tlw-total-num"><bdi dir="ltr">${esc(fmt(gMazdoori))}</bdi></td></tr>`:'';
     return {
       kharcha:gKharcha,mazdoori:gMazdoori,
-      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup><thead><tr><th>نام</th><th class="tlw-th-kh">ہفتہ وار خرچہ</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}${totalRowHtml}</tbody></table></div>`
+      html:`<div class="tlw-card tlw-${theme}"><div class="tlw-card-head">${esc(heading)}</div><table><colgroup><col style="width:50%"><col style="width:25%"><col style="width:25%"></colgroup><thead><tr><th>نام</th><th class="tlw-th-kh">${usePrevBaqaya?'پچھلا بقایا':'ہفتہ وار خرچہ'}</th><th>مزدوری</th></tr></thead><tbody>${rowsHtml}${totalRowHtml}</tbody></table></div>`
     };
   };
   const group1=buildGroup('حساب دینے والے کا نام: بھائی اعجاز صاحب','blue',[[0,'اپر مین'],[1,'باٹم مین'],[2,'فنش مین'],[3,'پریس مین'],[4,'اسٹچ مین'],[8,'لیبل مین',isBoota]],!singleMode);
-  const group2=buildGroup('حساب دینے والے کا نام: حاجی عابد صاحب','purple',[[6,'ولید لیزر والا'],[7,'رمضان لیزر پروئی والا'],[5,'بلا مگزی والا',isBilla],[5,'امین تھانیدار چکوا والا',isAmin]],!singleMode);
+  const group2=buildGroup('حساب دینے والے کا نام: حاجی عابد صاحب','purple',[[6,'ولید لیزر والا'],[7,'رمضان لیزر پروئی والا'],[5,'بلا مگزی والا',isBilla],[5,'امین تھانیدار چکوا والا',isAmin]],!singleMode,true);
   const activeGroups=groupKey==='ijaz'?[group1]:groupKey==='abid'?[group2]:[group1,group2];
   const grandKharcha=activeGroups.reduce((acc,g)=>sum(acc,g.kharcha),0),grandMazdoori=activeGroups.reduce((acc,g)=>sum(acc,g.mazdoori),0),grandTotal=sum(grandKharcha,grandMazdoori);
   const groupsHtml=activeGroups.map(g=>g.html).join('');
@@ -14810,7 +14828,7 @@ function tfsLaborWeeklyVoucherHtml(data,groupKey){
   }
   #aggregateThermalReceipt:has(> .tfs-labor-weekly){padding:1mm!important}
   @media print{.tfs-labor-weekly{width:100%;max-width:none;zoom:1}}
-  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${groupsHtml}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>ٹوٹل ہفتہ وار خرچہ</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
+  </style><div class="tlw-top"><div class="tlw-brand">LEATHER RIGHT SHOES BY ABID</div><div class="tlw-subtitle">تمام ورکرز کی ہفتہ وار مزدوری</div></div><div class="tlw-period">${esc(periodText)}</div>${groupsHtml}<div class="tlw-summary"><table><colgroup><col style="width:48%"><col style="width:52%"></colgroup><tbody><tr><td>${groupKey==='abid'?'ٹوٹل پچھلا بقایا':'ٹوٹل ہفتہ وار خرچہ'}</td><td class="tlw-sum-kh"><bdi dir="rtl">${esc(fmtTotal(grandKharcha))}</bdi></td></tr><tr><td>ٹوٹل مزدوری</td><td class="tlw-sum-mz"><bdi dir="rtl">${esc(fmtTotal(grandMazdoori))}</bdi></td></tr><tr class="tlw-grand"><td>ٹوٹل رقم</td><td><bdi dir="rtl">${esc(fmtTotal(grandTotal))}</bdi></td></tr></tbody></table><div class="tlw-words${wordsCls}">${esc(wordsText)}</div></div>${data.missing?'<p class="tlw-warning">* بعض آئٹمز کی محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہو سکتا ہے۔</p>':''}</div>`;
 }
 function tfsLaborWeeklyWeeks(){
   const active=r=>r&&!r.deletedAt&&r.deleted!==true,dateOf=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
