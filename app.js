@@ -14616,6 +14616,17 @@ function tfsLaborWeeklyData(now=new Date()){
       add('upper',category,r.workerId,display.received,rate,settings,workers,'main',r.workerName);
     });
   });
+  const khurramWorker=workers.find(w=>w&&workerCategoryCompareKey(w.category)==='upper mans'&&upperManNormalizedWorkerName(w.name)==='khurram shahzad');
+  const khurramTeamIds=khurramWorker?upperManKhurramTeamIds(khurramWorker.id):null;
+  if(khurramWorker&&khurramTeamIds){
+    upperManDedupeRecords(upper.filter(r=>r.workflowVersion===1&&workerCategoryCompareKey(upperProductionRecordCategory(r))==='upper mans'&&khurramTeamIds.has(String(r.workerId))&&String(r.workerId)!==String(khurramWorker.id))).forEach(r=>{
+      (r.lines||[]).forEach(line=>{
+        if(!line.articleId&&!line.articleName)return;
+        const display=upperLineDisplay(line),rate=productionDisplayLabourRate(khurramWorker,'upper',line.articleId);
+        add('upper',0,khurramWorker.id,display.received,rate,settings,workers,'main',khurramWorker.name);
+      });
+    });
+  }
   (settings.productionKharchaAdjustments||[]).filter(r=>r.module==='upper'&&inWeek(r)&&Number(r.delta)!==0).forEach(r=>{
     const worker=workers.find(w=>String(w.id)===String(r.workerId)),key=workerCategoryCompareKey(worker?.category),category=key==='upper mans'?0:key==='shoes, magzi dori & batawa suppliers'?5:null;
     if(category!==null)ensureRow('upper',category,r.workerId,settings,workers,'main',worker?.name||'');
@@ -18646,7 +18657,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
   localDayStart.setHours(0,0,0,0);
   const nextLocalDayStart=new Date(localDayStart);
   nextLocalDayStart.setDate(nextLocalDayStart.getDate()+1);
-  const upperCardsRaw=upperWorkers.map((w,originalIndex)=>({w,originalIndex,completed:upperProductionRecords().some(d=>{return String(d.workerId)===String(w.id)&&d.workDate===workDates.today;})}));
+  const upperCardsRaw=upperWorkers.map((w,originalIndex)=>{const teamIds=upperMan?upperManKhurramTeamIds(w.id):null;return {w,originalIndex,completed:upperProductionRecords().some(d=>d.workDate===workDates.today&&(String(d.workerId)===String(w.id)||(teamIds&&teamIds.has(String(d.workerId))&&d.workflowVersion===1&&upperReceivedTotal(d)>0)))};});
   const upperCards=upperMan?sortCardsByUserOrder(upperCardsRaw,c=>c.w.id,'upper',(a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex):upperCardsRaw.sort((a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex);
   const completedWorkers=upperCards.filter(card=>card.completed).length;
   const pendingWorkers=upperWorkers.length-completedWorkers;
