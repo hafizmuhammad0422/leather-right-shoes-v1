@@ -19444,6 +19444,37 @@ function upperManVoucherPendingHtml(data){
   const row=(label,qty,unit)=>'<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:3px 8px;min-width:0;overflow-wrap:anywhere;"><span style="min-width:0;">'+esc(label)+'</span><span>'+esc(qty+' '+unit)+'</span></div>';
   return (pending.length?'<div data-upper-current-pending style="border:2px solid #000;padding:5px 2px;margin-top:3px;overflow-wrap:anywhere;"><b>CURRENT PENDING</b>'+pending.map(g=>row(g.name,g.qty,g.unit)).join('')+'</div>':'')+data.legacyPendingGroups.map(g=>'<div data-upper-old-pending style="margin-top:4px;">'+row('Old Pending',g.qty,g.unit)+'</div>').join('');
 }
+function upperManNormalizedWorkerName(name){
+  return String(name||'').trim().replace(/&/g,' and ').replace(/\s+/g,' ').toLowerCase();
+}
+function upperManKhurramTeamIds(workerId){
+  const target=workers.find(w=>String(w.id)===String(workerId)&&workerCategoryCompareKey(w.category)==='upper mans');
+  if(!target||upperManNormalizedWorkerName(target.name)!=='khurram shahzad')return null;
+  const members=new Set(['hafiz akhtar','husnain ali','baba asif','fiaz and shabbir','ustad asif','faisal ali','ramzan shah']);
+  const ids=new Set([String(target.id)]);
+  workers.forEach(w=>{if(w&&workerCategoryCompareKey(w.category)==='upper mans'&&members.has(upperManNormalizedWorkerName(w.name)))ids.add(String(w.id));});
+  return ids;
+}
+function upperManDedupeRecords(list){
+  const seen=new Set(),out=[];
+  for(const r of list||[]){
+    if(!r||r.deletedAt||r.deleted===true)continue;
+    const key=r.id!==undefined&&r.id!==null&&r.id!==''?'id:'+String(r.id):null;
+    if(key){if(seen.has(key))continue;seen.add(key);}
+    out.push(r);
+  }
+  return out;
+}
+function upperManKhurramWeekRecords(workerId,baseDate=new Date(),throughDate=null){
+  const teamIds=upperManKhurramTeamIds(workerId);
+  if(!teamIds)return null;
+  const {start,end}=getUpperWorkWeekRange(baseDate),through=throughDate?new Date(throughDate):null;
+  return upperManDedupeRecords((settings.upperDistributions||[]).filter(r=>{
+    if(!upperManRecord(r)||!teamIds.has(String(r.workerId)))return false;
+    const dt=upperWorkTimestamp(r);
+    return dt>=start&&dt<end&&dt.getDay()!==5&&(!through||dt<=through);
+  }));
+}
 function upperWeeklyVoucherData(v,now=new Date()){
   const articleOnly=upperVoucherArticleOnly(v),shoeLamination=workerProductionShoeLamination(upperProductionRecordCategory(v));
   const base=upperWorkTimestamp(v),start=getUpperWorkWeekRange(base).start,end=new Date(start);end.setDate(end.getDate()+7);
@@ -19456,24 +19487,28 @@ function upperWeeklyVoucherData(v,now=new Date()){
   }
   const isIndividual=!isWeekly&&Boolean(v&&(Array.isArray(v.lines)||v.id));
   const dayKey=upperLocalDateKey(base);
-  const dayRecords=(settings.upperDistributions||[]).filter(r=>(!upperManRecord(v)||upperManRecord(r))&&String(r.workerId)===String(v.workerId)&&upperLocalDateKey(upperWorkTimestamp(r))===dayKey);
-  const records=isIndividual?(dayRecords.length?dayRecords:[v]):(settings.upperDistributions||[]).filter(r=>(!upperManRecord(v)||upperManRecord(r))&&String(r.workerId)===String(v.workerId)&&upperWorkTimestamp(r)>=start&&upperWorkTimestamp(r)<through).slice().sort((a,b)=>upperWorkTimestamp(a)-upperWorkTimestamp(b)||new Date(a.createdAt||a.date)-new Date(b.createdAt||b.date));
+  const khurramIds=upperManRecord(v)?upperManKhurramTeamIds(v.workerId):null;
+  const matchesWorker=r=>khurramIds?khurramIds.has(String(r.workerId)):String(r.workerId)===String(v.workerId);
+  const dayRecords=(settings.upperDistributions||[]).filter(r=>(!upperManRecord(v)||upperManRecord(r))&&matchesWorker(r)&&upperLocalDateKey(upperWorkTimestamp(r))===dayKey);
+  const rawRecords=isIndividual?(dayRecords.length?(khurramIds?[...dayRecords,v]:dayRecords):[v]):(settings.upperDistributions||[]).filter(r=>(!upperManRecord(v)||upperManRecord(r))&&matchesWorker(r)&&upperWorkTimestamp(r)>=start&&upperWorkTimestamp(r)<through&&(!khurramIds||upperWorkTimestamp(r).getDay()!==5)).slice().sort((a,b)=>upperWorkTimestamp(a)-upperWorkTimestamp(b)||new Date(a.createdAt||a.date)-new Date(b.createdAt||b.date));
+  const records=khurramIds?upperManDedupeRecords(rawRecords):rawRecords;
   const days=[];
   if(isIndividual){
     const day=new Date(base);day.setHours(0,0,0,0);const next=new Date(day);next.setDate(next.getDate()+1);
     const articles=new Map();
-    records.forEach(r=>(r.lines||[]).forEach(l=>{if(!l.articleName)return;const display=upperLineDisplay(l),key=String(l.articleId||l.articleName)+'|'+(shoeLamination?upperShoeUnitKey(l):display.unit),item=articles.get(key)||{name:l.articleName,unit:display.unit,...(shoeLamination?{unitKey:upperShoeUnitKey(l)}:{}),qty:0,issued:0,received:0};item.qty+=Number(l.qty)||0;item.issued+=display.issued;item.received+=r.workflowVersion===1?display.received:0;articles.set(key,item);}));
+    records.forEach(r=>{const own=!khurramIds||String(r.workerId)===String(v.workerId);(r.lines||[]).forEach(l=>{if(!l.articleName)return;const display=upperLineDisplay(l),key=String(l.articleId||l.articleName)+'|'+(shoeLamination?upperShoeUnitKey(l):display.unit),item=articles.get(key)||{name:l.articleName,unit:display.unit,...(shoeLamination?{unitKey:upperShoeUnitKey(l)}:{}),qty:0,issued:0,received:0};if(own){item.qty+=Number(l.qty)||0;item.issued+=display.issued;}item.received+=r.workflowVersion===1?display.received:0;articles.set(key,item);});});
     const last=records[records.length-1]||v,time=new Date(last.createdAt||last.date).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true});
     days.push({label:new Intl.DateTimeFormat('ur-PK',{weekday:'long',day:'numeric',month:'long'}).format(day)+(time?' \u2022 '+time:''),articles:[...articles.values()],received:records.reduce((n,r)=>n+upperReceivedTotal(r),0),pending:articleOnly?0:upperPendingState(v.workerId,settings.upperDistributions||[],null,next).qty});
   }else{
     for(const day=new Date(start);day<through;day.setDate(day.getDate()+1)){
       const next=new Date(day);next.setDate(next.getDate()+1);const entries=records.filter(r=>upperWorkTimestamp(r)>=day&&upperWorkTimestamp(r)<next),articles=new Map();
-      entries.forEach(r=>(r.lines||[]).forEach(l=>{if(!l.articleName)return;const display=upperLineDisplay(l),key=String(l.articleId||l.articleName)+'|'+(shoeLamination?upperShoeUnitKey(l):display.unit),item=articles.get(key)||{name:l.articleName,unit:display.unit,...(shoeLamination?{unitKey:upperShoeUnitKey(l)}:{}),qty:0,issued:0,received:0};item.qty+=Number(l.qty)||0;item.issued+=display.issued;item.received+=r.workflowVersion===1?display.received:0;articles.set(key,item);}));
+      entries.forEach(r=>{const own=!khurramIds||String(r.workerId)===String(v.workerId);(r.lines||[]).forEach(l=>{if(!l.articleName)return;const display=upperLineDisplay(l),key=String(l.articleId||l.articleName)+'|'+(shoeLamination?upperShoeUnitKey(l):display.unit),item=articles.get(key)||{name:l.articleName,unit:display.unit,...(shoeLamination?{unitKey:upperShoeUnitKey(l)}:{}),qty:0,issued:0,received:0};if(own){item.qty+=Number(l.qty)||0;item.issued+=display.issued;}item.received+=r.workflowVersion===1?display.received:0;articles.set(key,item);});});
       const last=entries[entries.length-1],time=last?new Date(last.createdAt||last.date).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true}):'';
       days.push({label:new Intl.DateTimeFormat('ur-PK',{weekday:'long',day:'numeric',month:'long'}).format(day)+(time?' \u2022 '+time:''),articles:[...articles.values()],received:entries.reduce((n,r)=>n+upperReceivedTotal(r),0),pending:articleOnly?0:upperPendingState(v.workerId,settings.upperDistributions||[],null,next).qty});
     }
   }
-  const kharcha=isIndividual?(records.reduce((n,r)=>n+(Number(r.totalAmount)||0),0)):(records.reduce((n,r)=>n+(Number(r.totalAmount)||0),0)+productionKharchaRows('upper',v.workerId,base).filter(r=>new Date(r.date)<through).reduce((n,r)=>n+(Number(r.delta)||0),0));
+  const kharchaRecords=khurramIds?records.filter(r=>String(r.workerId)===String(v.workerId)):records;
+  const kharcha=isIndividual?(kharchaRecords.reduce((n,r)=>n+(Number(r.totalAmount)||0),0)):(kharchaRecords.reduce((n,r)=>n+(Number(r.totalAmount)||0),0)+productionKharchaRows('upper',v.workerId,base).filter(r=>new Date(r.date)<through).reduce((n,r)=>n+(Number(r.delta)||0),0));
   const receivedArticles=new Map();records.filter(r=>r.workflowVersion===1).forEach(r=>(r.lines||[]).forEach(l=>{const display=upperLineDisplay(l),qty=display.received;if(qty<=0||(!l.articleId&&!l.articleName))return;const key=(l.articleId?'id:'+String(l.articleId):'name:'+String(l.articleName))+'|'+(shoeLamination?upperShoeUnitKey(l):display.unit),a=receivedArticles.get(key)||{...(shoeLamination?{unitKey:upperShoeUnitKey(l)}:{}),articleIdentity:l.articleId?'id:'+String(l.articleId):'name:'+String(l.articleName),name:l.articleName||String(l.articleId),unit:display.unit,qty:0};a.qty+=qty;receivedArticles.set(key,a);}));
   return {...(upperManRecord(v)?{receivedGroups:upperManQuantityGroups(records,'received'),...upperManVoucherPendingData(v,through)}:{}),...(workerProductionShoeLamination(upperProductionRecordCategory(v))?{receivedGroups:upperShoeQuantityGroups(records,'received'),pendingGroups:upperShoePendingState(v.workerId,settings.upperDistributions||[],null,through).groups}:{}),through,days,received:records.reduce((n,r)=>n+upperReceivedTotal(r),0),pending:articleOnly?0:upperPendingState(v.workerId,settings.upperDistributions||[],null,through).qty,kharcha,receivedArticles:[...receivedArticles.values()]};
 }
@@ -19748,7 +19783,20 @@ function upperManWeeklyVoucherHtml(v,allProduction=null){
   const isWeekly=Boolean(allProduction||v?.latestWeekly);
   const base=upperWorkTimestamp(v),summary=allProduction?{records:allProduction.records,kharcha:allProduction.kharcha}:upperWorkerWeekSummary(v.workerId,base,new Date(new Date(base).setHours(23,59,59,999))),week=allProduction?{pendingGroups:[],legacyPendingGroups:[]}:upperWeeklyVoucherData(v),start=getUpperWorkWeekRange(base).start;
   const now=allProduction?allProduction.now:new Date(),currentWeek=getUpperWorkWeekRange(now),currentWeekVoucher=base>=currentWeek.start&&base<currentWeek.end,worker=workers.find(w=>String(w.id)===String(v.workerId));
-  if(!isWeekly){
+  const khurramIds=!allProduction&&upperManRecord(v)?upperManKhurramTeamIds(v.workerId):null;
+  if(khurramIds){
+    if(!isWeekly){
+      const dayKey=upperLocalDateKey(base);
+      const dayRecords=(settings.upperDistributions||[]).filter(r=>upperManRecord(r)&&khurramIds.has(String(r.workerId))&&upperLocalDateKey(upperWorkTimestamp(r))===dayKey);
+      summary.records=upperManDedupeRecords(dayRecords.length?[...dayRecords,v]:[v]);
+    }else{
+      const weekEnd=new Date(start);weekEnd.setDate(weekEnd.getDate()+6);
+      const weekThrough=currentWeekVoucher?new Date(Math.min(+weekEnd,+new Date(now.getFullYear(),now.getMonth(),now.getDate()+1))):weekEnd;
+      const throughInclusive=new Date(weekThrough.getTime()-1);
+      summary.records=upperManKhurramWeekRecords(v.workerId,start,throughInclusive)||[];
+      summary.kharcha=upperWorkerWeekSummary(v.workerId,start,throughInclusive).kharcha;
+    }
+  }else if(!isWeekly){
     const dayKey=upperLocalDateKey(base);
     const dayRecords=(settings.upperDistributions||[]).filter(r=>upperManRecord(r)&&String(r.workerId)===String(v.workerId)&&upperLocalDateKey(upperWorkTimestamp(r))===dayKey);
     summary.records=dayRecords.length?dayRecords:[v].filter(upperManRecord);
@@ -19760,7 +19808,7 @@ function upperManWeeklyVoucherHtml(v,allProduction=null){
   const labourRows=allProduction?allProduction.labourRows:upperManQuantityGroups(summary.records,'received').filter(g=>g.qty>0).map(g=>{const rate=productionDisplayLabourRate(worker,'upper',g.articleId);return {...g,rate,amount:g.qty*(rate??0)};});
   const displayThrough=currentWeekVoucher?now:base;
   const expenseThrough=new Date(displayThrough);expenseThrough.setHours(24,0,0,0);const expenseEnd=getUpperWorkWeekRange(base).end;if(expenseThrough>expenseEnd)expenseThrough.setTime(expenseEnd.getTime());
-  summary.kharcha=allProduction?allProduction.kharcha:isWeekly?summary.kharcha:(summary.records.reduce((s,r)=>s+(Number(r.totalAmount)||0),0));
+  summary.kharcha=allProduction?allProduction.kharcha:isWeekly?summary.kharcha:((khurramIds?summary.records.filter(r=>String(r.workerId)===String(v.workerId)):summary.records).reduce((s,r)=>s+(Number(r.totalAmount)||0),0));
   summary.grossEarned=labourRows.reduce((n,row)=>n+row.amount,0);
   summary.netEarned=summary.grossEarned-summary.kharcha;
   const receivedUnits=new Map();labourRows.forEach(row=>{const rows=receivedUnits.get(row.unit)||[];rows.push(row);receivedUnits.set(row.unit,rows);});
@@ -20289,6 +20337,19 @@ function upperWorkerWeeks(workerId){
   const records=(settings.upperDistributions||[]).filter(record=>String(record.workerId)===String(workerId)&&upperManRecord(record)&&!record.deletedAt&&record.deleted!==true).slice().sort((a,b)=>(upperWorkTimestamp(b).getTime()||0)-(upperWorkTimestamp(a).getTime()||0)||(new Date(b.createdAt||b.date).getTime()||0)-(new Date(a.createdAt||a.date).getTime()||0)||(Number(b.voucherNo)||0)-(Number(a.voucherNo)||0));
   const currentWeekKey=upperLocalDateKey(getUpperWorkWeekRange(new Date()).start),weeks=new Map();
   const fmt=d=>d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+  const worker=workers.find(w=>String(w.id)===String(workerId));
+  const makePlaceholder=workDay=>({
+    id:'__upper_current_week__',
+    workerId:String(workerId),
+    workerName:worker?.name||'',
+    workerCategory:worker?.category||'UPPER MANS',
+    date:workDay.toISOString(),
+    workDate:upperLocalDateKey(workDay),
+    voucherNo:'—',
+    lines:[],
+    workflowVersion:1,
+    latestWeekly:true
+  });
   records.forEach(record=>{
     const ts=upperWorkTimestamp(record);if(!Number.isFinite(+ts))return;
     const range=getUpperWorkWeekRange(ts),weekKey=upperLocalDateKey(range.start);
@@ -20299,25 +20360,27 @@ function upperWorkerWeeks(workerId){
       weeks.set(weekKey,{weekKey,monthKey,monthLabel,label,latestRecord:record});
     }
   });
+  const khurramIds=upperManKhurramTeamIds(workerId);
+  if(khurramIds){
+    (settings.upperDistributions||[]).filter(record=>upperManRecord(record)&&!record.deletedAt&&record.deleted!==true&&khurramIds.has(String(record.workerId))&&record.workflowVersion===1&&upperReceivedTotal(record)>0).forEach(record=>{
+      const ts=upperWorkTimestamp(record);if(!Number.isFinite(+ts)||ts.getDay()===5)return;
+      const range=getUpperWorkWeekRange(ts),weekKey=upperLocalDateKey(range.start);
+      if(!weeks.has(weekKey)){
+        const thu=new Date(range.start);thu.setDate(thu.getDate()+5);
+        const monthKey=weekKey.slice(0,7),monthLabel=range.start.toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+        const label=fmt(range.start)+' – '+fmt(thu)+(weekKey===currentWeekKey?' (Current Week)':'');
+        const workDay=weekKey===currentWeekKey?(new Date()>thu?thu:new Date()):thu;
+        weeks.set(weekKey,{weekKey,monthKey,monthLabel,label,latestRecord:makePlaceholder(workDay)});
+      }
+    });
+  }
   if(!weeks.has(currentWeekKey)){
     const currentRange=getUpperWorkWeekRange(new Date());
     const thu=new Date(currentRange.start);thu.setDate(thu.getDate()+5);
     const monthKey=currentWeekKey.slice(0,7),monthLabel=currentRange.start.toLocaleDateString('en-GB',{month:'short',year:'numeric'});
     const label=fmt(currentRange.start)+' – '+fmt(thu)+' (Current Week)';
-    const worker=workers.find(w=>String(w.id)===String(workerId));
-    const emptyRecord={
-      id:'__upper_current_week__',
-      workerId:String(workerId),
-      workerName:worker?.name||'',
-      workerCategory:worker?.category||'UPPER MANS',
-      date:new Date().toISOString(),
-      workDate:upperLocalDateKey(new Date()),
-      voucherNo:'—',
-      lines:[],
-      workflowVersion:1,
-      latestWeekly:true
-    };
-    weeks.set(currentWeekKey,{weekKey:currentWeekKey,monthKey,monthLabel,label,latestRecord:emptyRecord});
+    const workDay=new Date()>thu?thu:new Date();
+    weeks.set(currentWeekKey,{weekKey:currentWeekKey,monthKey,monthLabel,label,latestRecord:makePlaceholder(workDay)});
   }
   return [...weeks.values()].sort((a,b)=>b.weekKey.localeCompare(a.weekKey));
 }
@@ -20365,7 +20428,7 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
  let totalKharcha=0,totalMazdoori=0;
  const fmtNum=v=>{const n=Math.round((Number(v)||0)*100)/100;return n>0?n.toLocaleString('en-US',{maximumFractionDigits:2}):'-';};
  const fmtTotal=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})+' روپے';
- const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate);return {w,kh:Number(s.kharcha)||0,mz:Number(s.grossEarned)||0};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
+ const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate),teamRecs=upperManKhurramWeekRecords(w.id,baseDate),mz=teamRecs?upperManQuantityGroups(teamRecs,'received').filter(g=>g.qty>0).reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(w,'upper',g.articleId)??0),0):(Number(s.grossEarned)||0);return {w,kh:Number(s.kharcha)||0,mz};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
  const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz})=>{
   totalKharcha+=kh;totalMazdoori+=mz;
   const urduName=weeklySalaryUrduName(w.name||'');
