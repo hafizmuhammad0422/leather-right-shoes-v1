@@ -359,13 +359,49 @@ function fmkWeeklyVoucherHtml(supplier,selectedDate=new Date(),mode='monthly'){
     moneyHtml
   });
 }
+function fmkDoubleClickBillVoucherHtml(supplier,selectedDate=new Date(),mode='unbilled'){
+  const week=fmkWeeklyVoucherData(supplier,selectedDate,mode),index=(settings.shoeSoleSuppliers||[]).indexOf(supplier);
+  const partyName=fmkSupplierUrduName(shoeSoleSupplierDisplayName(supplier,index));
+  const account=settings.supplierProductionBilling?.accounts?.[String(supplier?.id)];
+  const pichli=Number(account?.currentBalance??account?.openingAmount??0)||0;
+  const nayaBill=Math.round((Number(week.amount)||0)*100)/100;
+  const totalRaqam=(Math.round(pichli*100)+Math.round(nayaBill*100))/100;
+  const adaShuda=0;
+  const baqaya=(Math.round(totalRaqam*100)-Math.round(adaShuda*100))/100;
+  const items=week.days.flatMap(day=>day.rows).slice().sort((a,b)=>new Date(a.date)-new Date(b.date)).map(row=>({
+    date:row.date,
+    name:row.name,
+    qty:row.qty,
+    unit:row.unit,
+    rate:row.rate,
+    amount:Math.round((Number(row.amount)||0)*100)/100
+  }));
+  const modeLabel=mode==='unbilled'?'بغیر بل':mode==='weekly'?'ہفتہ وار بل':'ماہانہ بل';
+  return fmkBillVoucherHtml({
+    partyName,
+    billNoLabel:modeLabel,
+    billNoValue:'',
+    items,
+    itemsTotal:nayaBill,
+    pendingAmount:pichli,
+    newBillAmount:nayaBill,
+    extraBalanceAmount:0,
+    extraBalanceNote:'',
+    grandTotal:totalRaqam,
+    paidAmount:adaShuda,
+    remainingBalance:baqaya,
+    paperId:'fmk_supplierBillPrintArea'
+  });
+}
 function openFmkWeeklyVoucher(supplierId,selectedDate=new Date(),mode='unbilled'){
   const supplier=(settings.shoeSoleSuppliers||[]).find(s=>String(s.id)===String(supplierId));if(!supplier)return;
   const modeTitle=mode==='unbilled'?'All Unbilled':mode==='weekly'?'Weekly':'Monthly';
-  modal('<h3>'+esc(fmkSupplierUrduName(shoeSoleSupplierDisplayName(supplier,(settings.shoeSoleSuppliers||[]).indexOf(supplier))))+' — '+modeTitle+' Voucher</h3><label>Period<select id="fmk_voucherMode"><option value="unbilled" '+(mode==='unbilled'?'selected':'')+'>All Unbilled</option><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label>Month<input id="fmk_weeklyDate" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'"></label>':'')+'<div id="fmk_weeklyPreview">'+fmkWeeklyVoucherHtml(supplier,selectedDate,mode)+'</div><div class="modal-actions"><button class="btn brass" id="fmk_weeklyPrint" data-i18n=ui_Print>Print</button><button class="btn ghost" id="fmk_weeklyClose" data-i18n=ui_Close>Close</button></div>');
+  const html=fmkDoubleClickBillVoucherHtml(supplier,selectedDate,mode);
+  modal('<h3>'+esc(fmkSupplierUrduName(shoeSoleSupplierDisplayName(supplier,(settings.shoeSoleSuppliers||[]).indexOf(supplier))))+' — '+modeTitle+' Voucher</h3><label>Period<select id="fmk_voucherMode"><option value="unbilled" '+(mode==='unbilled'?'selected':'')+'>All Unbilled</option><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label>Month<input id="fmk_weeklyDate" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'"></label>':'')+'<div id="fmk_weeklyPreview" style="display:flex;justify-content:center;width:100%;">'+html+'</div><div class="modal-actions" style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;width:100%;margin-top:12px;"><button type="button" class="btn brass" id="fmk_weeklyPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn ghost" id="fmk_weeklyShare">Share</button><button type="button" class="btn ghost" id="fmk_weeklyClose" data-i18n=ui_Close>Close</button></div>');
   document.getElementById('fmk_voucherMode').onchange=event=>openFmkWeeklyVoucher(supplierId,new Date(),event.target.value);
   document.getElementById('fmk_weeklyDate')?.addEventListener('change',event=>{const date=shoeSoleReportDay(event.target.value+'-01');if(date)openFmkWeeklyVoucher(supplierId,date,'monthly');});
-  document.getElementById('fmk_weeklyPrint').onclick=()=>printAggregateThermal(fmkWeeklyVoucherHtml(supplier,selectedDate,mode),'Footwear Materials Kasur '+modeTitle+' Voucher','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('fmk_weeklyPrint').onclick=()=>printAggregateThermal(fmkDoubleClickBillVoucherHtml(supplier,selectedDate,mode),'Footwear Materials Kasur '+modeTitle+' Voucher','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('fmk_weeklyShare').onclick=()=>shareVoucherElementFactoryStyle('#fmk_supplierBillPrintArea','fmk-kasur-voucher-'+mode+'.png','Footwear Materials Kasur '+modeTitle+' Voucher');
   document.getElementById('fmk_weeklyClose').onclick=closeModal;
 }
 function fmkLatestReceivingData(selectedDate=new Date(),mode='weekly'){
@@ -1326,53 +1362,228 @@ function supplierProductionBillTotals(bill){
   const pendingCents=Math.round((Number(bill.pendingAmount??opening??0)||0)*100);
   return {weeklyTotal:weeklyCents/100,pendingAmount:pendingCents/100,extraBalanceAmount:Number(bill.extraBalanceAmount)||0,grandTotal:(weeklyCents+pendingCents+Math.round((Number(bill.extraBalanceAmount)||0)*100))/100};
 }
+function fmkVoucherNum(value){
+  const n=Number(value)||0;
+  return n.toLocaleString('en-US',{maximumFractionDigits:2});
+}
+function fmkVoucherMoney(value){
+  if(value===null||value===undefined||value==='')return 'محفوظ نہیں';
+  return fmkVoucherNum(value)+' روپے';
+}
+function fmkVoucherRowDate(value){
+  const dt=new Date(value);
+  if(!Number.isFinite(dt.getTime()))return '—';
+  const weekday=dt.toLocaleDateString('ur-PK',{timeZone:'Asia/Karachi',weekday:'long'});
+  const dayMonth=dt.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{timeZone:'Asia/Karachi',day:'numeric',month:'long'});
+  return `${weekday} ${dayMonth}`;
+}
+function fmkVoucherUnitUrdu(unit){
+  const raw=String(unit||'').trim();
+  if(!raw)return '';
+  const map={
+    atoms:'آئٹمز',atom:'آئٹم',items:'آئٹمز',item:'آئٹم',
+    box:'باکس',boxes:'باکس',set:'سیٹ',sets:'سیٹ',
+    packet:'پیکٹ',packets:'پیکٹ',dozen:'درجن',dozens:'درجن',
+    piece:'عدد',pieces:'عدد',pcs:'عدد',pc:'عدد',
+    kg:'کلو',kgs:'کلو',kilo:'کلو',gram:'گرام',grams:'گرام',
+    roll:'رول',rolls:'رول',role:'رول',roles:'رول',
+    pair:'جوڑے',pairs:'جوڑے',meter:'میٹر',meters:'میٹر',
+    feet:'فٹ',ft:'فٹ',sheet:'شیٹ',sheets:'شیٹس',
+    bundle:'بنڈل',bundles:'بنڈل',bag:'بوری',bags:'بوریاں'
+  };
+  const key=raw.toLowerCase();
+  if(map[key])return map[key];
+  return typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(raw,true):raw;
+}
+function fmkVoucherItemName(name){
+  const text=String(name||'مٹیریل').trim();
+  if(!text)return 'مٹیریل';
+  return typeof productionWeeklyUrduText==='function'?productionWeeklyUrduText(text,false):text;
+}
+function fmkBillVoucherHtml({partyName,billNoLabel='بل نمبر',billNoValue='',items=[],itemsTotal=0,pendingAmount=0,newBillAmount=0,extraBalanceAmount=0,extraBalanceNote='',grandTotal=0,paidAmount=0,remainingBalance=0,paperId='fmk_supplierBillPrintArea'}){
+  const phoneIcon='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#f4a30a"/><path d="M8.8 6.4c-.3-.6-.6-.6-.9-.6h-.8c-.3 0-.8.1-1.2.6-.4.5-1.4 1.4-1.4 3.4s1.4 4 1.6 4.3c.2.3 2.8 4.4 6.9 6 3.4 1.3 4.1 1 4.8.9.7-.1 2.3-1 2.6-1.9.3-.9.3-1.7.2-1.9-.1-.2-.4-.3-.9-.5l-2.4-1.2c-.4-.2-.7-.3-1 .2-.3.5-1 1.3-1.3 1.6-.3.3-.5.3-.9.1-.4-.2-1.8-.7-3.4-2.1-1.2-1.1-2.1-2.5-2.3-2.9-.3-.5 0-.7.2-.9.2-.2.4-.5.6-.7.2-.3.3-.5.4-.7.1-.3.1-.6 0-.8l-1-2.4z" transform="translate(1.4 -0.6) scale(0.84)" fill="#1d1810"/></svg>');
+  const waIcon='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#25a85a"/><path d="M12 5.4a6.4 6.4 0 0 0-5.5 9.6l-.8 3 3.1-.8A6.4 6.4 0 1 0 12 5.4zm0 11.5a5.1 5.1 0 0 1-2.6-.7l-.2-.1-1.8.5.5-1.8-.1-.2A5.1 5.1 0 1 1 12 16.9z" fill="#ffffff"/></svg>');
+  const rowsHtml=items.length?items.map(row=>{
+    const dateText=fmkVoucherRowDate(row.date);
+    const itemText=fmkVoucherItemName(row.name);
+    const qtyNum=shoeSoleQuantityDisplay(row.qty);
+    const qtyUnit=fmkVoucherUnitUrdu(row.unit);
+    return `<tr>
+      <td class="fmk-bv-col-date">${esc(dateText)}</td>
+      <td class="fmk-bv-col-item">${esc(itemText)}</td>
+      <td class="fmk-bv-col-qty"><span class="fmk-bv-qty-num" dir="ltr">${esc(qtyNum)}</span>${qtyUnit?` <span class="fmk-bv-qty-unit">${esc(qtyUnit)}</span>`:''}</td>
+      <td class="fmk-bv-col-rate" dir="ltr">${esc(fmkVoucherNum(row.rate))}</td>
+      <td class="fmk-bv-col-amt" dir="ltr">${esc(fmkVoucherNum(row.amount))}</td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="5" class="fmk-bv-empty">کوئی سامان موجود نہیں</td></tr>';
+  const extraHtml=Number(extraBalanceAmount)>0
+    ?`<tr class="fmk-bv-fin-extra"><td class="fmk-bv-fin-lbl">اضافی رقم</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(extraBalanceAmount))}</td></tr>`+
+      (String(extraBalanceNote||'').trim()?`<tr class="fmk-bv-fin-note"><td colspan="2">${esc(extraBalanceNote)}</td></tr>`:'')
+    :'';
+  const idAttr=paperId?` id="${esc(paperId)}"`:'';
+  return `<div${idAttr} class="receipt-paper fmk-bill-paper" lang="ur" dir="rtl" style="width:80mm;max-width:100%;margin:auto;"><style>
+    .fmk-bill-paper{box-sizing:border-box;width:80mm;max-width:100%;margin:auto;padding:1.2mm;background-color:#ffffff;color:#142228;direction:rtl;font-family:'Noto Naskh Arabic','Segoe UI',Tahoma,Arial,sans-serif;}
+    .fmk-bill-paper *{box-sizing:border-box;}
+    .fmk-bill-voucher{width:100%;border:1.5px solid #134b56;border-radius:10px;overflow:hidden;background-color:#ffffff;color:#142228;}
+    .fmk-bv-head{background-color:#134b56;border-bottom:2.5px solid #f2a900;padding:2.6mm 2mm 2.4mm;text-align:center;}
+    .fmk-bv-brand{direction:ltr;white-space:nowrap;line-height:1.15;margin-bottom:1.8mm;font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;}
+    .fmk-bv-brand-main{color:#ffffff;font-size:4.55mm;font-weight:800;letter-spacing:0.15mm;}
+    .fmk-bv-brand-sub{color:#e8a824;font-size:3.1mm;font-weight:800;letter-spacing:0.1mm;}
+    .fmk-bv-pill{display:inline-block;background-color:#f4a30a;color:#1d1810;border-radius:999px;padding:0.9mm 4.8mm 1.1mm;font-size:3.45mm;font-weight:800;line-height:1.35;white-space:nowrap;}
+    .fmk-bv-body{padding:2.2mm 2mm 2.2mm;background-color:#ffffff;}
+    .fmk-bv-meta{display:grid;grid-template-columns:1.08fr 0.92fr;gap:1.8mm;margin-bottom:1.8mm;}
+    .fmk-bv-party{background-color:#e6f4f7;color:#0e3a44;border-right:3px solid #134b56;border-radius:5px;padding:1.4mm 1.5mm;text-align:center;font-size:4mm;font-weight:800;line-height:1.35;min-width:0;overflow-wrap:anywhere;}
+    .fmk-bv-billno{background-color:#eee9fb;color:#4c2e8a;border-right:3px solid #6b46b2;border-radius:5px;padding:1.4mm 1.5mm;text-align:center;font-size:3.3mm;font-weight:800;line-height:1.35;display:flex;align-items:center;justify-content:center;gap:1.2mm;min-width:0;white-space:nowrap;}
+    .fmk-bv-billno-num{font-family:Arial,sans-serif;font-size:4.1mm;font-weight:800;letter-spacing:0.15mm;}
+    .fmk-bv-table-wrap{border:1px solid #cdd9de;border-radius:6px;overflow:hidden;background-color:#ffffff;}
+    .fmk-bv-items{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;direction:rtl;}
+    .fmk-bv-items thead th{background-color:#f4a30a;color:#1d1810;font-size:9.5px;font-weight:800;text-align:center;padding:1.5mm 0.6mm;border-bottom:1px solid #d68b00;border-left:1px solid #d68b00;line-height:1.25;}
+    .fmk-bv-items thead th:last-child{border-left:0;}
+    .fmk-bv-items tbody td{font-size:9px;font-weight:700;text-align:center;padding:1.8mm 0.5mm;border-bottom:1px solid #d5dfe3;border-left:1px solid #d5dfe3;line-height:1.35;overflow-wrap:anywhere;vertical-align:middle;}
+    .fmk-bv-items tbody td:last-child{border-left:0;}
+    .fmk-bv-items tbody tr:nth-child(odd) td{background-color:#eef6f9;color:#142228;}
+    .fmk-bv-items tbody tr:nth-child(even) td{background-color:#fdf5e6;color:#142228;}
+    .fmk-bv-items tbody tr:nth-child(odd) td.fmk-bv-col-date{color:#2c5966;}
+    .fmk-bv-items tbody tr:nth-child(even) td.fmk-bv-col-date{color:#8a580a;}
+    .fmk-bv-items tbody tr:nth-child(even) .fmk-bv-qty-unit{color:#7c4e08;}
+    .fmk-bv-items tbody td.fmk-bv-col-rate,.fmk-bv-items tbody td.fmk-bv-col-amt{font-family:Arial,sans-serif;font-weight:800;white-space:nowrap;}
+    .fmk-bv-qty-num{font-family:Arial,sans-serif;font-weight:800;}
+    .fmk-bv-qty-unit{font-size:8.5px;font-weight:700;}
+    .fmk-bv-empty{padding:3mm 1mm!important;color:#52646b!important;background-color:#f6fafb!important;}
+    .fmk-bv-items tfoot td{background-color:#134b56;color:#ffffff;font-size:10.5px;font-weight:800;padding:1.7mm 0.8mm;text-align:center;line-height:1.3;border-top:1px solid #0e3a44;}
+    .fmk-bv-items tfoot td.fmk-bv-sum-amt{color:#f5b82e;font-family:Arial,sans-serif;font-size:11px;font-weight:800;border-right:1px solid #2b6773;white-space:nowrap;}
+    .fmk-bv-fin-wrap{border:1px solid #cdd9de;border-radius:6px;overflow:hidden;margin-top:2mm;background-color:#ffffff;}
+    .fmk-bv-fin{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;direction:rtl;}
+    .fmk-bv-fin td{padding:1.8mm 1.5mm;text-align:center;font-size:10.5px;font-weight:800;line-height:1.35;border-bottom:1px solid #d5dfe3;}
+    .fmk-bv-fin tr:last-child td{border-bottom:0;}
+    .fmk-bv-fin td.fmk-bv-fin-lbl{width:50%;border-left:1px solid #d5dfe3;}
+    .fmk-bv-fin td.fmk-bv-fin-val{width:50%;font-family:'Noto Naskh Arabic',Arial,sans-serif;white-space:nowrap;}
+    .fmk-bv-fin-prev td{background-color:#f2f7f9;color:#142228;}
+    .fmk-bv-fin-new td{background-color:#ffffff;color:#142228;}
+    .fmk-bv-fin-extra td{background-color:#fdf5e6;color:#7a4d09;}
+    .fmk-bv-fin-note td{background-color:#fffaf0;color:#4a3918;font-size:8.5px;font-weight:600;padding:1mm 2mm;white-space:pre-wrap;overflow-wrap:anywhere;}
+    .fmk-bv-fin-total td{background-color:#e3f0f5;color:#0d3b46;}
+    .fmk-bv-fin-paid td{background-color:#e9f4e6;color:#1f5d2a;}
+    .fmk-bv-fin-rem td{background-color:#c62828;color:#ffffff;font-size:12.5px;font-weight:900;padding:2.2mm 1.5mm;}
+    .fmk-bv-fin-rem td.fmk-bv-fin-lbl{border-left:1px solid #de6b6b;}
+    .fmk-bv-foot{background-color:#134b56;border-top:2.5px solid #f2a900;padding:1.9mm 2.2mm;display:flex;align-items:center;justify-content:space-between;gap:1.5mm;}
+    .fmk-bv-thanks{color:#eaf4f6;font-size:9.5px;font-weight:700;white-space:nowrap;}
+    .fmk-bv-contact{display:inline-flex;align-items:center;gap:1.3mm;direction:ltr;white-space:nowrap;}
+    .fmk-bv-icons{display:inline-flex;align-items:center;gap:1mm;}
+    .fmk-bv-ico{width:4.4mm;height:4.4mm;display:block;}
+    .fmk-bv-phone{color:#f4b420;font-family:Arial,sans-serif;font-size:11.5px;font-weight:800;letter-spacing:0.2mm;}
+    #aggregateThermalReceipt .fmk-bill-paper,#aggregateThermalReceipt .fmk-bill-voucher,#aggregateThermalReceipt .fmk-bill-voucher *{background:#ffffff!important;background-color:#ffffff!important;color:#000000!important;border-color:#000000!important;}
+    #aggregateThermalReceipt .fmk-bill-paper{padding:0!important;}
+    #aggregateThermalReceipt .fmk-bill-voucher{border:1.5px solid #000000!important;border-radius:4px!important;}
+    #aggregateThermalReceipt .fmk-bv-head{border-bottom:1.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-pill{border:1px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-party,#aggregateThermalReceipt .fmk-bv-billno{border:1px solid #000000!important;border-right:2.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-table-wrap,#aggregateThermalReceipt .fmk-bv-fin-wrap{border:1.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-items thead th{border-bottom:1.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-items tfoot td{border-top:1.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-fin-rem td{border-top:2px solid #000000!important;font-weight:900!important;}
+    #aggregateThermalReceipt .fmk-bv-foot{border-top:1.5px solid #000000!important;}
+    #aggregateThermalReceipt .fmk-bv-icons{display:none!important;}
+    @media print{
+      .fmk-bill-paper,.fmk-bill-voucher,.fmk-bill-voucher *{background:#ffffff!important;background-color:#ffffff!important;color:#000000!important;border-color:#000000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+      .fmk-bill-paper{padding:0!important;}
+      .fmk-bill-voucher{border:1.5px solid #000000!important;border-radius:4px!important;}
+      .fmk-bv-head{border-bottom:1.5px solid #000000!important;}
+      .fmk-bv-pill{border:1px solid #000000!important;}
+      .fmk-bv-party,.fmk-bv-billno{border:1px solid #000000!important;border-right:2.5px solid #000000!important;}
+      .fmk-bv-table-wrap,.fmk-bv-fin-wrap{border:1.5px solid #000000!important;}
+      .fmk-bv-items thead th{border-bottom:1.5px solid #000000!important;}
+      .fmk-bv-items tfoot td{border-top:1.5px solid #000000!important;}
+      .fmk-bv-fin-rem td{border-top:2px solid #000000!important;font-weight:900!important;}
+      .fmk-bv-foot{border-top:1.5px solid #000000!important;}
+      .fmk-bv-icons{display:none!important;}
+    }
+  </style><div class="fmk-bill-voucher">
+    <div class="fmk-bv-head">
+      <div class="fmk-bv-brand" dir="ltr"><span class="fmk-bv-brand-main">FOOTWEAR MATERIALS</span> <span class="fmk-bv-brand-sub">BY HAFIZ</span></div>
+      <div class="fmk-bv-pill">قصور کارخانہ دار بل واؤچر</div>
+    </div>
+    <div class="fmk-bv-body">
+      <div class="fmk-bv-meta">
+        <div class="fmk-bv-party">${esc(partyName)}</div>
+        <div class="fmk-bv-billno"><span>${esc(billNoLabel)}</span>${billNoValue?`<span class="fmk-bv-billno-num" dir="ltr">${esc(billNoValue)}</span>`:''}</div>
+      </div>
+      <div class="fmk-bv-table-wrap">
+        <table class="fmk-bv-items">
+          <colgroup><col style="width:28%"><col style="width:21%"><col style="width:19%"><col style="width:12%"><col style="width:20%"></colgroup>
+          <thead><tr><th>تاریخ</th><th>سامان</th><th>مقدار</th><th>ریٹ</th><th>رقم</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot><tr><td colspan="4" class="fmk-bv-sum-lbl">کل رقم سامان</td><td class="fmk-bv-sum-amt" dir="ltr">${esc(fmkVoucherNum(itemsTotal))}</td></tr></tfoot>
+        </table>
+      </div>
+      <div class="fmk-bv-fin-wrap">
+        <table class="fmk-bv-fin">
+          <tbody>
+            <tr class="fmk-bv-fin-prev"><td class="fmk-bv-fin-lbl">پچھلی رقم</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(pendingAmount))}</td></tr>
+            <tr class="fmk-bv-fin-new"><td class="fmk-bv-fin-lbl">نئے بل کی رقم</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(newBillAmount))}</td></tr>
+            ${extraHtml}
+            <tr class="fmk-bv-fin-total"><td class="fmk-bv-fin-lbl">ٹوٹل رقم</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(grandTotal))}</td></tr>
+            <tr class="fmk-bv-fin-paid"><td class="fmk-bv-fin-lbl">ادا شدہ رقم</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(paidAmount))}</td></tr>
+            <tr class="fmk-bv-fin-rem"><td class="fmk-bv-fin-lbl">بقایا</td><td class="fmk-bv-fin-val">${esc(fmkVoucherMoney(remainingBalance))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="fmk-bv-foot">
+      <span class="fmk-bv-thanks">آپ کے اعتماد کا شکریہ</span>
+      <span class="fmk-bv-contact" dir="ltr"><span class="fmk-bv-icons"><img class="fmk-bv-ico" src="${phoneIcon}" alt=""><img class="fmk-bv-ico" src="${waIcon}" alt=""></span><span class="fmk-bv-phone">03036592255</span></span>
+    </div>
+  </div></div>`;
+}
 function supplierProductionBillHtml(bill){
   const totals=supplierProductionBillTotals(bill);
   const supplier=supplierProductionBillWorker(bill.supplierId);
   const index=(settings.shoeSoleSuppliers||[]).indexOf(supplier);
   const linkedIds=Array.isArray(bill.sourceRecordIds)?new Set(bill.sourceRecordIds.map(String)):null;
-  const start=new Date((bill.periodFrom||upperLocalDateKey(getUpperWorkWeekRange(new Date(bill.date)).start))+'T00:00:00');
-  const last=new Date((bill.periodTo||upperLocalDateKey(new Date(getUpperWorkWeekRange(new Date(bill.date)).end.getTime()-86400000)))+'T00:00:00');
-  const through=new Date(last);through.setHours(24,0,0,0);
   const purchases=(supplier?.purchases||[]).filter(p=>{
-    const d=new Date(p.date),qty=Number(p.atoms??p.items??p.boxes);
+    const qty=Number(p.atoms??p.items??p.boxes);
     if(!p.id||!Number.isFinite(qty)||qty<=0||p.deletedAt||p.deleted===true||p.voided)return false;
-    return linkedIds?linkedIds.has(String(p.id)):(d>=start&&d<through);
+    return linkedIds?linkedIds.has(String(p.id)):false;
+  }).slice().sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const rateByKey=new Map(),rateByArticle=new Map();
+  (bill.lines||[]).forEach(l=>{
+    const key=JSON.stringify([String(l.articleId||''),String(l.unit||'')]);
+    if(!rateByKey.has(key))rateByKey.set(key,Number(l.rate)||0);
+    if(!rateByArticle.has(String(l.articleId||'')))rateByArticle.set(String(l.articleId||''),Number(l.rate)||0);
   });
-  const dayMap=new Map();
-  purchases.forEach(p=>{
-    const d=new Date(p.date),key=shoeSoleReportDateKey(d);
-    if(!key)return;
-    let day=dayMap.get(key);
-    if(!day){const dayDate=new Date(d);dayDate.setHours(0,0,0,0);day={date:dayDate,rows:[]};dayMap.set(key,day);}
-    day.rows.push(p);
+  const purchaseRows=purchases.map(p=>{
+    const product=(supplier?.products||[]).find(a=>String(a.id)===String(p.productId));
+    const unit=fmkUnit(p);
+    const qty=Number(p.atoms??p.items??p.boxes)||0;
+    const rawRate=p.ratePerUnit;
+    const matchedRate=rateByKey.has(JSON.stringify([String(p.productId||''),unit]))
+      ?rateByKey.get(JSON.stringify([String(p.productId||''),unit]))
+      :(Number.isFinite(Number(rawRate))&&rawRate!==''&&rawRate!==null&&rawRate!==undefined)
+        ?Number(rawRate)
+        :(rateByArticle.has(String(p.productId||''))?rateByArticle.get(String(p.productId||'')):(Number(product?.ratePerUnit)||0));
+    const amountCents=Math.round(qty*matchedRate*100);
+    return {date:p.date,name:p.productName||product?.name||'Material',qty,unit,rate:matchedRate,amount:amountCents/100,amountCents};
   });
-  const days=[...dayMap.values()].sort((a,b)=>a.date-b.date);
-  const monthRange=days.length?fmkCompactDateRange(days[0].date,days[days.length-1].date):fmkCompactDateRange(start,last);
-  const supplierUrdu=supplier?fmkSupplierUrduName(shoeSoleSupplierDisplayName(supplier,index)):fmkSupplierUrduName(bill.supplierName);
-  const daysHtml=days.map(day=>'<tr><td dir="rtl">'+esc(day.date.toLocaleDateString('ur-PK',{weekday:'long'})+'، '+day.date.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'}))+'</td><td>'+esc(fmkTotals(day.rows))+'</td></tr>').join('')||'<tr><td colspan="2">کوئی وصولی نہیں</td></tr>';
-  const totalItems=fmkTotals(purchases);
-  const receivedArticles=(bill.lines||[]).map(l=>({name:l.articleName,qty:l.qty,unit:l.unit,rate:l.rate,amount:l.amount}));
-  const moneyRow=(label,value,remaining=false)=>'<tr'+(remaining?' class="um-remaining"':'')+'><td>'+esc(label)+'</td><td>'+esc(value==null?'محفوظ نہیں':upperMoney(value))+'</td></tr>';
-  const moneyHtml='<div class="um-frame"><table class="um-money"><colgroup><col style="width:58%"><col style="width:42%"></colgroup><tbody>'+
-    moneyRow('پچھلی رقم',totals.pendingAmount)+
-    moneyRow('اس ہفتے کی رقم',totals.weeklyTotal)+
-    (totals.extraBalanceAmount>0?moneyRow('اضافی رقم',totals.extraBalanceAmount)+(String(bill.extraBalanceNote||'').trim()?'<tr><td colspan="2" style="height:auto;padding:1mm 2mm;font-size:3mm;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;">'+esc(bill.extraBalanceNote)+'</td></tr>':''):'')+
-    moneyRow('ٹوٹل رقم',totals.grandTotal)+
-    moneyRow('ادا شدہ رقم',bill.paidAmount)+
-    moneyRow('بقایا',bill.remainingBalance,true)+
-    '</tbody></table></div>';
-  return fmkUnifiedVoucherHtml({
-    titleEn:'FOOTWEAR MATERIALS KASUR WEEKLY VOUCHER',
-    monthRange,
-    supplierUrdu,
-    stampDate:new Date(bill.date),
-    currentTime:fmtTime(new Date(bill.date)),
-    daysHtml,
-    totalItems,
-    articles:receivedArticles,
-    moneyHtml,
-    voucherNo:String(bill.voucherNo),
+  const weeklyCents=Math.round((Number(totals.weeklyTotal)||0)*100);
+  const purchaseSumCents=purchaseRows.reduce((sum,r)=>sum+r.amountCents,0);
+  const items=(purchaseRows.length&&purchaseSumCents===weeklyCents)
+    ?purchaseRows
+    :(bill.lines||[]).map(l=>({date:bill.date,name:l.articleName,qty:l.qty,unit:l.unit,rate:l.rate,amount:l.amount}));
+  const partyName=supplier?fmkSupplierUrduName(shoeSoleSupplierDisplayName(supplier,index)):fmkSupplierUrduName(bill.supplierName);
+  const billNoValue=bill.voucherNo!==undefined&&bill.voucherNo!==null&&String(bill.voucherNo).trim()!==''?String(bill.voucherNo).padStart(4,'0'):'';
+  return fmkBillVoucherHtml({
+    partyName,
+    billNoLabel:'بل نمبر',
+    billNoValue,
+    items,
+    itemsTotal:totals.weeklyTotal,
+    pendingAmount:totals.pendingAmount,
+    newBillAmount:totals.weeklyTotal,
+    extraBalanceAmount:totals.extraBalanceAmount,
+    extraBalanceNote:bill.extraBalanceNote||'',
+    grandTotal:totals.grandTotal,
+    paidAmount:bill.paidAmount,
+    remainingBalance:bill.remainingBalance,
     paperId:'fmk_supplierBillPrintArea'
   });
 }
