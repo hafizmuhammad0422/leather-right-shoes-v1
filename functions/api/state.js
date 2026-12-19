@@ -43,7 +43,7 @@ function isPlainObject(value) {
 
 const RUNTIME_DATASETS = DATASETS.filter((name) => name !== "backups");
 const SETTINGS_ROOTS = [
-  "shoesPressManProduction", "shoesLaminationShopsProduction", "shoesLaserManProduction", "shoesLabelManProduction", "homeLaserAndStitchManProduction", "wholeFactoryMaterials", "supplierProductionBilling",
+  "shoesPressManProduction", "shoesLaminationShopsProduction", "shoesLaserManProduction", "shoesLabelManProduction", "homeLaserAndStitchManProduction", "wholeFactoryMaterials", "footwearMaterialsKasur", "supplierProductionBilling",
   "upperArticles", "upperMaterials", "upperDistributions", "nextUpperVoucherNo",
   "upperPendingRecords", "upperManualPendingResets", "upperWeeklyLabourRecords", "productionKharchaAdjustments", "nextBillNo",
   "batamMansProduction", "batamMansProductionArticles", "batamMansProductionMaterials",
@@ -117,7 +117,7 @@ async function savePartialState({ env, request }, body) {
       (sectionsMode && name === 'settings') ||
       (name === 'settings' ? !isPlainObject(updates[name]) : !Array.isArray(updates[name]))) ||
       roots.some(root => !SETTINGS_ROOTS.includes(root) ||
-        (['shoesPressManProduction', 'shoesLaminationShopsProduction', 'shoesLaserManProduction', 'shoesLabelManProduction', 'homeLaserAndStitchManProduction', 'wholeFactoryMaterials', 'supplierProductionBilling', 'gasSupplier', 'gasSupplierBillAccount', 'shoeBoxReceiveVoucherFields', 'factorySale'].includes(root)
+        (['shoesPressManProduction', 'shoesLaminationShopsProduction', 'shoesLaserManProduction', 'shoesLabelManProduction', 'homeLaserAndStitchManProduction', 'wholeFactoryMaterials', 'footwearMaterialsKasur', 'supplierProductionBilling', 'gasSupplier', 'gasSupplierBillAccount', 'shoeBoxReceiveVoucherFields', 'factorySale'].includes(root)
           ? !isPlainObject(body.set[root]) : (root.startsWith('next') || root === 'gasSupplierBillNextVoucherNo')
           ? !Number.isSafeInteger(body.set[root]) || body.set[root] < 0 : !Array.isArray(body.set[root]))) ||
       expected.some(key => !(RUNTIME_DATASETS.includes(key) ||

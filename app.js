@@ -13,6 +13,7 @@ const DB_KEYS = {settings:'fac_settings_en', materials:'fac_materials_en', worke
 const NAV_KEYS = [
   ['todayFactorySummary','','Today Factory Summary'],
   ['wholeFactoryMaterials','📦','Whole Factory Materials'],
+  ['footwearMaterialsKasur','📦','Footwear Materials Kasur'],
   ['shoesPressMan','&#128230;','Shoes Press Man & Stitch Man'],
   ['dashboard','📊','Dashboard'],
   ['materials','📦','Materials / Stock'],
@@ -136,7 +137,7 @@ function hasUnsavedCloudChanges(){
   return cloudSavedRevision < cloudChangeRevision;
 }
 
-const CLOUD_SETTINGS_ROOTS=["shoesPressManProduction","shoesLaminationShopsProduction","shoesLaserManProduction","shoesLabelManProduction","homeLaserAndStitchManProduction","wholeFactoryMaterials","supplierProductionBilling","upperArticles","upperMaterials","upperDistributions","nextUpperVoucherNo","upperPendingRecords","upperManualPendingResets","upperWeeklyLabourRecords","productionKharchaAdjustments","nextBillNo","batamMansProduction","batamMansProductionArticles","batamMansProductionMaterials","batamMansProductionVouchers","batamMansMaterialDistributions","batamMansExpenses","batamMansPendingRecords","nextBatamMansVoucherNo","batamMansVerificationSlips","nextBatamMansSlipNo","finishedMansProduction","finishedMansProductionArticles","finishedMansProductionMaterials","finishedMansProductionVouchers","finishedMansMaterialDistributions","finishedMansExpenses","finishedMansPendingRecords","nextFinishedMansVoucherNo","finishedMansVerificationSlips","nextFinishedMansSlipNo","gasSupplier","gasSupplierWeeks","gasPayments","gasExtraBalances","gasSupplierBills","gasSupplierBillAccount","gasSupplierBilledExtraBalanceIds","gasSupplierBillNextVoucherNo","nextGasVoucherNo","shoeBoxSuppliers","nextShoeBoxReceiveVoucherNo","shoeBoxReceiveVoucherFields","factorySale","manualBills","nextManualBillNo","nextDispatchVoucherNo"];
+const CLOUD_SETTINGS_ROOTS=["shoesPressManProduction","shoesLaminationShopsProduction","shoesLaserManProduction","shoesLabelManProduction","homeLaserAndStitchManProduction","wholeFactoryMaterials","footwearMaterialsKasur","supplierProductionBilling","upperArticles","upperMaterials","upperDistributions","nextUpperVoucherNo","upperPendingRecords","upperManualPendingResets","upperWeeklyLabourRecords","productionKharchaAdjustments","nextBillNo","batamMansProduction","batamMansProductionArticles","batamMansProductionMaterials","batamMansProductionVouchers","batamMansMaterialDistributions","batamMansExpenses","batamMansPendingRecords","nextBatamMansVoucherNo","batamMansVerificationSlips","nextBatamMansSlipNo","finishedMansProduction","finishedMansProductionArticles","finishedMansProductionMaterials","finishedMansProductionVouchers","finishedMansMaterialDistributions","finishedMansExpenses","finishedMansPendingRecords","nextFinishedMansVoucherNo","finishedMansVerificationSlips","nextFinishedMansSlipNo","gasSupplier","gasSupplierWeeks","gasPayments","gasExtraBalances","gasSupplierBills","gasSupplierBillAccount","gasSupplierBilledExtraBalanceIds","gasSupplierBillNextVoucherNo","nextGasVoucherNo","shoeBoxSuppliers","nextShoeBoxReceiveVoucherNo","shoeBoxReceiveVoucherFields","factorySale","manualBills","nextManualBillNo","nextDispatchVoucherNo"];
 const CLOUD_SAVE_SCOPES={
   uiLayout:{datasets:['settings'],sections:[],reads:['settings']},
   worker:{datasets:['workers','auditLog'],sections:[],reads:['settings','workers']},
@@ -148,6 +149,7 @@ const CLOUD_SAVE_SCOPES={
   label:{datasets:[],sections:['shoesLabelManProduction'],reads:['settings']},
   homeLaserStitch:{datasets:[],sections:['homeLaserAndStitchManProduction'],reads:['settings']},
   wholeFactoryMaterials:{datasets:[],sections:['wholeFactoryMaterials'],reads:['settings']},
+  footwearMaterialsKasur:{datasets:[],sections:['footwearMaterialsKasur'],reads:['settings']},
   supplierBill:{datasets:[],sections:['supplierProductionBilling'],reads:['settings','workers']},
   upper:{datasets:['auditLog'],sections:['upperArticles','upperMaterials','upperDistributions','nextUpperVoucherNo','upperPendingRecords','upperManualPendingResets'],reads:['settings','workers']},
   bottom:{datasets:['auditLog'],sections:["batamMansProduction","batamMansProductionArticles","batamMansProductionMaterials","batamMansProductionVouchers","batamMansMaterialDistributions","batamMansExpenses","batamMansPendingRecords","nextBatamMansVoucherNo","batamMansVerificationSlips","nextBatamMansSlipNo"],reads:['settings','workers']},
@@ -1761,6 +1763,7 @@ function getSearchableBoxes(){
   list.push({label:'Shoe Sole Suppliers', run:()=>goto('shoeSoleSuppliers')});
   list.push({label:'Today Factory Summary', run:()=>goto('todayFactorySummary')});
   list.push({label:'Whole Factory Materials', run:()=>goto('wholeFactoryMaterials')});
+  list.push({label:'Footwear Materials Kasur', run:()=>goto('footwearMaterialsKasur')});
   list.push({label:'Settings', run:()=>goto('settings')});
   return list;
 }
@@ -1768,7 +1771,7 @@ function wireDashboardSearch(){
   const input = document.getElementById('dashSearchInput');
   const results = document.getElementById('dashSearchResults');
   if(!input || !results) return;
-  const searchRoutes={Materials:'materials',Workers:'workers',Articles:'articles',Customers:'shopkeepers','New Distribution':'issue','New Article':'articles','New Bill':'bills','Shoe Box Suppliers':'shoeBoxSuppliers','Shoe Sole Suppliers':'shoeSoleSuppliers','Today Factory Summary':'todayFactorySummary','Whole Factory Materials':'wholeFactoryMaterials'};
+  const searchRoutes={Materials:'materials',Workers:'workers',Articles:'articles',Customers:'shopkeepers','New Distribution':'issue','New Article':'articles','New Bill':'bills','Shoe Box Suppliers':'shoeBoxSuppliers','Shoe Sole Suppliers':'shoeSoleSuppliers','Today Factory Summary':'todayFactorySummary','Whole Factory Materials':'wholeFactoryMaterials','Footwear Materials Kasur':'footwearMaterialsKasur'};
   const boxes = getSearchableBoxes().filter(b=>!isRouteDisabled(b.route||searchRoutes[b.label]));
   const renderResults = (q)=>{
     if(!q){ results.style.display='none'; results.innerHTML=''; return; }
@@ -2007,7 +2010,7 @@ function bindMenuDashboardDragDrop(){
 }
 
 const MODULE_CARD_ORDER_STORAGE_KEY='fac_module_card_order_v1';
-const MODULE_CARD_ORDER_KEYS=new Set(['upper','batam','finished','shoeSole','wfm']);
+const MODULE_CARD_ORDER_KEYS=new Set(['upper','batam','finished','shoeSole','wfm','fmk']);
 let modCardDragSuppressUntil=0;
 function isModuleCardDragSuppressed(event){
   return Date.now()<modCardDragSuppressUntil||!!event?.target?.closest?.('[data-mod-drag-grip]');
@@ -2193,7 +2196,7 @@ function sidebarMenuValid(config){
   return routes.size===0&&config.entries.every(e=>e.parent===null||groups.has(e.parent));
 }
 function sidebarMenuLoad(){
-  try{const config=JSON.parse(JSON.stringify(settings.sidebarMenuUi||JSON.parse(localStorage.getItem('fac_sidebar_menu_ui_v1'))));if(config?.version===1&&Array.isArray(config.entries))config.entries=config.entries.filter(e=>!['magziBatavaSupplier','laminationSuppliers','homeLaserMan'].includes(e?.id));if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesMagziDoriBatawaProduction'))config.entries.push({id:'shoesMagziDoriBatawaProduction',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLaminationShops'))config.entries.push({id:'shoesLaminationShops',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLaserMan'))config.entries.push({id:'shoesLaserMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLabelMan'))config.entries.push({id:'shoesLabelMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='homeLaserAndStitchMan'))config.entries.push({id:'homeLaserAndStitchMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesPressMan'))config.entries.push({id:'shoesPressMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='wholeFactoryMaterials'))config.entries.push({id:'wholeFactoryMaterials',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='todayFactorySummary'))config.entries.push({id:'todayFactorySummary',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='factorySale'))config.entries.push({id:'factorySale',kind:'item',label:null,parent:null});if(sidebarMenuValid(config))return config;}catch(e){}
+  try{const config=JSON.parse(JSON.stringify(settings.sidebarMenuUi||JSON.parse(localStorage.getItem('fac_sidebar_menu_ui_v1'))));if(config?.version===1&&Array.isArray(config.entries))config.entries=config.entries.filter(e=>!['magziBatavaSupplier','laminationSuppliers','homeLaserMan'].includes(e?.id));if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesMagziDoriBatawaProduction'))config.entries.push({id:'shoesMagziDoriBatawaProduction',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLaminationShops'))config.entries.push({id:'shoesLaminationShops',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLaserMan'))config.entries.push({id:'shoesLaserMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesLabelMan'))config.entries.push({id:'shoesLabelMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='homeLaserAndStitchMan'))config.entries.push({id:'homeLaserAndStitchMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='shoesPressMan'))config.entries.push({id:'shoesPressMan',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='wholeFactoryMaterials'))config.entries.push({id:'wholeFactoryMaterials',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='footwearMaterialsKasur'))config.entries.push({id:'footwearMaterialsKasur',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='todayFactorySummary'))config.entries.push({id:'todayFactorySummary',kind:'item',label:null,parent:null});if(config?.version===1&&Array.isArray(config.entries)&&!config.entries.some(e=>e?.id==='factorySale'))config.entries.push({id:'factorySale',kind:'item',label:null,parent:null});if(sidebarMenuValid(config))return config;}catch(e){}
   return sidebarMenuDefault();
 }
 async function sidebarMenuSave(config){return saveUiLayoutPreference('sidebarMenuUi',config,'fac_sidebar_menu_ui_v1',sidebarMenuValid);}
@@ -2252,7 +2255,7 @@ document.addEventListener('click',async e=>{
   if(await sidebarMenuSetDisabled(b.dataset.settingsEnableMenu,false)){if(document.getElementById('sidebarMenuEditor'))openSidebarMenuSettings();}else b.disabled=false;
 });
 function renderNav(){
-  const container=document.getElementById('navItems'),config=sidebarMenuLoad(),activePage=factorySaleRoute(currentPage)?'factorySale':wholeFactoryMaterialsRoute(currentPage)?'wholeFactoryMaterials':shoesPressManRoute(currentPage)?'shoesPressMan':homeLaserAndStitchManRoute(currentPage)?'homeLaserAndStitchMan':shoesLabelManRoute(currentPage)?'shoesLabelMan':shoesLaserManRoute(currentPage)?'shoesLaserMan':shoesLaminationShopsRoute(currentPage)?'shoesLaminationShops':workerProductionRoute(currentPage)?(workerCategoryCompareKey(workerProductionRoute(currentPage).category)==='shoes, magzi dori & batawa suppliers'?'shoesMagziDoriBatawaProduction':'distributeUpper'):currentPage;
+  const container=document.getElementById('navItems'),config=sidebarMenuLoad(),activePage=factorySaleRoute(currentPage)?'factorySale':footwearMaterialsKasurRoute(currentPage)?'footwearMaterialsKasur':wholeFactoryMaterialsRoute(currentPage)?'wholeFactoryMaterials':shoesPressManRoute(currentPage)?'shoesPressMan':homeLaserAndStitchManRoute(currentPage)?'homeLaserAndStitchMan':shoesLabelManRoute(currentPage)?'shoesLabelMan':shoesLaserManRoute(currentPage)?'shoesLaserMan':shoesLaminationShopsRoute(currentPage)?'shoesLaminationShops':workerProductionRoute(currentPage)?(workerCategoryCompareKey(workerProductionRoute(currentPage).category)==='shoes, magzi dori & batawa suppliers'?'shoesMagziDoriBatawaProduction':'distributeUpper'):currentPage;
   const itemHtml=e=>{if(e.disabled===true)return '';const route=NAV_KEYS.find(([id])=>id===e.id);return '<button class="nav-item" data-page="'+e.id+'">'+route[1]+' '+(e.label===null&&!(settings.navLabels&&settings.navLabels[e.id])?'<span data-i18n="'+factoryI18n.keyFor(route[2])+'">'+esc(route[2])+'</span>':esc(e.label===null?navLabel(e.id):e.label))+'</button>';};
   container.innerHTML=config.entries.filter(e=>e.parent===null).map(e=>{
     if(e.kind==='item')return itemHtml(e);
@@ -13316,8 +13319,17 @@ function factorySaleRender(){
  }
  updateTopbar();applyWallpaper();renderNav();document.getElementById('mainArea').innerHTML=factorySaleModule.renderPage(currentPage);attachPageHandlers();wireDashboardSearch();document.body.classList.remove('upper-mans-production-active');
 }
+function footwearMaterialsKasurRoute(page){return typeof footwearMaterialsKasurModule!=='undefined'?footwearMaterialsKasurModule.route(page):['footwearMaterialsKasur','footwearMaterialsKasurToday','footwearMaterialsKasurSupplierDetail','footwearMaterialsKasurReceiveDetail','footwearMaterialsKasurSupplier1','footwearMaterialsKasurSupplier2','footwearMaterialsKasurReceive1','footwearMaterialsKasurReceive2'].includes(page);}
+function footwearMaterialsKasurRender(){
+ if(typeof footwearMaterialsKasurModule==='undefined'){
+  if(document.querySelector('script[data-footwear-materials-kasur-loader]'))return;
+  const script=document.createElement('script');script.src='./footwear-materials-kasur.js';script.dataset.footwearMaterialsKasurLoader='true';script.onload=()=>{if(typeof footwearMaterialsKasurModule!=='undefined')render();};script.onerror=()=>{script.remove();console.error('Footwear Materials Kasur module could not be loaded.');};document.head.appendChild(script);return;
+ }
+ updateTopbar();applyWallpaper();renderNav();document.getElementById('mainArea').innerHTML=footwearMaterialsKasurModule.renderPage(currentPage);footwearMaterialsKasurModule.bind();document.body.classList.remove('upper-mans-production-active');
+}
 function render(){
   if(factorySaleRoute(currentPage)){factorySaleRender();return;}
+  if(footwearMaterialsKasurRoute(currentPage)){footwearMaterialsKasurRender();return;}
   if(wholeFactoryMaterialsRoute(currentPage)){wholeFactoryMaterialsRender();return;}
   if(shoesPressManRoute(currentPage)){shoesPressManRender();return;}
   if(homeLaserAndStitchManRoute(currentPage)){homeLaserAndStitchManRender();return;}
@@ -19664,6 +19676,7 @@ function voucherEntityUrduLookup(rawText){
       settings.upperArticles,settings.upperMaterials,
       settings.shoeSoleSuppliers,settings.shoeBoxSuppliers,settings.gasSuppliers,
       settings.wholeFactoryMaterials?.shoeSoleSuppliers,
+      settings.footwearMaterialsKasur?.shoeSoleSuppliers,
       settings.shoesPressManProduction?.workers,settings.shoesPressManProduction?.upperArticles,
       settings.shoesLaminationShopsProduction?.workers,settings.shoesLaminationShopsProduction?.upperArticles,
       settings.shoesLaserManProduction?.workers,settings.shoesLaserManProduction?.upperArticles,
@@ -19698,6 +19711,11 @@ function productionWeeklyUrduText(value,isName=false){
     'whole factory material suppliers monthly voucher':'تمام فیکٹری مٹیریل سپلائرز ماہانہ واؤچر',
     'whole factory materials weekly voucher':'تمام فیکٹری مٹیریل ہفتہ وار واؤچر',
     'whole factory materials receive voucher':'تمام فیکٹری مٹیریل وصولی واؤچر',
+    'footwear materials kasur suppliers unbilled voucher':'فٹ ویئر مٹیریلز قصور سپلائرز وصولی واؤچر',
+    'footwear materials kasur suppliers weekly voucher':'فٹ ویئر مٹیریلز قصور سپلائرز ہفتہ وار واؤچر',
+    'footwear materials kasur suppliers monthly voucher':'فٹ ویئر مٹیریلز قصور سپلائرز ماہانہ واؤچر',
+    'footwear materials kasur weekly voucher':'فٹ ویئر مٹیریلز قصور ہفتہ وار واؤچر',
+    'footwear materials kasur receive voucher':'فٹ ویئر مٹیریلز قصور وصولی واؤچر',
     'sole supplier unbilled voucher':'سول سپلائر وصولی واؤچر',
     'sole supplier receive voucher':'سول سپلائر وصولی واؤچر',
     'sole supplier weekly voucher':'سول سپلائر ہفتہ وار واؤچر',
@@ -19714,7 +19732,7 @@ function productionWeeklyUrduText(value,isName=false){
     'OPENING AMOUNT':'پچھلی رقم','Opening Amount':'پچھلی رقم','Pending Amount':'پچھلی رقم','GRAND TOTAL':'ٹوٹل رقم','Grand Total':'ٹوٹل رقم','PAID AMOUNT':'ادا شدہ رقم','Paid Amount':'ادا شدہ رقم','EXTRA BALANCE':'اضافی رقم','Extra Balance':'اضافی رقم',
     'UNIT MISSING — REVIEW':'اکائی نامعلوم — جائزہ ضروری','Day':'دن','Date':'تاریخ','Time':'وقت','Voucher':'واؤچر','Note':'نوٹ','Holiday':'چھٹی','Total':'ٹوٹل',
     'Saturday':'ہفتہ','Sunday':'اتوار','Monday':'پیر','Tuesday':'منگل','Wednesday':'بدھ','Thursday':'جمعرات','Friday':'جمعہ',
-    'For Contact Dial 03226574565':'رابطے کے لیے ڈائل کریں 03226574565','* Totals incomplete: saved labour rate missing.':'* محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہے۔'
+    'For Contact Dial 03226574565':'رابطے کے لیے ڈائل کریں 03226574565','For Contact Dial 03036592255':'رابطے کے لیے ڈائل کریں 03036592255','* Totals incomplete: saved labour rate missing.':'* محفوظ اجرت موجود نہیں، ٹوٹل نامکمل ہے۔'
   };
   if(Object.prototype.hasOwnProperty.call(labels,trimmed))return text.replace(trimmed,labels[trimmed]);
   const words={
@@ -29438,6 +29456,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   if(currentPage==='tfsFlexibleItemVerification')bindTfsFlexibleItemVerification();
   if(currentPage==='tfsMoza8814Verification')bindTfsMoza8814Verification();
   if(currentPage==='tfsPumpiKidsSetVerification')bindTfsPumpiKidsSetVerification();
+  if(footwearMaterialsKasurRoute(currentPage)){if(typeof footwearMaterialsKasurModule!=='undefined')footwearMaterialsKasurModule.bind();return;}
   if(wholeFactoryMaterialsRoute(currentPage)){wholeFactoryMaterialsModule.bind();return;}
   if(shoesPressManRoute(currentPage)){shoesPressManBind();return;}
   if(homeLaserAndStitchManRoute(currentPage)){homeLaserAndStitchManBind();return;}

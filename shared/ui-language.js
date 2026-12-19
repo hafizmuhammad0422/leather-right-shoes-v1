@@ -21,7 +21,7 @@
     'custom name':'اپنی پسند کا نام','Save Section Names':'حصوں کے نام محفوظ کریں'
   }};
   const common={
-    'Today Factory Summary':'آج کی فیکٹری کا خلاصہ','Whole Factory Materials':'پوری فیکٹری کا مواد',
+    'Today Factory Summary':'آج کی فیکٹری کا خلاصہ','Whole Factory Materials':'پوری فیکٹری کا مواد','Footwear Materials Kasur':'فٹ ویئر مٹیریلز قصور',
     'Shoes Press Man & Stitch Man':'جوتوں کے پریس مین اور سلائی مین','Dashboard':'ڈیش بورڈ',
     'Materials / Stock':'مواد / اسٹاک','Workers':'کاریگر','Upper Mans Production':'اپر مین کی پیداوار',
     'Batam Mans Production':'باٹم مین کی پیداوار','Finished Man Production':'فنش مین کی پیداوار',
