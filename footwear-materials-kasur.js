@@ -26,14 +26,53 @@ function normalizeFmkProfitExpenses(){
 function getFmkProfitExpenses(){
   return Array.isArray(settings.profitExpenses)?settings.profitExpenses:[];
 }
-let fmkProfitFilter=null;
+function normalizeFmkMaterialsCatalog(){
+  if(!Array.isArray(settings.materialsCatalog)) settings.materialsCatalog=[];
+  return settings.materialsCatalog;
+}
+function getFmkMaterialsCatalog(){
+  return Array.isArray(settings.materialsCatalog)?settings.materialsCatalog:[];
+}
+function fmkAllMaterials(){
+  const map=new Map();
+  getFmkMaterialsCatalog().forEach(m=>{if(m&&m.id)map.set(String(m.id),m);});
+  getShoeSoleSuppliers().forEach(s=>(s.products||[]).forEach(p=>{if(p&&p.id&&!map.has(String(p.id)))map.set(String(p.id),p);}));
+  return [...map.values()];
+}
+function fmkSupplierDefaultIds(supplier){
+  return Array.isArray(supplier?.defaultMaterialIds)?supplier.defaultMaterialIds.map(String):[];
+}
+function fmkSupplierMaterials(supplier){
+  const map=new Map();
+  getFmkMaterialsCatalog().forEach(m=>{if(m&&m.id)map.set(String(m.id),m);});
+  (supplier?.products||[]).forEach(p=>{if(p&&p.id&&!map.has(String(p.id)))map.set(String(p.id),p);});
+  const defaults=new Set(fmkSupplierDefaultIds(supplier));
+  return [...map.values()].sort((a,b)=>Number(defaults.has(String(b.id)))-Number(defaults.has(String(a.id))));
+}
+function fmkFindMaterial(supplier,productId){
+  const id=String(productId||'');
+  if(!id)return null;
+  const cat=getFmkMaterialsCatalog().find(m=>String(m.id)===id);
+  if(cat)return cat;
+  const own=(supplier?.products||[]).find(p=>String(p.id)===id);
+  if(own)return own;
+  for(const s of getShoeSoleSuppliers()){
+    const found=(s.products||[]).find(p=>String(p.id)===id);
+    if(found)return found;
+  }
+  return null;
+}
+function fmkIsCatalogMaterial(productId){
+  return getFmkMaterialsCatalog().some(m=>String(m.id)===String(productId||''));
+}
+let fmkProfitFilter=null,fmkEditingCatalogId='';
 function load(){if(writeDepth)return;settings=JSON.parse(JSON.stringify(footwearMaterialsKasurServices.read()||footwearMaterialsKasurServices.common()));normalizeShoeSoleSuppliers();normalizeShoeSoleReceiveVoucherFields();}
 function persistAll(){footwearMaterialsKasurServices.publish(JSON.parse(JSON.stringify(settings)));return footwearMaterialsKasurServices.persist();}
 function saveDB(){return persistAll();}
 async function saveCriticalCloudState(){const previous=footwearMaterialsKasurServices.read(),existed=footwearMaterialsKasurServices.exists();writeDepth++;footwearMaterialsKasurServices.publish(JSON.parse(JSON.stringify(settings)));try{const ok=await footwearMaterialsKasurServices.critical();if(!ok)footwearMaterialsKasurServices.restore(previous,existed);return ok;}catch(error){footwearMaterialsKasurServices.restore(previous,existed);throw error;}finally{writeDepth--;}}
 function reconcileCloudAfterCriticalRollback(){return footwearMaterialsKasurServices.reconcile();}
 function goto(...args){return footwearMaterialsKasurServices.navigate(...args);}function render(){return footwearMaterialsKasurServices.render();}function goBack(){return footwearMaterialsKasurServices.back();}
-const FMK_CSS="<style id=\"fmk-supplier-dynamic-layout\">\n@media screen{\n  body:has(.fmk-supplier-page) #topFactoryName{color:var(--ink);}\n  .fmk-supplier-page{min-width:0;}\n  .fmk-supplier-page .card{padding:10px!important;margin:0 0 8px!important;}\n  .fmk-supplier-page h3{font-size:15px;margin:0 0 8px;}\n  .fmk-supplier-page .fmk-supplier-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}\n  .fmk-supplier-page .fmk-supplier-actions h3{margin:0;}\n  .fmk-supplier-page .btn{min-height:32px;padding:5px 9px;font-size:11px;}\n  .fmk-supplier-page .fmk-supplier-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;}\n  .fmk-supplier-page .fmk-supplier-grid>.empty{grid-column:1/-1;}\n  .fmk-supplier-page .fmk-supplier-card{min-width:0;min-height:88px;padding:7px 4px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;font-family:inherit;}\n  .fmk-supplier-page .fmk-supplier-card.selected{border-color:var(--brass);background:#fdf1de;}\n  .fmk-supplier-page .fmk-supplier-card:has(>.fmk-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:#16a34a;color:#064e3b;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 6px rgba(22,163,74,.14);}\n  .fmk-supplier-page .fmk-supplier-card.selected:has(>.fmk-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:var(--brass);box-shadow:0 0 0 2px rgba(184,134,11,.38),0 4px 10px rgba(22,163,74,.18);}\n  .fmk-supplier-page .fmk-supplier-card strong{font-size:11px;max-width:100%;overflow-wrap:anywhere;}\n  .fmk-supplier-page .fmk-supplier-card span{font-size:10px;}\n  .fmk-supplier-page .fmk-supplier-completed{background:#15803d;color:#fff;font-weight:800;padding:1px 7px;border-radius:999px;font-size:9px!important;line-height:1.35;}\n  .fmk-supplier-page .fmk-entry-heading{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:7px;}\n  .fmk-supplier-page .fmk-entry-heading h3{margin:0;}\n  .fmk-supplier-page .fmk-receive-entry{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(0,2fr) minmax(90px,1fr) auto;gap:7px;align-items:end;}\n  .fmk-supplier-page .fmk-receive-entry label{display:block;font-size:11px;margin:0 0 3px;}\n  .fmk-supplier-page .fmk-receive-entry input,.fmk-supplier-page .fmk-receive-entry select{height:34px;padding:5px 7px;font-size:12px;}\n  .fmk-supplier-page .fmk-entry-hint{font-size:12px;margin-top:7px;}\n  .fmk-supplier-page .fmk-receive-today{overflow-x:auto;}\n  .fmk-supplier-page .fmk-receive-today table{min-width:660px!important;table-layout:auto!important;}\n  .fmk-supplier-page .fmk-receive-today th,.fmk-supplier-page .fmk-receive-today td{padding:5px 6px;font-size:11px;}\n  .fmk-supplier-page .fmk-profit-summary-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:8px;}\n  .fmk-supplier-page .fmk-profit-summary-grid>.card{min-width:0;}\n  @media(max-width:1100px){.fmk-supplier-page .fmk-supplier-grid{grid-template-columns:repeat(5,minmax(0,1fr));}}\n  @media(max-width:900px){.fmk-supplier-page .fmk-profit-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}\n  @media(max-width:700px){\n    .fmk-supplier-page .fmk-profit-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}\n    .fmk-supplier-page .fmk-supplier-grid{grid-template-columns:repeat(2,minmax(0,1fr));}\n    .fmk-supplier-page .fmk-receive-entry{grid-template-columns:1fr;}\n    .fmk-supplier-page .fmk-receive-entry input,.fmk-supplier-page .fmk-receive-entry select{height:42px;font-size:16px;}\n    .fmk-supplier-page .btn{min-height:40px;}\n  }\n}\n</style><style>  .fmk-item-cell{font-size:11px;line-height:1.15;text-align:center;border:1px solid var(--line);border-radius:7px;padding:10px 3px;min-height:88px;height:88px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;}.fmk-item-cell span{font-size:10px!important;font-weight:900!important;letter-spacing:.3px;line-height:1.15;}.fmk-item-cell strong{font-size:15px;line-height:1.2;white-space:nowrap;}.fmk-item-opening{background:#f4f1e8;cursor:pointer;}.fmk-item-new{background:#edf5ef;color:#2f6d4f;}.fmk-item-pay{background:#eef4fb;color:#315b86;cursor:pointer;font:inherit;}.fmk-item-remaining{background:#fff7e8;color:#7b5b18;}.fmk-item-advance{background:#f7eef8;color:#74457b;}\n  .fmk-product-list{display:grid;gap:4px;width:100%;}.fmk-product-row{min-width:0;}.fmk-product-row .btn{white-space:nowrap;}.fmk-product-photo img{width:100%;height:100%;object-fit:cover;}\n  @media(max-width:700px){.fmk-product-list{overflow-x:hidden;}.fmk-product-row{grid-template-columns:34px minmax(0,1fr) minmax(48px,.65fr) minmax(72px,.9fr)!important;gap:5px!important;padding:4px!important;}.fmk-product-photo{width:34px!important;height:34px!important;}.fmk-product-row .btn{padding:4px 6px!important;font-size:10px!important;}.fmk-product-row>div:nth-child(2) div:first-child{font-size:12px;}.fmk-product-row>div:nth-child(2) div:last-child,.fmk-product-row>div:nth-child(3) div:last-child,.fmk-product-row>div:nth-child(4) div:last-child{font-size:8px!important;}.fmk-product-row>div:last-child{grid-column:2/-1;justify-content:flex-start!important;}}\n  @media(max-width:430px){.fmk-product-row{grid-template-columns:32px minmax(0,1fr) minmax(55px,.8fr)!important;}.fmk-product-row>div:nth-child(4){grid-column:2/-1;}.fmk-product-row>div:last-child{grid-column:2/-1;}}</style>";
+const FMK_CSS="<style id=\"fmk-supplier-dynamic-layout\">\n@media screen{\n  body:has(.fmk-supplier-page) #topFactoryName{color:var(--ink);}\n  .fmk-supplier-page{min-width:0;}\n  .fmk-supplier-page .card{padding:10px!important;margin:0 0 8px!important;}\n  .fmk-supplier-page h3{font-size:15px;margin:0 0 8px;}\n  .fmk-supplier-page .fmk-supplier-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}\n  .fmk-supplier-page .fmk-supplier-actions h3{margin:0;}\n  .fmk-supplier-page .btn{min-height:32px;padding:5px 9px;font-size:11px;}\n  .fmk-supplier-page .fmk-supplier-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;}\n  .fmk-supplier-page .fmk-supplier-grid>.empty{grid-column:1/-1;}\n  .fmk-supplier-page .fmk-supplier-card{min-width:0;min-height:88px;padding:7px 4px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;font-family:inherit;}\n  .fmk-supplier-page .fmk-supplier-card.selected{border-color:var(--brass);background:#fdf1de;}\n  .fmk-supplier-page .fmk-supplier-card:has(>.fmk-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:#16a34a;color:#064e3b;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 6px rgba(22,163,74,.14);}\n  .fmk-supplier-page .fmk-supplier-card.selected:has(>.fmk-supplier-completed){background:linear-gradient(155deg,#d8fbe8 0%,#b5f3d2 55%,#99ecc6 100%);border-color:var(--brass);box-shadow:0 0 0 2px rgba(184,134,11,.38),0 4px 10px rgba(22,163,74,.18);}\n  .fmk-supplier-page .fmk-supplier-card strong{font-size:11px;max-width:100%;overflow-wrap:anywhere;}\n  .fmk-supplier-page .fmk-supplier-card span{font-size:10px;}\n  .fmk-supplier-page .fmk-supplier-completed{background:#15803d;color:#fff;font-weight:800;padding:1px 7px;border-radius:999px;font-size:9px!important;line-height:1.35;}\n  .fmk-supplier-page .fmk-entry-heading{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:7px;}\n  .fmk-supplier-page .fmk-entry-heading h3{margin:0;}\n  .fmk-supplier-page .fmk-receive-entry{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(0,2fr) minmax(90px,1fr) auto;gap:7px;align-items:end;}\n  .fmk-supplier-page .fmk-receive-entry label{display:block;font-size:11px;margin:0 0 3px;}\n  .fmk-supplier-page .fmk-receive-entry input,.fmk-supplier-page .fmk-receive-entry select{height:34px;padding:5px 7px;font-size:12px;}\n  .fmk-supplier-page .fmk-entry-hint{font-size:12px;margin-top:7px;}\n  .fmk-supplier-page .fmk-receive-today{overflow-x:auto;}\n  .fmk-supplier-page .fmk-receive-today table{min-width:660px!important;table-layout:auto!important;}\n  .fmk-supplier-page .fmk-receive-today th,.fmk-supplier-page .fmk-receive-today td{padding:5px 6px;font-size:11px;}\n  .fmk-supplier-page .fmk-profit-summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:8px;}\n  .fmk-supplier-page .fmk-profit-summary-grid>.card{min-width:0;padding:8px!important;}\n  .fmk-supplier-page .fmk-default-mat-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);}\n  .fmk-supplier-page .fmk-default-mat-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;background:#faf8f3;font-size:11px;}\n  .fmk-supplier-page .fmk-default-mat-chip.is-default{border-color:#16a34a;background:#ecfdf5;}\n  .fmk-supplier-page .fmk-default-mat-chip.is-empty{border-color:#fca5a5;background:#fef2f2;}\n  @media(max-width:1100px){.fmk-supplier-page .fmk-supplier-grid{grid-template-columns:repeat(5,minmax(0,1fr));}}\n  @media(max-width:1000px){.fmk-supplier-page .fmk-profit-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}\n  @media(max-width:700px){\n    .fmk-supplier-page .fmk-profit-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}\n    .fmk-supplier-page .fmk-supplier-grid{grid-template-columns:repeat(2,minmax(0,1fr));}\n    .fmk-supplier-page .fmk-receive-entry{grid-template-columns:1fr;}\n    .fmk-supplier-page .fmk-receive-entry input,.fmk-supplier-page .fmk-receive-entry select{height:42px;font-size:16px;}\n    .fmk-supplier-page .btn{min-height:40px;}\n  }\n}\n</style><style>  .fmk-item-cell{font-size:11px;line-height:1.15;text-align:center;border:1px solid var(--line);border-radius:7px;padding:10px 3px;min-height:88px;height:88px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;}.fmk-item-cell span{font-size:10px!important;font-weight:900!important;letter-spacing:.3px;line-height:1.15;}.fmk-item-cell strong{font-size:15px;line-height:1.2;white-space:nowrap;}.fmk-item-opening{background:#f4f1e8;cursor:pointer;}.fmk-item-new{background:#edf5ef;color:#2f6d4f;}.fmk-item-pay{background:#eef4fb;color:#315b86;cursor:pointer;font:inherit;}.fmk-item-remaining{background:#fff7e8;color:#7b5b18;}.fmk-item-advance{background:#f7eef8;color:#74457b;}\n  .fmk-product-list{display:grid;gap:4px;width:100%;}.fmk-product-row{min-width:0;}.fmk-product-row .btn{white-space:nowrap;}.fmk-product-photo img{width:100%;height:100%;object-fit:cover;}\n  @media(max-width:700px){.fmk-product-list{overflow-x:hidden;}.fmk-product-row{grid-template-columns:34px minmax(0,1fr) minmax(48px,.65fr) minmax(72px,.9fr)!important;gap:5px!important;padding:4px!important;}.fmk-product-photo{width:34px!important;height:34px!important;}.fmk-product-row .btn{padding:4px 6px!important;font-size:10px!important;}.fmk-product-row>div:nth-child(2) div:first-child{font-size:12px;}.fmk-product-row>div:nth-child(2) div:last-child,.fmk-product-row>div:nth-child(3) div:last-child,.fmk-product-row>div:nth-child(4) div:last-child{font-size:8px!important;}.fmk-product-row>div:last-child{grid-column:2/-1;justify-content:flex-start!important;}}\n  @media(max-width:430px){.fmk-product-row{grid-template-columns:32px minmax(0,1fr) minmax(55px,.8fr)!important;}.fmk-product-row>div:nth-child(4){grid-column:2/-1;}.fmk-product-row>div:last-child{grid-column:2/-1;}}</style>";
 const SHOE_SOLE_RECEIVE_VOUCHER_FIELDS = [
   {id:'supplierName',label:'Supplier Name',builtin:true},
   {id:'voucherNo',label:'Voucher Number',builtin:true},
@@ -46,12 +85,12 @@ const SHOE_SOLE_RECEIVE_VOUCHER_FIELDS = [
 ];
 let shoeSoleReportRange=null,supplierProductionBillSaving=false;
 
-function fmkUnit(row){if(row?.unit)return String(row.unit);const product=getShoeSoleSuppliers().flatMap(s=>s.products||[]).find(p=>String(p.id)===String(row?.productId));return shoeSoleProductDisplayUnit(product);}
+function fmkUnit(row){if(row?.unit)return String(row.unit);const product=fmkAllMaterials().find(p=>String(p.id)===String(row?.productId));return shoeSoleProductDisplayUnit(product);}
 function fmkQuantity(row){return shoeSoleQuantityDisplay(row.atoms??row.items??row.boxes)+' '+fmkUnit(row);}
 function fmkTotals(rows){const groups=new Map();rows.forEach(row=>{const unit=fmkUnit(row);groups.set(unit,(groups.get(unit)||0)+(Number(row.atoms??row.items??row.boxes)||0));});return [...groups].map(([unit,qty])=>shoeSoleQuantityDisplay(qty)+' '+unit).join(' / ')||'0';}
 function supplierProductionActiveWorker(){return getShoeSoleSuppliers().find(s=>String(s.id)===String(window.__soleSelectedId))||null;}
 function supplierProductionBillWorker(id){return getShoeSoleSuppliers().find(s=>String(s.id)===String(id))||null;}
-function supplierProductionAssignedArticles(supplier){return supplier?.products||[];}
+function supplierProductionAssignedArticles(supplier){return fmkSupplierMaterials(supplier);}
 
 function normalizeShoeSoleSuppliers(){
   // Dynamic suppliers keep their identities, nested records and live object references.
@@ -159,7 +198,7 @@ function openShoeSoleProductAtomOpeningModal(supplierIndex,productId){
 }
 function openShoeSoleProductAtomPayModal(supplierIndex,productId){
   const supplier=getShoeSoleSuppliers()[supplierIndex];
-  const product=supplier?.products?.find(p=>String(p.id)===String(productId));
+  const product=fmkFindMaterial(supplier,productId);
   if(!supplier||!product)return;
   const b=shoeSoleProductAtomBalanceForSupplier(supplier,product);
   const payable=Math.max(0,b.opening+b.newAtom);
@@ -246,10 +285,14 @@ function shoeSoleTodayRows(supplier,now=new Date()){
 function pageShoeSoleSuppliers(){
   const suppliers=getShoeSoleSuppliers(),index=shoeSoleSelectedIndex(),selected=suppliers[index];
   const now=new Date(),supplierCards=sortCardsByUserOrder(suppliers.map((supplier,i)=>({supplier,i,rows:shoeSoleTodayRows(supplier,now)})),c=>c.supplier.id,'fmk',(a,b)=>Number(b.rows.length>0)-Number(a.rows.length>0)||a.i-b.i),todayTotal=fmkTotals(suppliers.flatMap(s=>shoeSoleTodayRows(s,now)));
+  const selectedMaterials=selected?fmkSupplierMaterials(selected):[];
+  const selectedDefaultSet=new Set(selected?fmkSupplierDefaultIds(selected):[]);
+  const preselectedId=selected?(selectedMaterials.find(m=>selectedDefaultSet.has(String(m.id)))?.id||''):'';
+  const preselectedMat=preselectedId?selectedMaterials.find(m=>String(m.id)===String(preselectedId)):null;
   return `<div class="fmk-supplier-page">
-    <div class="card fmk-supplier-actions"><button class="btn ghost small" id="fmk_soleBack" data-i18n=ui_Back>Back</button><button class="btn ghost small" id="fmk_soleDashboard" data-i18n=ui_Back_20_to_20_Dashboard>Back to Dashboard</button><button class="btn brass small" id="fmk_soleAddSupplier">+ Add Supplier</button><button class="btn brass small" id="fmk_soleAddArticle" ${selected?'':'disabled'}>+ Add Material</button><button class="btn ghost small" id="fmk_soleToday">Today Receive Material <strong>${esc(shoeSoleQuantityDisplay(todayTotal))}</strong></button><button class="btn ghost small" id="fmk_soleProfitCalc">Profit Calculator</button></div>
-    <div class="card"><h3>Select Material Supplier</h3><div class="fmk-supplier-grid" id="fmkSupplierCards">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=fmkTotals(rows);return `<div data-fmk-card-slot="${esc(supplier.id)}" style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="fmk-supplier-card ${i===index?'selected':''}" data-fmk-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(shoeSoleQuantityDisplay(qty))}</span>${rows.length?'<span class="fmk-supplier-completed">Completed</span>':''}</button><button class="btn ghost small" data-fmk-fmk-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Material Supplier to begin.</div>'}</div></div>
-    ${selected?`<div class="card"><div class="fmk-entry-heading"><h3>Receive Material - ${esc(shoeSoleSupplierDisplayName(selected,index))}</h3><button class="btn ghost small" id="fmk_soleSupplierDetails">Supplier Details / History</button></div><div class="fmk-receive-entry"><div><label for="fmk_soleReceiveDate" data-i18n=ui_Date>Date</label><input id="fmk_soleReceiveDate" type="date" value="${shoeSoleReportDateKey()}"></div><div><label for="fmk_soleArticle" data-i18n=ui_Select_20_Material>Select Material</label><select id="fmk_soleArticle"><option value="">Select Material</option>${(selected.products||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} - ${shoeSoleQuantityDisplay(shoeSoleProductStockItems(p))} ${esc(shoeSoleProductDisplayUnit(p))} in stock</option>`).join('')}</select></div><div><label for="fmk_soleQuantity" id="fmk_ReceiveUnitLabel">Quantity / saved unit</label><input id="fmk_soleQuantity" type="number" min="0" step="any" placeholder="Quantity"></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="btn brass" id="fmk_soleReceive">Receive / Save</button><button class="btn ghost" id="fmk_soleLatestReceiving" data-i18n=ui_Latest_20_Receiving>Latest Receiving</button></div></div>${(selected.products||[]).length?'':'<div class="fmk-entry-hint">Add Material for this supplier before receiving.</div>'}</div>`:'<div class="card empty">Select a supplier to receive materials.</div>'}
+    <div class="card fmk-supplier-actions"><button class="btn ghost small" id="fmk_soleBack" data-i18n=ui_Back>Back</button><button class="btn ghost small" id="fmk_soleDashboard" data-i18n=ui_Back_20_to_20_Dashboard>Back to Dashboard</button><button class="btn brass small" id="fmk_soleAddSupplier">+ Add Supplier</button><button class="btn brass small" id="fmk_soleAddArticle">+ Add Material</button><button class="btn ghost small" id="fmk_soleToday">Today Receive Material <strong>${esc(shoeSoleQuantityDisplay(todayTotal))}</strong></button><button class="btn ghost small" id="fmk_soleProfitCalc">Profit Calculator</button></div>
+    <div class="card"><h3>Select Material Supplier</h3><div class="fmk-supplier-grid" id="fmkSupplierCards">${suppliers.length?supplierCards.map(({supplier,i,rows})=>{const qty=fmkTotals(rows),defIds=fmkSupplierDefaultIds(supplier),defNames=defIds.map(id=>fmkFindMaterial(supplier,id)?.name).filter(Boolean);return `<div data-fmk-card-slot="${esc(supplier.id)}" style="min-width:0;display:flex;flex-direction:column;gap:4px;"><button type="button" class="fmk-supplier-card ${i===index?'selected':''}" data-fmk-sole-select="${esc(supplier.id)}" aria-pressed="${i===index}"><strong title="${esc(shoeSoleSupplierDisplayName(supplier,i))}">${esc(shoeSoleSupplierDisplayName(supplier,i))}</strong><span>Today: ${esc(shoeSoleQuantityDisplay(qty))}</span>${defNames.length?`<span style="font-size:9px;color:#15803d;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Default: ${esc(defNames.join(', '))}">✓ ${esc(defNames.join(', '))}</span>`:''}${rows.length?'<span class="fmk-supplier-completed">Completed</span>':''}</button><button class="btn ghost small" data-fmk-fmk-create-bill="${esc(supplier.id)}" data-i18n=ui_Create_20_Bill>Create Bill</button></div>`;}).join(''):'<div class="empty">Add a Material Supplier to begin.</div>'}</div></div>
+    ${selected?`<div class="card"><div class="fmk-entry-heading"><h3>Issue Material - ${esc(shoeSoleSupplierDisplayName(selected,index))}</h3><button class="btn ghost small" id="fmk_soleSupplierDetails">Supplier Details / History</button></div><div class="fmk-receive-entry"><div><label for="fmk_soleReceiveDate" data-i18n=ui_Date>Date</label><input id="fmk_soleReceiveDate" type="date" value="${shoeSoleReportDateKey()}"></div><div><label for="fmk_soleArticle" data-i18n=ui_Select_20_Material>Select Material</label><select id="fmk_soleArticle"><option value="">Select Material</option>${selectedMaterials.map(p=>{const st=shoeSoleProductStockItems(p),isDef=selectedDefaultSet.has(String(p.id));return `<option value="${esc(p.id)}" ${String(p.id)===String(preselectedId)?'selected':''}>${isDef?'★ ':''}${esc(p.name)} - ${shoeSoleQuantityDisplay(st)} ${esc(shoeSoleProductDisplayUnit(p))} in stock${st<=0?' (Out of stock)':''}</option>`;}).join('')}</select></div><div><label for="fmk_soleQuantity" id="fmk_ReceiveUnitLabel">${preselectedMat?`Quantity / ${esc(shoeSoleProductDisplayUnit(preselectedMat))}`:'Quantity / saved unit'}</label><input id="fmk_soleQuantity" type="number" min="0" step="any" placeholder="Quantity"></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button class="btn brass" id="fmk_soleReceive">Issue / Save</button><button class="btn ghost" id="fmk_soleLatestReceiving" data-i18n=ui_Latest_20_Receiving>Latest Receiving</button></div></div>${selectedMaterials.length?`<div class="fmk-default-mat-list"><span style="font-size:11px;font-weight:800;color:var(--muted);align-self:center;">Materials (Tick Default):</span>${selectedMaterials.map(p=>{const st=shoeSoleProductStockItems(p),isDef=selectedDefaultSet.has(String(p.id));return `<span class="fmk-default-mat-chip ${isDef?'is-default':''} ${st<=0?'is-empty':''}"><input type="checkbox" style="width:auto;margin:0;cursor:pointer;" data-fmk-default-mat="${esc(p.id)}" ${isDef?'checked':''} title="Default material for ${esc(shoeSoleSupplierDisplayName(selected,index))}"><button type="button" data-fmk-pick-mat="${esc(p.id)}" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit;font-weight:700;">${esc(p.name)}</button><span style="font-size:10px;color:${st<=0?'#b91c1c':'var(--muted)'};">(${shoeSoleQuantityDisplay(st)} ${esc(shoeSoleProductDisplayUnit(p))})</span></span>`;}).join('')}</div>`:'<div class="fmk-entry-hint">Click <strong>+ Add Material</strong> above to add materials and stock before issuing.</div>'}</div>`:'<div class="card empty">Select a supplier to view materials and issue stock.</div>'}
   </div>`;
 }
 function shoeSoleReportDateKey(date=new Date()){return String(date.getFullYear()).padStart(4,'0')+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')}
@@ -270,22 +313,25 @@ function pageShoeSoleToday(){
 async function saveShoeSoleReceiving(supplierId,productId,atoms,date,notes='',time=date,request={}){
   if(!cloudReady){toast('D1 sync is connecting. Please wait a moment before saving.');return null;}
   if(request.saved||request.saving||window.__fmk_soleReceiveSaving)return null;
-  const supplier=getShoeSoleSuppliers().find(s=>String(s.id)===String(supplierId)),product=supplier?.products?.find(p=>String(p.id)===String(productId));
-  if(!product||!Number.isFinite(atoms)||atoms<=0||!Number.isFinite(new Date(date).getTime())){toast('Select an material and enter a valid positive quantity in the saved material unit.');return null;}
+  const supplier=getShoeSoleSuppliers().find(s=>String(s.id)===String(supplierId)),product=fmkFindMaterial(supplier,productId);
+  if(!supplier||!product||!Number.isFinite(atoms)||atoms<=0||!Number.isFinite(new Date(date).getTime())){toast('Select a material and enter a valid positive quantity in the saved material unit.');return null;}
+  const available=shoeSoleProductStockItems(product);
+  if(available<=0||atoms>available){toast(`Insufficient stock / stock low for ${product.name}: available ${shoeSoleQuantityDisplay(available)} ${shoeSoleProductDisplayUnit(product)}, requested ${shoeSoleQuantityDisplay(atoms)}`);return null;}
   request.saving=true;window.__fmk_soleReceiveSaving=true;
   const before=JSON.stringify(settings);
   try{
     const voucherNo=`RV-${String(settings.nextShoeSoleReceiveVoucherNo||1001).padStart(4,'0')}`;
-    product.stockItems=shoeSoleProductStockItems(product)+atoms;
-    product.stockBoxes=Math.max(0,Number(product.stockBoxes)||0)+atoms;
+    const nextStock=Math.max(0,Math.round((available-atoms)*10000)/10000);
+    product.stockItems=nextStock;
+    product.stockBoxes=nextStock;
     const costSnap=fmkValidCost(product.costPricePerUnit);
-    const purchase={id:uid(),productId:product.id,productName:product.name,unit:shoeSoleProductDisplayUnit(product),ratePerUnit:Number(product.ratePerUnit)||0,...(costSnap!==null?{costPricePerUnit:costSnap}:{}),date,items:atoms,atoms,boxes:atoms,voucherNo,notes,time};
+    const purchase={id:uid(),productId:product.id,productName:product.name,unit:shoeSoleProductDisplayUnit(product),ratePerUnit:Number(product.ratePerUnit)||0,...(costSnap!==null?{costPricePerUnit:costSnap}:{}),stockDirection:'issue',...(fmkIsCatalogMaterial(product.id)?{catalogMaterialId:product.id}:{}),date,items:atoms,atoms,boxes:atoms,voucherNo,notes,time};
     supplier.purchases=supplier.purchases||[];supplier.receiveVouchers=supplier.receiveVouchers||[];
     supplier.purchases.push(purchase);
     supplier.receiveVouchers.push({id:uid(),voucherNo,date,purchaseIds:[String(purchase.id)],notes,createdAt:time});
     settings.nextShoeSoleReceiveVoucherNo=(Number(settings.nextShoeSoleReceiveVoucherNo)||1001)+1;
     persistAll();
-    syncVoucherInBackground('footwearMaterialsKasur', `Material Receiving #${voucherNo}`);
+    syncVoucherInBackground('footwearMaterialsKasur', `Material Issue #${voucherNo}`);
     request.saved=true;
     return {supplierIndex:getShoeSoleSuppliers().findIndex(s=>String(s.id)===String(supplierId)),purchaseId:String(purchase.id),voucherNo};
   }finally{request.saving=false;window.__fmk_soleReceiveSaving=false;}
@@ -295,7 +341,7 @@ function fmkWeeklyVoucherData(supplier,selectedDate=new Date(),mode='monthly'){
     const history=(settings.supplierProductionBilling?.bills||[]).filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(supplier.id));
     const closed=new Set(history.flatMap(b=>b.sourceRecordIds||[]).map(String));
     const rows=(supplier.purchases||[]).filter(p=>{const qty=Number(p.atoms??p.items??p.boxes);return p.id&&p.productId&&!p.deletedAt&&p.deleted!==true&&!p.voided&&Number.isFinite(qty)&&qty>0&&!closed.has(String(p.id));}).map(p=>{
-      const article=(supplier.products||[]).find(a=>String(a.id)===String(p.productId)),savedRate=Number(article?.ratePerUnit),rate=Number.isFinite(savedRate)&&savedRate>=0?savedRate:0,qty=Number(p.atoms??p.items??p.boxes);
+      const article=fmkFindMaterial(supplier,p.productId),savedRate=Number(p.ratePerUnit??article?.ratePerUnit),rate=Number.isFinite(savedRate)&&savedRate>=0?savedRate:0,qty=Number(p.atoms??p.items??p.boxes);
       return {date:new Date(p.date),articleId:p.productId,name:article?.name||p.productName||'Material',unit:fmkUnit(p),atoms:qty,qty,rate,amount:qty*rate};
     });
     const grouped=new Map();rows.forEach(row=>{const key=JSON.stringify([String(row.articleId),row.unit]),total=grouped.get(key)||{...row,qty:0,atoms:0,amount:0};total.qty+=row.qty;total.atoms+=row.qty;total.amount+=row.amount;grouped.set(key,total);});
@@ -308,7 +354,7 @@ function fmkWeeklyVoucherData(supplier,selectedDate=new Date(),mode='monthly'){
   const start=new Date(selectedDate);start.setHours(0,0,0,0);start.setDate(mode==='weekly'?start.getDate()-(start.getDay()+1)%7:1);
   const end=new Date(start);if(mode==='weekly')end.setDate(end.getDate()+6);else end.setMonth(end.getMonth()+1);
   const rows=(supplier.purchases||[]).filter(p=>{const date=new Date(p.date),qty=Number(p.atoms??p.items??p.boxes);return p.id&&p.productId&&!p.deletedAt&&p.deleted!==true&&!p.voided&&Number.isFinite(qty)&&qty>0&&date>=start&&date<end;}).map(p=>{
-    const article=(supplier.products||[]).find(a=>String(a.id)===String(p.productId)),savedRate=Number(article?.ratePerUnit),rate=Number.isFinite(savedRate)&&savedRate>=0?savedRate:0,qty=Number(p.atoms??p.items??p.boxes);
+    const article=fmkFindMaterial(supplier,p.productId),savedRate=Number(p.ratePerUnit??article?.ratePerUnit),rate=Number.isFinite(savedRate)&&savedRate>=0?savedRate:0,qty=Number(p.atoms??p.items??p.boxes);
     return {date:new Date(p.date),articleId:p.productId,name:article?.name||p.productName||'Material',unit:fmkUnit(p),atoms:qty,qty,rate,amount:qty*rate};
   });
   const grouped=new Map();rows.forEach(row=>{const key=JSON.stringify([String(row.articleId),row.unit]),total=grouped.get(key)||{...row,qty:0,atoms:0,amount:0};total.qty+=row.qty;total.atoms+=row.qty;total.amount+=row.amount;grouped.set(key,total);});
@@ -457,7 +503,7 @@ function bindShoeSoleLanding(){
   document.getElementById('fmk_soleBack')?.addEventListener('click',()=>goBack());
   document.getElementById('fmk_soleDashboard')?.addEventListener('click',()=>goto('dashboard'));
   document.getElementById('fmk_soleAddSupplier')?.addEventListener('click',()=>openShoeSoleSupplierModal());
-  document.getElementById('fmk_soleAddArticle')?.addEventListener('click',()=>{const i=shoeSoleSelectedIndex();if(i>=0)openShoeSoleProductModal(i,null);});
+  document.getElementById('fmk_soleAddArticle')?.addEventListener('click',()=>{fmkEditingCatalogId='';goto('footwearMaterialsKasurMaterials');});
   document.getElementById('fmk_soleToday')?.addEventListener('click',()=>{shoeSoleReportRange=null;goto('footwearMaterialsKasurToday');});
   document.getElementById('fmk_soleProfitCalc')?.addEventListener('click',()=>{goto('footwearMaterialsKasurProfit');});
   document.getElementById('fmk_fmk_soleTodayBack')?.addEventListener('click',()=>{shoeSoleReportRange=null;goto('footwearMaterialsKasur');});
@@ -472,7 +518,23 @@ function bindShoeSoleLanding(){
     b.addEventListener('dblclick',event=>{if(isModuleCardDragSuppressed(event))return;event.preventDefault();clearTimeout(timer);openFmkWeeklyVoucher(b.dataset.fmkSoleSelect);});
   });
   bindModuleCardDragDrop(document.getElementById('fmkSupplierCards'),'[data-fmk-card-slot]',el=>el.dataset.fmkCardSlot,'fmk',()=>render());
-  document.getElementById('fmk_soleArticle')?.addEventListener('change',()=>{const supplier=getShoeSoleSuppliers()[shoeSoleSelectedIndex()],product=supplier?.products?.find(p=>String(p.id)===String(document.getElementById('fmk_soleArticle').value));document.getElementById('fmk_ReceiveUnitLabel').textContent='Quantity / '+shoeSoleProductDisplayUnit(product);});
+  document.getElementById('fmk_soleArticle')?.addEventListener('change',()=>{const supplier=getShoeSoleSuppliers()[shoeSoleSelectedIndex()],product=fmkFindMaterial(supplier,document.getElementById('fmk_soleArticle').value);document.getElementById('fmk_ReceiveUnitLabel').textContent='Quantity / '+shoeSoleProductDisplayUnit(product);});
+  document.querySelectorAll('[data-fmk-default-mat]').forEach(cb=>cb.addEventListener('change',()=>{
+    const supplier=getShoeSoleSuppliers()[shoeSoleSelectedIndex()];if(!supplier)return;
+    const matId=String(cb.dataset.fmkDefaultMat||'');if(!matId)return;
+    const set=new Set(fmkSupplierDefaultIds(supplier));
+    if(cb.checked)set.add(matId);else set.delete(matId);
+    supplier.defaultMaterialIds=[...set];
+    persistAll();
+    render();
+  }));
+  document.querySelectorAll('[data-fmk-pick-mat]').forEach(btn=>btn.addEventListener('click',()=>{
+    const sel=document.getElementById('fmk_soleArticle');
+    if(!sel)return;
+    sel.value=String(btn.dataset.fmkPickMat||'');
+    sel.dispatchEvent(new Event('change'));
+    document.getElementById('fmk_soleQuantity')?.focus();
+  }));
   const request={};
   document.getElementById('fmk_soleReceive')?.addEventListener('click',async()=>{
     const supplierId=window.__soleSelectedId,productId=document.getElementById('fmk_soleArticle')?.value,atoms=Number(document.getElementById('fmk_soleQuantity')?.value),now=new Date().toISOString();
@@ -838,11 +900,17 @@ function deleteShoeSoleReceiveVoucher(supplierIndex,voucherId,purchaseIds){
   const voucherNo=voucher?.voucherNo||rows[0].voucherNo||'Receive Voucher';
   if(!confirm(`Delete ${voucherNo}?\n\nAtoms: ${esc(shoeSoleQuantityDisplay(totalAtoms))}\n\nAll stock effects of this voucher will be reversed.`)) return;
   rows.forEach(p=>{
-    const product=(supplier.products||[]).find(x=>String(x.id)===String(p.productId));
+    const product=fmkFindMaterial(supplier,p.productId);
     const atoms=Math.max(0,Number(p.atoms ?? p.items)||0);
     if(product){
-      product.stockItems=Math.max(0,shoeSoleProductStockItems(product)-atoms);
-      product.stockBoxes=Math.max(0,(Number(product.stockBoxes)||0)-Math.max(0,Number(p.boxes)||atoms));
+      if(p.stockDirection==='issue'){
+        const restored=Math.round((shoeSoleProductStockItems(product)+atoms)*10000)/10000;
+        product.stockItems=restored;
+        product.stockBoxes=restored;
+      }else{
+        product.stockItems=Math.max(0,shoeSoleProductStockItems(product)-atoms);
+        product.stockBoxes=Math.max(0,(Number(product.stockBoxes)||0)-Math.max(0,Number(p.boxes)||atoms));
+      }
     }
   });
   const idSet=new Set(finalIds);
@@ -856,14 +924,20 @@ function deleteShoeSoleReceiving(supplierIndex,purchaseId){
   const purchases=Array.isArray(supplier.purchases)?supplier.purchases:[];
   const purchase=purchases.find(p=>String(p.id)===String(purchaseId));
   if(!purchase){toast('Receiving entry not found');return;}
-  const product=(supplier.products||[]).find(p=>String(p.id)===String(purchase.productId));
+  const product=fmkFindMaterial(supplier,purchase.productId);
   const atoms=Math.max(0,Number(purchase.atoms ?? purchase.items)||0);
   const label=`${purchase.productName||product?.name||'Material'} — ${shoeSoleQuantityDisplay(atoms)} ${fmkUnit(purchase)}`;
-  if(!confirm(`Delete this receiving entry?\n\n${label}\n\nStock and receiving effects will be reversed.`)) return;
+  if(!confirm(`Delete this entry?\n\n${label}\n\nStock and supplier effects will be reversed.`)) return;
 
   if(product){
-    product.stockItems=Math.max(0,shoeSoleProductStockItems(product)-atoms);
-    product.stockBoxes=Math.max(0,(Number(product.stockBoxes)||0)-Math.max(0,Number(purchase.boxes)||atoms));
+    if(purchase.stockDirection==='issue'){
+      const restored=Math.round((shoeSoleProductStockItems(product)+atoms)*10000)/10000;
+      product.stockItems=restored;
+      product.stockBoxes=restored;
+    }else{
+      product.stockItems=Math.max(0,shoeSoleProductStockItems(product)-atoms);
+      product.stockBoxes=Math.max(0,(Number(product.stockBoxes)||0)-Math.max(0,Number(purchase.boxes)||atoms));
+    }
   }
   supplier.purchases=purchases.filter(p=>String(p.id)!==String(purchaseId));
 
@@ -996,7 +1070,7 @@ function openShoeSoleProductModal(supplierIndex,productId){
 }
 function openShoeSoleProductActionModal(supplierIndex,productId){
   const supplier=getShoeSoleSuppliers()[supplierIndex];
-  const product=supplier?.products?.find(p=>String(p.id)===String(productId));
+  const product=fmkFindMaterial(supplier,productId);
   if(!supplier||!product) return;
   const b=shoeSoleProductAtomBalanceForSupplier(supplier,product);
   modal(`<h3>${esc(product.name)} — Material Actions</h3>
@@ -1052,7 +1126,7 @@ function openShoeSoleProductCustomFieldModal(supplierIndex,productId,fieldId){
 function openShoeSoleReceiveSession(supplierIndex){
   let supplier=getShoeSoleSuppliers()[supplierIndex];
   if(!supplier) return;
-  let products=Array.isArray(supplier.products)?supplier.products:[];
+  let products=fmkSupplierMaterials(supplier);
   if(!products.length){toast('Add at least one material first');return;}
   const selected={};
   let notes='',saving=false,submitted=false;const supplierId=String(supplier.id);
@@ -1098,6 +1172,8 @@ function openShoeSoleReceiveSession(supplierIndex){
       if(!chosenNow.length){toast('Select at least one material and enter quantity');return;}
       const dateValue=document.getElementById('fmk_rsDate').value;
       if(!dateValue){toast('Select receive date');return;}
+      const lowItem=chosenNow.find(p=>{const req=Math.max(0,Number(selected[String(p.id)].atoms)||0),live=fmkFindMaterial(supplier,p.id)||p,avail=shoeSoleProductStockItems(live);return avail<=0||req>avail;});
+      if(lowItem){const req=Math.max(0,Number(selected[String(lowItem.id)].atoms)||0),live=fmkFindMaterial(supplier,lowItem.id)||lowItem,avail=shoeSoleProductStockItems(live);toast(`Insufficient stock / stock low for ${live.name}: available ${shoeSoleQuantityDisplay(avail)} ${shoeSoleProductDisplayUnit(live)}, requested ${shoeSoleQuantityDisplay(req)}`);return;}
       saving=true;const button=document.getElementById('fmk_rsSave'),entryModal=document.getElementById('modalBg'),before=JSON.stringify(settings);button.disabled=true;if(entryModal)entryModal.inert=true;
       try{
       const now=new Date();
@@ -1108,12 +1184,13 @@ function openShoeSoleReceiveSession(supplierIndex){
       settings.nextShoeSoleReceiveVoucherNo=(Number(settings.nextShoeSoleReceiveVoucherNo)||1001)+1;
       const purchaseIds=[];
       chosenNow.forEach(p=>{
+        const live=fmkFindMaterial(supplier,p.id)||p;
         const atoms=Math.max(0,Number(selected[String(p.id)].atoms)||0);
-        const currentItems=shoeSoleProductStockItems(p);
-        p.stockItems=currentItems+atoms;
-        p.stockBoxes=Math.max(0,Number(p.stockBoxes)||0)+atoms;
-        const costSnap=fmkValidCost(p.costPricePerUnit);
-        const purchase={id:uid(),productId:p.id,productName:p.name,unit:shoeSoleProductDisplayUnit(p),ratePerUnit:Number(p.ratePerUnit)||0,...(costSnap!==null?{costPricePerUnit:costSnap}:{}),date:iso,items:atoms,atoms,boxes:atoms,voucherNo,notes:document.getElementById('fmk_rsNotes').value.trim(),time:iso};
+        const nextStock=Math.max(0,Math.round((shoeSoleProductStockItems(live)-atoms)*10000)/10000);
+        live.stockItems=nextStock;
+        live.stockBoxes=nextStock;
+        const costSnap=fmkValidCost(live.costPricePerUnit);
+        const purchase={id:uid(),productId:live.id,productName:live.name,unit:shoeSoleProductDisplayUnit(live),ratePerUnit:Number(live.ratePerUnit)||0,...(costSnap!==null?{costPricePerUnit:costSnap}:{}),stockDirection:'issue',...(fmkIsCatalogMaterial(live.id)?{catalogMaterialId:live.id}:{}),date:iso,items:atoms,atoms,boxes:atoms,voucherNo,notes:document.getElementById('fmk_rsNotes').value.trim(),time:iso};
         supplier.purchases.push(purchase); purchaseIds.push(String(purchase.id));
       });
       supplier.receiveVouchers=supplier.receiveVouchers||[];
@@ -1136,7 +1213,7 @@ function openShoeSoleReceiveSession(supplierIndex){
 }
 function openShoeSolePurchaseModal(supplierIndex,productId){
   const supplier=getShoeSoleSuppliers()[supplierIndex];
-  const product=supplier?.products?.find(p=>String(p.id)===String(productId));
+  const product=fmkFindMaterial(supplier,productId);
   if(!supplier||!product)return;
 
   modal(`<h3>Receive Material — ${esc(product.name)}</h3>
@@ -1270,7 +1347,7 @@ function supplierProductionReceivedBillData(worker){
  const records=(worker.purchases||[]).filter(record=>{const date=new Date(record.date);return !closed.has(String(record.id))||(date>=start&&date<end&&date.getDay()!==5)||released.has(String(record.id));}),unbilled=(worker.purchases||[]).filter(record=>!closed.has(String(record.id))),present=value=>(typeof value==='number'||typeof value==='string')&&(typeof value!=='string'||value.trim()!==''),name=value=>String(value||'received record');
  const add=(record,articleId,articleName,unit,rate,qty)=>{if(!record.id)throw Error('Missing saved received-record ID for '+name(articleName));if(!unit||!String(unit).trim())throw Error('Missing saved Unit for '+name(articleName));const key=JSON.stringify([String(articleId),unit,rate]),line=lines.get(key)||{articleId:String(articleId),articleName,unit,rate,qty:0};line.qty=line.qty+qty;lines.set(key,line);if(!sourceRecordIds.includes(String(record.id)))sourceRecordIds.push(String(record.id));};
  unbilled.forEach(record=>{const rawQty=record.atoms??record.items??record.boxes;if(!present(rawQty))throw Error('Invalid/missing received quantity for '+name(record.productName));const qty=Number(rawQty);if(!Number.isFinite(qty)||qty<0)throw Error('Invalid/missing received quantity for '+name(record.productName));if(qty===0)return;
-  const article=(worker.products||[]).find(a=>String(a.id)===String(record.productId))||(worker.products||[]).find(a=>record.productName&&a.name&&String(a.name).trim().toLowerCase()===String(record.productName).trim().toLowerCase());
+  const article=fmkFindMaterial(worker,record.productId)||fmkSupplierMaterials(worker).find(a=>record.productName&&a.name&&String(a.name).trim().toLowerCase()===String(record.productName).trim().toLowerCase());
   if(!article&&(!present(record.ratePerUnit)||!Number.isFinite(Number(record.ratePerUnit))||Number(record.ratePerUnit)<0||!present(record.unit)||!String(record.unit).trim()||record.unit==='Unit unavailable'))throw Error('Missing saved article/material: '+name(record.productName));
   const articleId=article?.id||record.productId||record.id,articleName=record.productName||article?.name||'Material';
   const productUnit=article?shoeSoleProductDisplayUnit(article):String(record.unit||''),unit=record.unit==='Custom'?String(record.customUnit||productUnit):String(record.unit||productUnit);
@@ -1573,7 +1650,7 @@ function supplierProductionBillHtml(bill){
     if(!rateByArticle.has(String(l.articleId||'')))rateByArticle.set(String(l.articleId||''),Number(l.rate)||0);
   });
   const purchaseRows=purchases.map(p=>{
-    const product=(supplier?.products||[]).find(a=>String(a.id)===String(p.productId));
+    const product=fmkFindMaterial(supplier,p.productId);
     const unit=fmkUnit(p);
     const qty=Number(p.atoms??p.items??p.boxes)||0;
     const rawRate=p.ratePerUnit;
@@ -1799,6 +1876,26 @@ function fmkProfitData(filter=fmkProfitFilter||{mode:'all',from:'',to:'',supplie
   let supRank=0;
   supplierRanking.forEach(s=>{s.rank=s.hasCost?++supRank:null;});
 
+  const stockMatMap=new Map();
+  getFmkMaterialsCatalog().forEach(m=>{if(m&&m.id)stockMatMap.set(String(m.id),m);});
+  activeSuppliers.forEach(({supplier})=>(supplier.products||[]).forEach(p=>{if(p&&p.id&&!stockMatMap.has(String(p.id)))stockMatMap.set(String(p.id),p);}));
+  let stockCostValueCents=0,stockSaleValueCents=0,stockCostedCount=0,stockMissingCostCount=0;
+  const stockQtyRows=[];
+  stockMatMap.forEach(p=>{
+    const qty=shoeSoleProductStockItems(p);
+    if(!Number.isFinite(qty)||qty<=0)return;
+    stockQtyRows.push({unit:shoeSoleProductDisplayUnit(p),items:qty});
+    const sellRate=Number(p.ratePerUnit)||0;
+    stockSaleValueCents+=Math.round(qty*sellRate*100);
+    const costRate=fmkValidCost(p.costPricePerUnit);
+    if(costRate!==null){
+      stockCostValueCents+=Math.round(qty*costRate*100);
+      stockCostedCount++;
+    }else{
+      stockMissingCostCount++;
+    }
+  });
+
   return {
     validRange,
     suppliers,
@@ -1816,6 +1913,11 @@ function fmkProfitData(filter=fmkProfitFilter||{mode:'all',from:'',to:'',supplie
     missingCostSales:missingCostSalesCents/100,
     costedCount,
     missingCostCount,
+    stockCostValue:stockCostValueCents/100,
+    stockSaleValue:stockSaleValueCents/100,
+    stockQtyText:fmkTotals(stockQtyRows),
+    stockCostedCount,
+    stockMissingCostCount,
     grossProfit:grossProfitCents/100,
     grossMarginPct:fmkSafePct(grossProfitCents,costedSalesCents),
     netMarginPct:fmkSafePct(netProfitCents,costedSalesCents),
@@ -1853,12 +1955,13 @@ function pageFmkProfitCalculator(){
     ${data.validRange?'':'<div class="card" style="border-color:#b91c1c;color:#b91c1c;">Choose valid dates with From Date on or before To Date.</div>'}
     ${data.missingCostCount>0?`<div class="card" style="background:#fffbeb;border-color:#d97706;color:#78350f;font-size:12px;"><strong>Notice:</strong> ${data.missingCostCount} dispatched entr${data.missingCostCount===1?'y':'ies'} (${upperMoney(data.missingCostSales)}) do not have a saved Purchase / Cost Price yet and are excluded from Gross/Net Profit. Click <strong>Set Cost</strong> below to add cost price on any material.</div>`:''}
     <div class="fmk-profit-summary-grid">
-      <div class="card" style="margin:0!important;"><div style="font-size:11px;color:var(--muted);font-weight:700;">Total Sales (Dispatched)</div><div style="font-size:19px;font-weight:900;margin:4px 0;">${upperMoney(data.totalSales)}</div><div style="font-size:11px;color:var(--muted);">Billed: ${upperMoney(data.billedDispatch)} · Unbilled: ${upperMoney(data.unbilledDispatch)}</div></div>
-      <div class="card" style="margin:0!important;"><div style="font-size:11px;color:var(--muted);font-weight:700;">Purchasing Cost (Stock)</div><div style="font-size:19px;font-weight:900;margin:4px 0;">${upperMoney(data.totalPurchaseCost)}</div><div style="font-size:11px;color:var(--muted);">Costed entries: ${data.costedCount}${data.missingCostCount?` · Missing cost: ${data.missingCostCount}`:''}</div></div>
-      <div class="card" style="margin:0!important;"><div style="font-size:11px;color:var(--muted);font-weight:700;">Gross Profit (Costed Items)</div><div style="font-size:19px;font-weight:900;margin:4px 0;color:${grossColor};">${upperMoney(data.grossProfit)}</div><div style="font-size:11px;color:var(--muted);">Sales (${upperMoney(data.costedSales)}) − Cost (${upperMoney(data.totalPurchaseCost)})</div></div>
-      <div class="card" style="margin:0!important;"><div style="font-size:11px;color:var(--muted);font-weight:700;">Total Expenses (Kharcha)</div><div style="font-size:19px;font-weight:900;margin:4px 0;color:#b45309;">${upperMoney(data.totalExpenses)}</div><div style="font-size:11px;color:var(--muted);">${data.expenses.length} expense entr${data.expenses.length===1?'y':'ies'}</div></div>
-      <div class="card" style="margin:0!important;border-color:${netColor};"><div style="font-size:11px;color:var(--muted);font-weight:700;">Net Profit (After Expenses)</div><div style="font-size:20px;font-weight:900;margin:4px 0;color:${netColor};">${upperMoney(data.netProfit)}</div><div style="font-size:11px;color:var(--muted);">Gross Profit − Expenses</div></div>
-      <div class="card" id="fmk_profitRankCard" role="button" tabindex="0" style="margin:0!important;cursor:pointer;border-color:#2563eb;background:#eff6ff;"><div style="font-size:11px;color:#1d4ed8;font-weight:800;display:flex;justify-content:space-between;align-items:center;"><span>Profit % &amp; Ranking</span><span>→</span></div><div style="font-size:19px;font-weight:900;margin:4px 0;color:${data.netMarginPct===null?'var(--muted)':data.netMarginPct>=0?'#15803d':'#b91c1c'};">${esc(fmkFmtPct(data.netMarginPct))}</div><div style="font-size:11px;color:#1e3a8a;">Gross: ${esc(fmkFmtPct(data.grossMarginPct))} · ROI: ${esc(fmkFmtPct(data.roiPct))}${data.materialRanking[0]?.rank===1?` · #1 ${esc(data.materialRanking[0].productName)}`:''}</div></div>
+      <div class="card" style="margin:0!important;"><div style="font-size:10px;color:var(--muted);font-weight:700;">Total Sales</div><div style="font-size:17px;font-weight:900;margin:4px 0;">${upperMoney(data.totalSales)}</div><div style="font-size:10px;color:var(--muted);">Billed: ${upperMoney(data.billedDispatch)} · Unbilled: ${upperMoney(data.unbilledDispatch)}</div></div>
+      <div class="card" style="margin:0!important;"><div style="font-size:10px;color:var(--muted);font-weight:700;">Purchasing Cost</div><div style="font-size:17px;font-weight:900;margin:4px 0;">${upperMoney(data.totalPurchaseCost)}</div><div style="font-size:10px;color:var(--muted);">Costed: ${data.costedCount}${data.missingCostCount?` · No cost: ${data.missingCostCount}`:''}</div></div>
+      <div class="card" style="margin:0!important;"><div style="font-size:10px;color:var(--muted);font-weight:700;">Gross Profit</div><div style="font-size:17px;font-weight:900;margin:4px 0;color:${grossColor};">${upperMoney(data.grossProfit)}</div><div style="font-size:10px;color:var(--muted);">Sales − Cost</div></div>
+      <div class="card" style="margin:0!important;"><div style="font-size:10px;color:var(--muted);font-weight:700;">Expenses (Kharcha)</div><div style="font-size:17px;font-weight:900;margin:4px 0;color:#b45309;">${upperMoney(data.totalExpenses)}</div><div style="font-size:10px;color:var(--muted);">${data.expenses.length} entr${data.expenses.length===1?'y':'ies'}</div></div>
+      <div class="card" style="margin:0!important;border-color:${netColor};"><div style="font-size:10px;color:var(--muted);font-weight:700;">Net Profit</div><div style="font-size:18px;font-weight:900;margin:4px 0;color:${netColor};">${upperMoney(data.netProfit)}</div><div style="font-size:10px;color:var(--muted);">Gross − Expenses</div></div>
+      <div class="card" id="fmk_profitStockCard" style="margin:0!important;border-color:#0f766e;background:#f0fdfa;"><div style="font-size:10px;color:#0f766e;font-weight:800;">Stock</div><div style="font-size:17px;font-weight:900;margin:4px 0;color:#115e59;">${data.stockCostedCount>0?upperMoney(data.stockCostValue):upperMoney(data.stockSaleValue)}</div><div style="font-size:10px;color:#134e4a;">${data.stockCostedCount>0?`Cost Val · Sale: ${upperMoney(data.stockSaleValue)}`:'At sell rate'}${data.stockMissingCostCount>0?` · ${data.stockMissingCostCount} no cost`:''} · Qty: ${esc(data.stockQtyText)}</div></div>
+      <div class="card" id="fmk_profitRankCard" role="button" tabindex="0" style="margin:0!important;cursor:pointer;border-color:#2563eb;background:#eff6ff;"><div style="font-size:10px;color:#1d4ed8;font-weight:800;display:flex;justify-content:space-between;align-items:center;"><span>Profit % &amp; Ranking</span><span>→</span></div><div style="font-size:17px;font-weight:900;margin:4px 0;color:${data.netMarginPct===null?'var(--muted)':data.netMarginPct>=0?'#15803d':'#b91c1c'};">${esc(fmkFmtPct(data.netMarginPct))}</div><div style="font-size:10px;color:#1e3a8a;">Gross: ${esc(fmkFmtPct(data.grossMarginPct))} · ROI: ${esc(fmkFmtPct(data.roiPct))}${data.materialRanking[0]?.rank===1?` · #1 ${esc(data.materialRanking[0].productName)}`:''}</div></div>
     </div>
 
     <div class="card">
@@ -1949,6 +2052,115 @@ function pageFmkProfitRanking(){
     </div>
   </div>`;
 }
+function pageFmkMaterialsCatalog(){
+  const catalog=getFmkMaterialsCatalog();
+  const editing=fmkEditingCatalogId?catalog.find(m=>String(m.id)===String(fmkEditingCatalogId)):null;
+  const units=['BOX','ATOMS','PACKET','Piece','SET','kg','Roll','Custom'];
+  const currentUnit=editing?(units.includes(editing.unit)?editing.unit:'Custom'):'BOX';
+  const customUnitVal=editing?(editing.unit==='Custom'?(editing.customUnit||''):(units.includes(editing.unit)?'':(editing.unit||''))):'';
+  const totalStockText=fmkTotals(catalog.filter(m=>shoeSoleProductStockItems(m)>0).map(m=>({unit:shoeSoleProductDisplayUnit(m),items:shoeSoleProductStockItems(m)})));
+  const legacyItems=getShoeSoleSuppliers().flatMap((s,si)=>(s.products||[]).filter(p=>p&&p.id&&!fmkIsCatalogMaterial(p.id)).map(p=>({supplierName:shoeSoleSupplierDisplayName(s,si),supplierIndex:si,product:p})));
+  return `<div class="fmk-supplier-page">
+    <div class="card fmk-supplier-actions">
+      <button class="btn ghost small" id="fmk_matBack">← Back to Material Suppliers</button>
+      <h3>Materials &amp; Stock Catalog</h3>
+      <span style="font-size:12px;color:var(--muted);">Catalog: <strong>${catalog.length}</strong> · Total Stock: <strong>${esc(totalStockText)}</strong></span>
+    </div>
+    <div class="card">
+      <h3>${editing?`Edit Material — ${esc(editing.name)}`:'Add New Material to Shared Stock'}</h3>
+      <div class="row">
+        <div><label for="fmk_sspName" data-i18n=ui_Material_20_Name>Material Name</label><input id="fmk_sspName" value="${esc(editing?.name||'')}" placeholder="e.g. PU Sole, Roll, Shoe Box"></div>
+        <div><label for="fmk_sspUnit">Material Unit</label><select id="fmk_sspUnit">${units.map(u=>`<option value="${esc(u)}" ${currentUnit===u?'selected':''}>${u==='Custom'?'Custom Unit':esc(u)}</option>`).join('')}</select></div>
+        <div><label for="fmk_sspStock">Stock Quantity</label><input id="fmk_sspStock" type="number" min="0" step="any" value="${editing?Math.round(shoeSoleProductStockItems(editing)*100)/100:0}"></div>
+      </div>
+      <div id="fmk_fmk_sspCustomUnitWrap" style="display:${currentUnit==='Custom'?'block':'none'};"><label for="fmk_sspCustomUnit" data-i18n=ui_Custom_20_Unit>Custom Unit</label><input id="fmk_sspCustomUnit" value="${esc(customUnitVal)}" placeholder="e.g. Packet, Meter"></div>
+      <div class="row">
+        <div><label for="fmk_RatePerUnit" data-i18n=ui_Rate_20_Per_20_Unit>Sell Rate Per Unit</label><input id="fmk_RatePerUnit" type="number" min="0" step="any" value="${esc(String(editing?.ratePerUnit??0))}"></div>
+        <div><label for="fmk_CostPricePerUnit">Purchase / Cost Price Per Unit (Optional)</label><input id="fmk_CostPricePerUnit" type="number" min="0" step="any" value="${esc(fmkValidCost(editing?.costPricePerUnit)!==null?String(editing.costPricePerUnit):'')}" placeholder="Optional cost price"></div>
+        <div><label for="fmk_sspNotes">Notes (Optional)</label><input id="fmk_sspNotes" value="${esc(editing?.notes||'')}" placeholder="Material details"></div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn brass" id="fmk_matSave">${editing?'Update Material':'+ Save Material'}</button>
+        ${editing?'<button type="button" class="btn ghost" id="fmk_matCancelEdit">Cancel Edit</button>':''}
+      </div>
+    </div>
+    <div class="card">
+      <h3>Shared Materials Stock List</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>#</th><th>Material</th><th>Unit</th><th>Available Stock</th><th>Sell Rate</th><th>Cost Price</th><th>Stock Cost Value</th><th>Actions</th></tr></thead>
+          <tbody>${catalog.length?catalog.map((m,i)=>{const st=shoeSoleProductStockItems(m),cost=fmkValidCost(m.costPricePerUnit),val=cost!==null?Math.round(st*cost*100)/100:null;return `<tr><td>${i+1}</td><td><strong>${esc(m.name)}</strong>${m.notes?`<div style="font-size:10px;color:var(--muted);">${esc(m.notes)}</div>`:''}</td><td>${esc(shoeSoleProductDisplayUnit(m))}</td><td style="font-weight:800;color:${st<=0?'#b91c1c':'#15803d'};">${esc(shoeSoleQuantityDisplay(st))} ${esc(shoeSoleProductDisplayUnit(m))}${st<=0?' <small style="color:#b91c1c;">(Out of Stock)</small>':''}</td><td>${upperMoney(m.ratePerUnit||0)}</td><td>${cost!==null?upperMoney(cost):'<span style="color:#b45309;">Not set</span>'}</td><td>${val!==null?upperMoney(val):'—'}</td><td style="white-space:nowrap;"><button type="button" class="btn brass small" data-fmk-mat-restock="${esc(m.id)}">+ Add Stock</button> <button type="button" class="btn blue small" data-fmk-mat-edit="${esc(m.id)}">Edit</button> <button type="button" class="btn red small" data-fmk-mat-del="${esc(m.id)}">Delete</button></td></tr>`;}).join(''):'<tr><td colspan="8" class="empty">No shared materials added yet. Add your first material above.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+    ${legacyItems.length?`<div class="card"><h3>Existing Supplier-Specific Materials (Legacy — Kept Intact)</h3><div style="overflow-x:auto;"><table><thead><tr><th>Supplier</th><th>Material</th><th>Stock</th><th>Sell Rate</th><th>Cost Price</th><th>Action</th></tr></thead><tbody>${legacyItems.map(x=>{const st=shoeSoleProductStockItems(x.product),cost=fmkValidCost(x.product.costPricePerUnit);return `<tr><td>${esc(x.supplierName)}</td><td><strong>${esc(x.product.name)}</strong></td><td>${esc(shoeSoleQuantityDisplay(st)+' '+shoeSoleProductDisplayUnit(x.product))}</td><td>${upperMoney(x.product.ratePerUnit||0)}</td><td>${cost!==null?upperMoney(cost):'Not set'}</td><td><button type="button" class="btn ghost small" data-fmk-profit-edit-product="${x.supplierIndex}" data-fmk-profit-productid="${esc(x.product.id)}">Edit</button></td></tr>`;}).join('')}</tbody></table></div></div>`:''}
+  </div>`;
+}
+function bindFmkMaterialsCatalog(){
+  document.getElementById('fmk_matBack')?.addEventListener('click',()=>{fmkEditingCatalogId='';goto('footwearMaterialsKasur');});
+  const unitEl=document.getElementById('fmk_sspUnit'),customWrap=document.getElementById('fmk_fmk_sspCustomUnitWrap');
+  if(unitEl&&customWrap&&currentPage==='footwearMaterialsKasurMaterials'){
+    unitEl.addEventListener('change',()=>{customWrap.style.display=unitEl.value==='Custom'?'block':'none';});
+  }
+  document.getElementById('fmk_matCancelEdit')?.addEventListener('click',()=>{fmkEditingCatalogId='';render();});
+  document.getElementById('fmk_matSave')?.addEventListener('click',()=>{
+    const name=factoryReadName('fmk_sspName');if(!name){toast('Enter material name');return;}
+    const unit=document.getElementById('fmk_sspUnit')?.value||'BOX';
+    const cu=(document.getElementById('fmk_sspCustomUnit')?.value||'').trim();
+    if(unit==='Custom'&&!cu){toast('Enter custom unit');return;}
+    const ratePerUnit=Number(document.getElementById('fmk_RatePerUnit')?.value);
+    if(!Number.isFinite(ratePerUnit)||ratePerUnit<0){toast('Enter a valid Sell Rate Per Unit');return;}
+    const rawCost=(document.getElementById('fmk_CostPricePerUnit')?.value||'').trim();
+    let costPricePerUnit=null;
+    if(rawCost!==''){costPricePerUnit=Number(rawCost);if(!Number.isFinite(costPricePerUnit)||costPricePerUnit<0){toast('Enter a valid Purchase / Cost Price Per Unit');return;}}
+    const stockItems=Math.max(0,Number(document.getElementById('fmk_sspStock')?.value)||0);
+    const notes=(document.getElementById('fmk_sspNotes')?.value||'').trim();
+    const displayUnit=unit==='Custom'?cu:unit;
+    const catalog=normalizeFmkMaterialsCatalog();
+    const editing=fmkEditingCatalogId?catalog.find(m=>String(m.id)===String(fmkEditingCatalogId)):null;
+    if(catalog.some(m=>String(m.id)!==String(editing?.id||'')&&String(m.name||'').trim().toLowerCase()===name.toLowerCase()&&shoeSoleProductDisplayUnit(m).toLowerCase()===displayUnit.toLowerCase())){
+      toast('This material and unit already exist in catalog');return;
+    }
+    if(editing){
+      editing.name=name;editing.unit=unit;editing.customUnit=cu;editing.ratePerUnit=ratePerUnit;
+      if(costPricePerUnit!==null)editing.costPricePerUnit=costPricePerUnit;else delete editing.costPricePerUnit;
+      editing.stockItems=stockItems;editing.stockBoxes=stockItems;editing.notes=notes;
+    }else{
+      catalog.push({id:uid(),name,photo:'',ratePerUnit,...(costPricePerUnit!==null?{costPricePerUnit}:{}),unit,customUnit:cu,stockItems,stockBoxes:stockItems,notes,customFields:[]});
+    }
+    fmkEditingCatalogId='';
+    persistAll();
+    render();
+    toast(editing?'Material updated':'Material added to shared stock');
+  });
+  document.querySelectorAll('[data-fmk-mat-edit]').forEach(btn=>btn.addEventListener('click',()=>{
+    fmkEditingCatalogId=String(btn.dataset.fmkMatEdit||'');
+    render();
+  }));
+  document.querySelectorAll('[data-fmk-mat-restock]').forEach(btn=>btn.addEventListener('click',()=>{
+    const id=String(btn.dataset.fmkMatRestock||'');
+    const mat=getFmkMaterialsCatalog().find(m=>String(m.id)===id);if(!mat)return;
+    const raw=prompt(`Add Stock for ${mat.name} (Current: ${shoeSoleQuantityDisplay(shoeSoleProductStockItems(mat))} ${shoeSoleProductDisplayUnit(mat)})`,'0');
+    if(raw===null)return;
+    const addQty=Number(raw);
+    if(!Number.isFinite(addQty)||addQty<=0){toast('Enter a valid positive stock quantity');return;}
+    const next=Math.round((shoeSoleProductStockItems(mat)+addQty)*10000)/10000;
+    mat.stockItems=next;mat.stockBoxes=next;
+    persistAll();
+    render();
+    toast(`${mat.name} stock updated to ${shoeSoleQuantityDisplay(next)} ${shoeSoleProductDisplayUnit(mat)}`);
+  }));
+  document.querySelectorAll('[data-fmk-mat-del]').forEach(btn=>btn.addEventListener('click',()=>{
+    const id=String(btn.dataset.fmkMatDel||'');
+    const mat=getFmkMaterialsCatalog().find(m=>String(m.id)===id);if(!mat)return;
+    if(!confirm(`Delete material "${mat.name}" from shared catalog?`))return;
+    settings.materialsCatalog=getFmkMaterialsCatalog().filter(m=>String(m.id)!==id);
+    if(String(fmkEditingCatalogId)===id)fmkEditingCatalogId='';
+    persistAll();
+    render();
+    toast(`${mat.name} deleted`);
+  }));
+}
 function bindFmkProfitCalculator(){
   document.getElementById('fmk_profitBack')?.addEventListener('click',()=>goto('footwearMaterialsKasur'));
   document.getElementById('fmk_profitRankBack')?.addEventListener('click',()=>goto('footwearMaterialsKasurProfit'));
@@ -1993,12 +2205,15 @@ function bindFmkProfitCalculator(){
     toast('Expense deleted');
   }));
   document.querySelectorAll('[data-fmk-profit-edit-product]').forEach(btn=>btn.addEventListener('click',()=>{
-    openShoeSoleProductModal(parseInt(btn.dataset.fmkProfitEditProduct),btn.dataset.fmkProfitProductid);
+    const pid=String(btn.dataset.fmkProfitProductid||'');
+    if(fmkIsCatalogMaterial(pid)){fmkEditingCatalogId=pid;goto('footwearMaterialsKasurMaterials');}
+    else openShoeSoleProductModal(parseInt(btn.dataset.fmkProfitEditProduct),pid);
   }));
 }
 function bind(){
   // Shoe Sole Suppliers
   bindShoeSoleLanding();
+  bindFmkMaterialsCatalog();
   bindFmkProfitCalculator();
   document.querySelectorAll('[data-fmk-opensss]').forEach(card=>card.addEventListener('click',()=>{const supplier=getShoeSoleSuppliers()[parseInt(card.dataset.fmkOpensss)];if(supplier){window.__soleSelectedId=supplier.id;goto('footwearMaterialsKasurSupplierDetail');}}));
   document.querySelectorAll('[data-fmk-editsss]').forEach(b=>b.addEventListener('click',(e)=>{ e.stopPropagation(); openShoeSoleSupplierModal(parseInt(b.dataset.fmkEditsss)); }));
@@ -2093,7 +2308,7 @@ document.querySelectorAll('[data-fmk-fmk-create-bill]').forEach(b=>b.onclick=()=
 }
 
 
-function route(page){return ['footwearMaterialsKasur','footwearMaterialsKasurToday','footwearMaterialsKasurProfit','footwearMaterialsKasurProfitRanking','footwearMaterialsKasurSupplierDetail','footwearMaterialsKasurReceiveDetail','footwearMaterialsKasurSupplier1','footwearMaterialsKasurSupplier2','footwearMaterialsKasurReceive1','footwearMaterialsKasurReceive2'].includes(page);}
-function renderPage(page){load();currentPage=page;const index=shoeSoleRouteIndex();let html;if(page==='footwearMaterialsKasur')html=pageShoeSoleSuppliers();else if(page==='footwearMaterialsKasurToday')html=pageShoeSoleToday();else if(page==='footwearMaterialsKasurProfit')html=pageFmkProfitCalculator();else if(page==='footwearMaterialsKasurProfitRanking')html=pageFmkProfitRanking();else if(page.includes('Receive'))html='<button class="btn ghost small" id="fmk_btnBackShoeSoleSupplierDetail" data-fmk-receivesupplier="'+index+'" data-i18n=ui_Back_20_to_20_Supplier>Back to Supplier</button>'+pageShoeSoleReceiveDetail(index);else html='<button class="btn ghost small" id="fmk_btnBackShoeSoleSuppliers">Back to Footwear Materials Kasur</button>'+pageShoeSoleSupplierDetail(index);return FMK_CSS+html;}
+function route(page){return ['footwearMaterialsKasur','footwearMaterialsKasurMaterials','footwearMaterialsKasurToday','footwearMaterialsKasurProfit','footwearMaterialsKasurProfitRanking','footwearMaterialsKasurSupplierDetail','footwearMaterialsKasurReceiveDetail','footwearMaterialsKasurSupplier1','footwearMaterialsKasurSupplier2','footwearMaterialsKasurReceive1','footwearMaterialsKasurReceive2'].includes(page);}
+function renderPage(page){load();currentPage=page;const index=shoeSoleRouteIndex();let html;if(page==='footwearMaterialsKasur')html=pageShoeSoleSuppliers();else if(page==='footwearMaterialsKasurMaterials')html=pageFmkMaterialsCatalog();else if(page==='footwearMaterialsKasurToday')html=pageShoeSoleToday();else if(page==='footwearMaterialsKasurProfit')html=pageFmkProfitCalculator();else if(page==='footwearMaterialsKasurProfitRanking')html=pageFmkProfitRanking();else if(page.includes('Receive'))html='<button class="btn ghost small" id="fmk_btnBackShoeSoleSupplierDetail" data-fmk-receivesupplier="'+index+'" data-i18n=ui_Back_20_to_20_Supplier>Back to Supplier</button>'+pageShoeSoleReceiveDetail(index);else html='<button class="btn ghost small" id="fmk_btnBackShoeSoleSuppliers">Back to Footwear Materials Kasur</button>'+pageShoeSoleSupplierDetail(index);return FMK_CSS+html;}
 return {route,renderPage,bind};})();
 /* End Footwear Materials Kasur isolated copy. */
