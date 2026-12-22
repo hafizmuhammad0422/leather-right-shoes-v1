@@ -26703,24 +26703,95 @@ function renderGasWeeklyWorkersSummaryHtml(baseDate=new Date()){
       ? 'id:' + String(matchedWorker.id)
       : (recWid ? 'id:' + recWid : 'name:' + (recName.toLowerCase() || 'worker'));
     const displayName = matchedWorker?.name || recName || 'Worker';
-    const cur = grouped.get(key) || { name: displayName, qty: 0 };
+    const workerId = matchedWorker ? String(matchedWorker.id) : recWid;
+    const cur = grouped.get(key) || { name: displayName, workerId, qty: 0 };
+    if(!cur.workerId && workerId) cur.workerId = workerId;
     cur.qty += qty;
     grouped.set(key, cur);
   });
 
+  const dateOfProd = r => r.workDate ? new Date(r.workDate+'T00:00:00') : new Date(r.date||r.createdAt);
+  const inProdWeek = d => Number.isFinite(d.getTime()) && d >= range.start && d < range.end && d.getDay() !== 5;
+  const entryUnit = r => (typeof bfArticleUnit === 'function' ? bfArticleUnit(r) : (r?.unit === 'SET' ? 'SET' : 'ATOMS'));
+  const getWorkerWeeklyProduction = wid => {
+    if(!wid) return { total: 0, atoms: 0, sets: 0 };
+    const idStr = String(wid);
+    let atoms = 0, sets = 0;
+    const addQty = (qty, unit) => {
+      const q = Math.max(0, Number(qty) || 0);
+      if(!(q > 0)) return;
+      if(unit === 'SET') sets += q; else atoms += q;
+    };
+    const bEntries = (settings.batamMansProduction||[]).filter(r=>!r.deletedAt&&r.deleted!==true&&String(r.workerId)===idStr&&inProdWeek(dateOfProd(r)));
+    const bQty = bEntries.reduce((s,r)=>s+(Math.max(0,Number(r.reportedQty)||0)), 0);
+    if(bQty > 0){
+      bEntries.forEach(r => addQty(r.reportedQty, entryUnit(r)));
+    } else if(typeof batamWorkerWeekSummary === 'function'){
+      const sum = batamWorkerWeekSummary(idStr, now, now);
+      if(Array.isArray(sum?.vouchers) && sum.vouchers.length){
+        sum.vouchers.forEach(v => (v.items||[]).forEach(it => addQty(it.reportedQty, entryUnit(it))));
+      } else {
+        addQty(sum?.totalAtoms || 0, 'ATOMS');
+      }
+    }
+    const fEntries = (settings.finishedMansProduction||[]).filter(r=>!r.deletedAt&&r.deleted!==true&&String(r.workerId)===idStr&&inProdWeek(dateOfProd(r)));
+    const fQty = fEntries.reduce((s,r)=>s+(Math.max(0,Number(r.reportedQty)||0)), 0);
+    if(fQty > 0){
+      fEntries.forEach(r => addQty(r.reportedQty, entryUnit(r)));
+    } else if(typeof finishedWorkerWeekSummary === 'function'){
+      const sum = finishedWorkerWeekSummary(idStr, now, now);
+      if(Array.isArray(sum?.vouchers) && sum.vouchers.length){
+        sum.vouchers.forEach(v => (v.items||[]).forEach(it => addQty(it.reportedQty, entryUnit(it))));
+      } else {
+        addQty(sum?.totalAtoms || 0, 'ATOMS');
+      }
+    }
+    const uEntries = (settings.upperDistributions||[]).filter(r=>!r.deletedAt&&r.deleted!==true&&String(r.workerId)===idStr&&inProdWeek(typeof upperWorkTimestamp==='function'?upperWorkTimestamp(r):dateOfProd(r)));
+    uEntries.forEach(r => addQty(r.totalItems, 'ATOMS'));
+    atoms = Math.round((atoms + Number.EPSILON) * 100) / 100;
+    sets = Math.round((sets + Number.EPSILON) * 100) / 100;
+    return { total: Math.round((atoms + sets + Number.EPSILON) * 100) / 100, atoms, sets };
+  };
+
+  const workerNameFontMm = text => {
+    const len = String(text || '').trim().length;
+    if(len <= 8) return '3.7mm';
+    if(len <= 11) return '3.3mm';
+    if(len <= 14) return '2.9mm';
+    if(len <= 17) return '2.55mm';
+    return '2.25mm';
+  };
+
   const workerRows = [...grouped.values()]
-    .map(r => ({
-      name: r.name,
-      urduName: (typeof productionWeeklyUrduText === 'function') ? productionWeeklyUrduText(r.name, true) : r.name,
-      qty: Math.round((r.qty + Number.EPSILON) * 100) / 100
-    }))
+    .map(r => {
+      const qty = Math.round((r.qty + Number.EPSILON) * 100) / 100;
+      const prod = getWorkerWeeklyProduction(r.workerId);
+      const weeklyItems = prod.total;
+      const avg = (qty > 0 && weeklyItems > 0) ? Math.round((weeklyItems / qty) * 10) / 10 : 0;
+      const avgText = avg > 0 ? (Number.isInteger(avg) ? String(avg) : avg.toFixed(1)) : '0';
+      const unitParts = [];
+      if(prod.sets > 0) unitParts.push(`${prod.sets} سیٹ`);
+      if(prod.atoms > 0) unitParts.push(`${prod.atoms} آئٹمز`);
+      const innerUnits = unitParts.length ? unitParts.join(' + ') : '0 آئٹمز';
+      const urduName = (typeof productionWeeklyUrduText === 'function') ? productionWeeklyUrduText(r.name, true) : r.name;
+      return {
+        name: r.name,
+        urduName,
+        nameFontMm: workerNameFontMm(urduName),
+        qty,
+        weeklyItems,
+        gasItemsText: `${qty} کلو ( ${innerUnits} )`,
+        gasFontMm: unitParts.length > 1 ? '2.85mm' : '3.35mm',
+        avgText
+      };
+    })
     .filter(r => r.qty > 0)
     .sort((a, b) => (b.qty - a.qty) || a.name.localeCompare(b.name));
 
   const grandTotalKg = Math.round((workerRows.reduce((s, r) => s + r.qty, 0) + Number.EPSILON) * 100) / 100;
   const rowsHtml = workerRows.length
-    ? workerRows.map((r, idx) => `<tr><td dir="rtl" data-gas-total-worker="${idx}">${esc(r.urduName)}</td><td>${esc(r.qty)} KG</td></tr>`).join('')
-    : '<tr><td colspan="2" style="width:100%!important" dir="rtl">کوئی اندراج نہیں</td></tr>';
+    ? workerRows.map((r, idx) => `<tr><td dir="rtl" data-gas-total-worker="${idx}" style="font-size:${r.nameFontMm}!important;">${esc(r.urduName)}</td><td dir="rtl" data-gas-total-gas="${idx}" style="font-size:${r.gasFontMm}!important;">${esc(r.gasItemsText)}</td><td dir="ltr" data-gas-total-avg="${idx}">${esc(r.avgText)}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="width:100%!important" dir="rtl">کوئی اندراج نہیں</td></tr>';
 
   const rawHtml = `<div class="bf-weekly-voucher gas-filling-weekly-voucher gas-total-weekly-voucher">
     <style>
@@ -26729,16 +26800,17 @@ function renderGasWeeklyWorkersSummaryHtml(baseDate=new Date()){
       .gas-total-weekly-voucher .gas-total-range{display:flex;justify-content:space-between;align-items:center;font-size:3.6mm;font-weight:700;margin:.8mm 0 1mm;}
       .gas-total-weekly-voucher table{display:table!important;width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important;overflow:visible!important;white-space:normal!important;}
       .gas-total-weekly-voucher thead{display:table-header-group!important;}.gas-total-weekly-voucher tbody{display:table-row-group!important;}.gas-total-weekly-voucher tr{display:table-row!important;}
-      .gas-total-weekly-voucher th,.gas-total-weekly-voucher td{display:table-cell!important;text-align:center!important;vertical-align:middle!important;padding:.6mm 1.2mm!important;border-top:0!important;border-bottom:1px solid #000!important;background:#fff!important;color:#000!important;}
+      .gas-total-weekly-voucher th,.gas-total-weekly-voucher td{display:table-cell!important;text-align:center!important;vertical-align:middle!important;padding:.55mm .7mm!important;border-top:0!important;border-bottom:1px solid #000!important;background:#fff!important;color:#000!important;line-height:1.35!important;}
       .gas-total-weekly-voucher tbody tr:last-child td{border-bottom:0!important;}
-      .gas-total-weekly-voucher .gas-total-workers-table th:first-child,.gas-total-weekly-voucher .gas-total-workers-table td:first-child{width:60%!important;}
-      .gas-total-weekly-voucher .gas-total-workers-table td:first-child{text-align:start!important;padding-right:2mm!important;font-weight:700!important;}
-      .gas-total-weekly-voucher .gas-total-workers-table th:last-child,.gas-total-weekly-voucher .gas-total-workers-table td:last-child{width:40%!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table th:nth-child(1),.gas-total-weekly-voucher .gas-total-workers-table td:nth-child(1){width:38%!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table td:nth-child(1){text-align:start!important;padding-right:1.2mm!important;font-weight:700!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;}
+      .gas-total-weekly-voucher .gas-total-workers-table th:nth-child(2),.gas-total-weekly-voucher .gas-total-workers-table td:nth-child(2){width:44%!important;font-weight:700!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table th:nth-child(3),.gas-total-weekly-voucher .gas-total-workers-table td:nth-child(3){width:18%!important;font-size:3.7mm!important;font-weight:700!important;white-space:nowrap!important;}
       .gas-total-weekly-voucher th+th,.gas-total-weekly-voucher td+td{border-left:0!important;border-right:1px solid #000!important;}
       .bf-weekly-voucher{box-sizing:border-box;width:100%;padding:4mm 0 1mm;color:#000;background:#fff;font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:600;line-height:1.1;text-align:center;}
       .bf-weekly-voucher *{box-sizing:border-box;}.bf-weekly-voucher .um-brand{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;font-size:5.2mm;letter-spacing:0;white-space:nowrap;}.bf-weekly-voucher .um-title{font-family:"Arial Narrow",Arial,sans-serif;font-weight:600;display:flex;align-items:center;gap:1.5mm;font-size:4.25mm;margin:1.5mm 0 2mm;white-space:nowrap;}.bf-weekly-voucher .um-title:before,.bf-weekly-voucher .um-title:after{content:'';flex:1;border-top:1px solid #000;}
       .bf-weekly-voucher .um-stamp{font-weight:600;display:flex;justify-content:space-between;align-items:center;font-family:'Arial Narrow',Arial,sans-serif;font-size:3.6mm;margin:1.5mm 0;}
-      .bf-weekly-voucher .um-rule{border:0;border-top:1px dashed #000;margin:2mm 0;}.bf-weekly-voucher .um-frame{border:1.5px solid #000;border-radius:1.2mm;overflow:hidden;margin-top:1mm;}.bf-weekly-voucher table{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;color:#000;font-size:4.4mm;}.bf-weekly-voucher th,.bf-weekly-voucher td{padding:0 1mm;height:6.5mm;text-align:center;border:0;border-bottom:1px solid #000;font-weight:600;background:#fff;}.bf-weekly-voucher th{font-family:"Arial Narrow",Arial,sans-serif;background:#fff!important;color:#000!important;font-weight:700;height:7.5mm;font-size:4.3mm;}.bf-weekly-voucher td[dir=rtl],.bf-weekly-voucher th[dir=rtl]{font-family:'Noto Naskh Arabic',serif;font-size:4.6mm;}
+      .bf-weekly-voucher .um-rule{border:0;border-top:1px dashed #000;margin:2mm 0;}.bf-weekly-voucher .um-frame{border:1.5px solid #000;border-radius:1.2mm;overflow:hidden;margin-top:1mm;}.bf-weekly-voucher table{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;color:#000;font-size:4.4mm;}.bf-weekly-voucher th,.bf-weekly-voucher td{padding:0 1mm;height:6.5mm;text-align:center;border:0;border-bottom:1px solid #000;font-weight:600;background:#fff;}.bf-weekly-voucher th{font-family:"Arial Narrow",Arial,sans-serif;background:#fff!important;color:#000!important;font-weight:700;height:7.5mm;font-size:3.8mm;}.bf-weekly-voucher td[dir=rtl],.bf-weekly-voucher th[dir=rtl]{font-family:'Noto Naskh Arabic',serif;font-size:4mm;}
       .bf-weekly-voucher .um-total-single{display:flex;justify-content:space-between;align-items:center;gap:1mm;padding:1.2mm 2mm;min-height:8mm;font-size:4.4mm;font-weight:800;border:2px solid #000;}
       .bf-weekly-voucher .um-footer{font-family:'Arial Narrow',Arial,sans-serif;font-size:3mm;font-weight:700;letter-spacing:.15mm;}
     </style>
@@ -26750,14 +26822,14 @@ function renderGasWeeklyWorkersSummaryHtml(baseDate=new Date()){
     <hr class="um-rule">
     <div class="um-frame">
       <table class="gas-total-workers-table">
-        <colgroup><col style="width:60%"><col style="width:40%"></colgroup>
-        <thead><tr><th dir="rtl">کاریگر</th><th dir="rtl">ٹوٹل گیس</th></tr></thead>
+        <colgroup><col style="width:38%"><col style="width:44%"><col style="width:18%"></colgroup>
+        <thead><tr><th dir="rtl">کاریگر</th><th dir="rtl">ٹوٹل گیس</th><th dir="rtl">ایوریج</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
     <div class="um-frame um-total-single">
       <span dir="rtl">کل گیس</span>
-      <span>${esc(grandTotalKg)} KG</span>
+      <span dir="rtl" data-gas-grand-total>${esc(grandTotalKg)} کلو</span>
     </div>
     <hr class="um-rule">
     <div class="um-footer">For Contact Dial 03226574565</div>
@@ -26773,9 +26845,19 @@ function renderGasWeeklyWorkersSummaryHtml(baseDate=new Date()){
     if(subNode) subNode.textContent = 'ہفتہ تا جمعرات — تمام سپلائرز';
     const rangeVal = host.querySelector('.gas-total-range > span:last-child');
     if(rangeVal) rangeVal.textContent = rangeText;
+    const grandNode = host.querySelector('[data-gas-grand-total]');
+    if(grandNode) grandNode.textContent = `${grandTotalKg} کلو`;
     host.querySelectorAll('[data-gas-total-worker]').forEach(td => {
       const idx = Number(td.getAttribute('data-gas-total-worker'));
       if(workerRows[idx]) td.textContent = workerRows[idx].urduName;
+    });
+    host.querySelectorAll('[data-gas-total-gas]').forEach(td => {
+      const idx = Number(td.getAttribute('data-gas-total-gas'));
+      if(workerRows[idx]) td.textContent = workerRows[idx].gasItemsText;
+    });
+    host.querySelectorAll('[data-gas-total-avg]').forEach(td => {
+      const idx = Number(td.getAttribute('data-gas-total-avg'));
+      if(workerRows[idx]) td.textContent = workerRows[idx].avgText;
     });
     return host.innerHTML;
   }
