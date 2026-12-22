@@ -23902,41 +23902,398 @@ function openShoeSoleWeeklyVoucher(supplierId,selectedDate=new Date(),mode='unbi
   document.getElementById('soleWeeklyClose').onclick=closeModal;
 }
 function shoeSoleLatestReceivingData(selectedDate=new Date(),mode='weekly'){
-  const days=[];
+  const base=Number.isFinite(new Date(selectedDate).getTime())?new Date(selectedDate):new Date();
+  const start=new Date(base);start.setHours(0,0,0,0);start.setDate(mode==='weekly'?start.getDate()-(start.getDay()+1)%7:1);
+  const end=new Date(start);if(mode==='weekly')end.setDate(end.getDate()+6);else end.setMonth(end.getMonth()+1);
+  const last=new Date(end);last.setDate(last.getDate()-1);
+  const unitLabel=unit=>{
+    const key=String(unit||'').trim().toLowerCase();
+    if(!key)return 'اکائی نامعلوم';
+    return {atoms:'آئٹمز',atom:'آئٹمز',items:'آئٹمز',item:'آئٹمز',box:'باکس',boxes:'باکس',set:'سیٹ',sets:'سیٹ',packet:'پیکٹ',packets:'پیکٹ',dozen:'درجن',piece:'پیس',pieces:'پیس'}[key]||productionWeeklyUrduText(unit,true);
+  };
+  const extractSize=product=>{
+    if(!product||typeof product!=='object')return '';
+    if(product.size!=null&&String(product.size).trim())return String(product.size).trim();
+    const cf=Array.isArray(product.customFields)?product.customFields.find(f=>/size|سائز/i.test(String(f?.name||''))&&String(f?.value||'').trim()):null;
+    return cf?String(cf.value).trim():'';
+  };
+  const days=[],cards=[];
   (settings.shoeSoleSuppliers||[]).forEach((supplier,index)=>{
-    shoeSoleWeeklyVoucherData(supplier,selectedDate,mode).days.forEach(day=>{
-      if(day.rows.length)days.push({...day,supplierName:shoeSoleVoucherUrduName(shoeSoleSupplierDisplayName(supplier,index))});
+    const supplierUrdu=shoeSoleVoucherUrduName(shoeSoleSupplierDisplayName(supplier,index));
+    const products=Array.isArray(supplier.products)?supplier.products:[];
+    shoeSoleWeeklyVoucherData(supplier,base,mode).days.forEach(day=>{
+      if(!day.rows.length)return;
+      days.push({...day,supplierName:supplierUrdu});
+      const cardMap=new Map();
+      day.rows.forEach(row=>{
+        const key=JSON.stringify([String(row.articleId),String(row.unit||'')]);
+        let item=cardMap.get(key);
+        if(!item){
+          const prod=products.find(p=>String(p.id)===String(row.articleId))||null;
+          item={
+            date:day.date,
+            dateKey:shoeSoleReportDateKey(day.date),
+            supplierIndex:index,
+            supplierName:supplierUrdu,
+            articleId:row.articleId,
+            articleName:shoeSoleVoucherArticleName(row.name||prod?.name||'Article'),
+            photo:String(prod?.photo||'').trim(),
+            size:extractSize(prod),
+            unit:row.unit||'',
+            unitUrdu:unitLabel(row.unit),
+            qty:0
+          };
+          cardMap.set(key,item);
+        }
+        item.qty+=Number(row.qty)||0;
+      });
+      cardMap.forEach(item=>{
+        item.qty=Math.round((item.qty+Number.EPSILON)*100)/100;
+        if(item.qty>0){
+          item.qtyText=typeof shoeSoleQuantityDisplay==='function'?shoeSoleQuantityDisplay(item.qty):String(item.qty);
+          item.dateUrdu=item.date.toLocaleDateString('ur-PK',{weekday:'long'})+'، '+item.date.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'});
+          cards.push(item);
+        }
+      });
     });
   });
   days.sort((a,b)=>a.date-b.date);
-  return {days,rows:days.flatMap(day=>day.rows)};
+  cards.sort((a,b)=>(a.date-b.date)||(a.supplierIndex-b.supplierIndex)||a.articleName.localeCompare(b.articleName));
+  const rows=days.flatMap(day=>day.rows);
+  const totalGroups=new Map();
+  cards.forEach(c=>{
+    const key=c.unitUrdu||'آئٹمز';
+    totalGroups.set(key,(totalGroups.get(key)||0)+c.qty);
+  });
+  const totals=totalGroups.size
+    ?[...totalGroups.entries()].map(([unit,qty])=>{
+        const rounded=Math.round((qty+Number.EPSILON)*100)/100;
+        return {qty:typeof shoeSoleQuantityDisplay==='function'?shoeSoleQuantityDisplay(rounded):String(rounded),unit};
+      })
+    :[{qty:'0',unit:'آئٹمز'}];
+  const fmtDateFull=d=>d.toLocaleDateString('ur-PK',{weekday:'long'})+' '+d.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'});
+  const rangeUrdu=fmtDateFull(start)+' تا '+fmtDateFull(last)+' '+last.getFullYear();
+  return {mode,start,end,last,rangeUrdu,days,rows,cards,totals};
 }
 function shoeSoleLatestReceivingHtml(selectedDate=new Date(),mode='weekly'){
-  const data=shoeSoleLatestReceivingData(selectedDate,mode),output=document.createElement('div');
-  output.innerHTML=shoeSoleWeeklyVoucherHtml({name:'تمام سول سپلائرز',products:[],purchases:[]},selectedDate,mode);
-  output.querySelector('.sole-compact-header>div:last-child').textContent='تمام سول سپلائرز';
-  const unitLabel=unit=>({atoms:'آئٹمز',atom:'آئٹمز',items:'آئٹمز',item:'آئٹمز',box:'باکس',boxes:'باکس',set:'سیٹ',packet:'پیکٹ',dozen:'درجن'}[unit.toLowerCase()]||productionWeeklyUrduText(unit,true));
-  const quantities=rows=>{
-    const groups=new Map(),missing=[];
-    rows.forEach(row=>{if(!row.unit){missing.push({qty:shoeSoleQuantityDisplay(row.qty),unit:'اکائی نامعلوم'});return;}const group=groups.get(row.unit)||[];group.push(row);groups.set(row.unit,group);});
-    return [...groups].map(([unit,group])=>({qty:shoeSoleUnitTotals(group).slice(0,-unit.length).trim(),unit:unitLabel(unit)})).concat(missing);
+  const data=shoeSoleLatestReceivingData(selectedDate,mode);
+  const subtitle=mode==='monthly'?'ماہانہ سول وصولی رپورٹ':'ہفتہ وار سول وصولی رپورٹ';
+  const totalLabel=mode==='monthly'?'پورے مہینے کا کل مال':'پورے ہفتے کا کل مال';
+  const rem=data.cards.length%4;
+  const totalSpan=data.cards.length===0?4:(rem===0?4:4-rem);
+  const cardsHtml=data.cards.length
+    ?data.cards.map(c=>`
+      <div class="slr-card">
+        <div class="slr-card-head" dir="rtl">${esc(c.supplierName)}</div>
+        <div class="slr-card-body">
+          <div class="slr-card-info">
+            <div class="slr-article-pill" dir="rtl">${esc(c.articleName)}</div>
+            ${c.size?`<div class="slr-size-pill" dir="rtl"><div class="slr-size-lbl">سائز</div><div class="slr-size-val">${esc(c.size)}</div></div>`:''}
+          </div>
+          <div class="slr-photo-box">
+            ${c.photo?`<img src="${esc(c.photo)}" alt="${esc(c.articleName)}" class="slr-photo-img">`:'<div class="slr-photo-fallback" aria-hidden="true">👞</div>'}
+          </div>
+        </div>
+        <div class="slr-card-foot">
+          <div class="slr-date" dir="rtl">${esc(c.dateUrdu)}</div>
+          <div class="slr-qty" dir="rtl"><bdi dir="ltr">${esc(c.qtyText)}</bdi> ${esc(c.unitUrdu)}</div>
+        </div>
+      </div>`).join('')
+    :'<div class="slr-empty" dir="rtl">اس مدت میں کوئی سول وصولی محفوظ نہیں</div>';
+  const totalContent=data.totals.length===1
+    ?`<div class="slr-total-num" dir="ltr">${esc(data.totals[0].qty)}</div><div class="slr-total-unit" dir="rtl">${esc(data.totals[0].unit)}</div>`
+    :`<div class="slr-total-multi">${data.totals.map(t=>`<div class="slr-total-line" dir="rtl"><bdi dir="ltr">${esc(t.qty)}</bdi> ${esc(t.unit)}</div>`).join('')}</div>`;
+  return `<div class="slr-report" lang="ur" dir="rtl">
+    <style>
+      .slr-report{box-sizing:border-box;width:100%;max-width:880px;margin:0 auto;background:#ffffff;color:#0D4073;font-family:'Noto Naskh Arabic',Arial,sans-serif;border-radius:10px;overflow:hidden;border:1.5px solid #1E60AD;}
+      .slr-report *{box-sizing:border-box;}
+      .slr-banner{background:#0D4073;color:#ffffff;text-align:center;padding:12px 14px 10px;}
+      .slr-brand{font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:24px;letter-spacing:.6px;color:#ffffff;direction:ltr;line-height:1.2;}
+      .slr-subtitle{font-size:21px;font-weight:800;color:#F3C46C;margin-top:3px;line-height:1.4;}
+      .slr-range{font-size:13px;font-weight:700;color:#ffffff;margin-top:2px;line-height:1.5;}
+      .slr-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;padding:10px;background:#ffffff;direction:rtl;}
+      .slr-card{display:flex;flex-direction:column;background:#ffffff;border:1.5px solid #1E60AD;border-radius:11px;overflow:hidden;min-width:0;}
+      .slr-card-head{background:#1E60AD;color:#ffffff;font-size:15px;font-weight:800;text-align:center;padding:6px 6px 5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .slr-card-body{display:flex;flex-direction:row;align-items:center;gap:6px;padding:8px 7px 6px;flex:1;min-height:118px;background:#ffffff;}
+      .slr-card-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center;}
+      .slr-article-pill{background:#0D4073;color:#ffffff;border-radius:9px;padding:7px 5px;text-align:center;font-size:13px;font-weight:800;line-height:1.4;word-break:break-word;}
+      .slr-size-pill{background:#ffffff;color:#0D4073;border:1.3px solid #1E60AD;border-radius:8px;padding:4px 4px 5px;text-align:center;line-height:1.3;}
+      .slr-size-lbl{font-size:11px;font-weight:700;color:#1E60AD;}
+      .slr-size-val{font-size:13px;font-weight:800;color:#0D4073;}
+      .slr-photo-box{width:46%;height:112px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#ffffff;border-radius:7px;overflow:hidden;}
+      .slr-photo-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;}
+      .slr-photo-fallback{width:100%;height:100%;background:#EEF4FA;border:1px dashed #9AB7D8;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:28px;color:#1E60AD;}
+      .slr-card-foot{text-align:center;padding:3px 6px 8px;background:#ffffff;}
+      .slr-date{font-size:13px;font-weight:700;color:#0D4073;line-height:1.35;}
+      .slr-qty{font-size:19px;font-weight:900;color:#0D4073;line-height:1.3;margin-top:1px;}
+      .slr-total-card{grid-column:span ${totalSpan};background:#0D4073;color:#ffffff;border-radius:11px;padding:14px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:140px;}
+      .slr-total-card.slr-span-4{min-height:105px;}
+      .slr-total-title{font-size:21px;font-weight:800;color:#ffffff;line-height:1.4;}
+      .slr-total-num{font-family:Georgia,'Times New Roman',serif;font-size:48px;font-weight:900;color:#F3C46C;line-height:1.1;margin:4px 0 2px;}
+      .slr-total-unit{font-size:22px;font-weight:800;color:#F3C46C;line-height:1.35;}
+      .slr-total-multi{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:6px;}
+      .slr-total-line{font-size:24px;font-weight:900;color:#F3C46C;line-height:1.35;}
+      .slr-empty{grid-column:1 / -1;text-align:center;padding:18px 10px;border:1.5px dashed #1E60AD;border-radius:10px;font-size:15px;font-weight:700;color:#0D4073;background:#F7FAFD;}
+      @media (max-width:680px){
+        .slr-brand{font-size:18px;}
+        .slr-subtitle{font-size:17px;}
+        .slr-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px;}
+        .slr-total-card{grid-column:1 / -1;min-height:110px;}
+        .slr-total-num{font-size:38px;}
+      }
+      #aggregateThermalReceipt .slr-report,#aggregateThermalReceipt .slr-banner,#aggregateThermalReceipt .slr-grid,#aggregateThermalReceipt .slr-card,#aggregateThermalReceipt .slr-card-head,#aggregateThermalReceipt .slr-card-body,#aggregateThermalReceipt .slr-article-pill,#aggregateThermalReceipt .slr-size-pill,#aggregateThermalReceipt .slr-photo-box,#aggregateThermalReceipt .slr-photo-fallback,#aggregateThermalReceipt .slr-card-foot,#aggregateThermalReceipt .slr-total-card,#aggregateThermalReceipt .slr-empty{background:#ffffff!important;color:#000000!important;border-color:#000000!important;}
+      #aggregateThermalReceipt .slr-report{max-width:100%!important;border:1.5px solid #000000!important;border-radius:0!important;}
+      #aggregateThermalReceipt .slr-banner{border-bottom:1.5px solid #000000!important;padding:2.5mm 2mm!important;}
+      #aggregateThermalReceipt .slr-brand{font-size:4.6mm!important;color:#000000!important;}
+      #aggregateThermalReceipt .slr-subtitle{font-size:4.2mm!important;color:#000000!important;}
+      #aggregateThermalReceipt .slr-range{font-size:3.1mm!important;color:#000000!important;}
+      #aggregateThermalReceipt .slr-grid{display:grid!important;grid-template-columns:1fr!important;gap:2mm!important;padding:2mm!important;}
+      #aggregateThermalReceipt .slr-card{border:1.2px solid #000000!important;border-radius:1.5mm!important;break-inside:avoid;}
+      #aggregateThermalReceipt .slr-card-head{border-bottom:1px solid #000000!important;font-size:3.8mm!important;padding:1mm 2mm!important;color:#000000!important;}
+      #aggregateThermalReceipt .slr-card-body{min-height:0!important;padding:1.5mm 2mm!important;gap:2mm!important;}
+      #aggregateThermalReceipt .slr-article-pill{border:1px solid #000000!important;color:#000000!important;font-size:3.5mm!important;padding:1mm 1.5mm!important;border-radius:1mm!important;}
+      #aggregateThermalReceipt .slr-size-pill{border:1px solid #000000!important;font-size:3.1mm!important;padding:.8mm 1.2mm!important;}
+      #aggregateThermalReceipt .slr-size-lbl,#aggregateThermalReceipt .slr-size-val,#aggregateThermalReceipt .slr-date,#aggregateThermalReceipt .slr-qty,#aggregateThermalReceipt .slr-total-title,#aggregateThermalReceipt .slr-total-num,#aggregateThermalReceipt .slr-total-unit,#aggregateThermalReceipt .slr-total-line{color:#000000!important;}
+      #aggregateThermalReceipt .slr-photo-box{width:18mm!important;height:18mm!important;}
+      #aggregateThermalReceipt .slr-photo-img{filter:grayscale(100%) contrast(120%);}
+      #aggregateThermalReceipt .slr-photo-fallback{font-size:5mm!important;}
+      #aggregateThermalReceipt .slr-date{font-size:3.3mm!important;}
+      #aggregateThermalReceipt .slr-qty{font-size:4.2mm!important;}
+      #aggregateThermalReceipt .slr-total-card{grid-column:1 / -1!important;border:1.8px solid #000000!important;border-radius:1.5mm!important;min-height:0!important;padding:2.5mm 2mm!important;}
+      #aggregateThermalReceipt .slr-total-title{font-size:4mm!important;}
+      #aggregateThermalReceipt .slr-total-num{font-size:6.5mm!important;}
+      #aggregateThermalReceipt .slr-total-unit,#aggregateThermalReceipt .slr-total-line{font-size:4.2mm!important;}
+      @media print{
+        .slr-report,.slr-banner,.slr-grid,.slr-card,.slr-card-head,.slr-card-body,.slr-article-pill,.slr-size-pill,.slr-photo-box,.slr-photo-fallback,.slr-card-foot,.slr-total-card,.slr-empty{background:#ffffff!important;color:#000000!important;border-color:#000000!important;}
+        .slr-brand,.slr-subtitle,.slr-range,.slr-size-lbl,.slr-size-val,.slr-date,.slr-qty,.slr-total-title,.slr-total-num,.slr-total-unit,.slr-total-line{color:#000000!important;}
+        .slr-photo-img{filter:grayscale(100%) contrast(120%);}
+      }
+    </style>
+    <div class="slr-banner">
+      <div class="slr-brand">LEATHER RIGHT SHOES BY ABID</div>
+      <div class="slr-subtitle" dir="rtl">${esc(subtitle)}</div>
+      <div class="slr-range" dir="rtl">${esc(data.rangeUrdu)}</div>
+    </div>
+    <div class="slr-grid">
+      ${cardsHtml}
+      <div class="slr-total-card slr-span-${totalSpan}">
+        <div class="slr-total-title" dir="rtl">${esc(totalLabel)}</div>
+        ${totalContent}
+      </div>
+    </div>
+  </div>`;
+}
+async function buildShoeSoleLatestReceivingCanvas(selectedDate=new Date(),mode='weekly'){
+  const data=shoeSoleLatestReceivingData(selectedDate,mode);
+  if(document.fonts?.ready)await document.fonts.ready;
+  const loadPhoto=src=>new Promise(resolve=>{
+    if(!src){resolve(null);return;}
+    const img=new Image();
+    if(!src.startsWith('data:')&&!src.startsWith('blob:'))img.crossOrigin='anonymous';
+    img.onload=()=>{
+      if(!img.naturalWidth||!img.naturalHeight){resolve(null);return;}
+      if(src.startsWith('data:')||src.startsWith('blob:')){resolve(img);return;}
+      try{
+        const p=document.createElement('canvas');p.width=1;p.height=1;
+        const pc=p.getContext('2d');pc.drawImage(img,0,0,1,1);pc.getImageData(0,0,1,1);
+        resolve(img);
+      }catch(_e){resolve(null);}
+    };
+    img.onerror=()=>resolve(null);
+    img.src=src;
+  });
+  const uniquePhotos=[...new Set(data.cards.map(c=>c.photo).filter(Boolean))];
+  const photoMap=new Map();
+  await Promise.all(uniquePhotos.map(async src=>photoMap.set(src,await loadPhoto(src))));
+
+  const W=1200,pad=18,gap=14,cols=4;
+  const cardW=(W-pad*2-gap*(cols-1))/cols;
+  const cardH=360,bannerH=172;
+  const cardCount=data.cards.length;
+  const rem=cardCount%cols;
+  const fullRows=Math.floor(cardCount/cols);
+  const totalRows=cardCount===0?2:(rem===0?fullRows+1:fullRows+1);
+  const lastRowH=cardCount===0?220:(rem===0?210:cardH);
+  const emptyBoxH=cardCount===0?110:0;
+  const gridH=cardCount===0?(emptyBoxH+gap+lastRowH):((rem===0?(fullRows*cardH+fullRows*gap+lastRowH):(fullRows*(cardH+gap)+cardH)));
+  const H=bannerH+pad+gridH+pad;
+  const dpr=2;
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const rRect=(x,y,w,h,r)=>{
+    const [tl,tr,br,bl]=Array.isArray(r)?r:[r,r,r,r];
+    ctx.beginPath();
+    ctx.moveTo(x+tl,y);ctx.lineTo(x+w-tr,y);
+    if(tr>0)ctx.quadraticCurveTo(x+w,y,x+w,y+tr);
+    ctx.lineTo(x+w,y+h-br);
+    if(br>0)ctx.quadraticCurveTo(x+w,y+h,x+w-br,y+h);
+    ctx.lineTo(x+bl,y+h);
+    if(bl>0)ctx.quadraticCurveTo(x,y+h,x,y+h-bl);
+    ctx.lineTo(x,y+tl);
+    if(tl>0)ctx.quadraticCurveTo(x,y,x+tl,y);
+    ctx.closePath();
   };
-  const quantityHtml=item=>'<bdi dir="ltr">'+esc(item.qty)+' <b dir="rtl" style="font-weight:900">'+esc(item.unit)+'</b></bdi>';
-  const cell=(html,text,width,isDate=false)=>'<td dir="rtl" style="white-space:nowrap;overflow-wrap:normal;padding:0 .4mm;font-weight:'+(isDate?900:700)+';font-size:'+Math.min(isDate?3.8:3.3,width/(Math.max(text.length,1)*(isDate?.48:.7))).toFixed(2)+'mm">'+html+'</td>';
-  const table=output.querySelector('.um-frame table');
-  table.innerHTML='<colgroup><col style="width:35%"><col style="width:35%"><col style="width:30%"></colgroup><thead><tr>'+['دن اور تاریخ','سپلائر کا نام','وصول آئٹمز'].map(label=>'<th dir="rtl" style="white-space:nowrap;padding:0 .4mm;font-size:3.2mm">'+label+'</th>').join('')+'</tr></thead><tbody>'+data.days.flatMap(day=>{const date=day.date.toLocaleDateString('ur-PK',{weekday:'long'})+'، '+day.date.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'});return quantities(day.rows).map(item=>'<tr>'+cell(esc(date),date,26,true)+cell(esc(day.supplierName),day.supplierName,26)+cell(quantityHtml(item),item.qty+' '+item.unit,22)+'</tr>');}).join('')+'</tbody>';
-  const summary=output.querySelector('.um-total-single');
-  summary.classList.remove('um-total-single');
-  summary.innerHTML='<div dir="rtl" style="border-bottom:1.5px solid #000;padding:1mm;font-size:3.8mm;font-weight:900;white-space:nowrap">ٹوٹل وصول سول</div>'+quantities(data.rows).map(item=>'<div dir="rtl" style="display:flex;justify-content:space-between;align-items:center;padding:.5mm 2mm;font-size:3.5mm;white-space:nowrap"><b style="font-weight:900">'+esc(item.unit)+'</b> <bdi dir="ltr">'+esc(item.qty)+'</bdi></div>').join('');
-  output.querySelectorAll('.um-received').forEach(node=>node.remove());
-  output.querySelector('.um-money')?.closest('.um-frame').remove();
-  return output.innerHTML;
+  const wrapLines=(text,maxW,maxLines=2)=>{
+    const words=String(text||'').trim().split(/\s+/).filter(Boolean);
+    if(!words.length)return [''];
+    const lines=[];let cur=words[0];
+    for(let i=1;i<words.length;i++){
+      const next=cur+' '+words[i];
+      if(ctx.measureText(next).width<=maxW){cur=next;}
+      else{lines.push(cur);cur=words[i];if(lines.length===maxLines-1)break;}
+    }
+    lines.push(cur);
+    return lines.slice(0,maxLines);
+  };
+
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,W,H);
+
+  // Header Banner
+  ctx.fillStyle='#0D4073';
+  ctx.fillRect(0,0,W,bannerH);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.direction='ltr';
+  ctx.fillStyle='#ffffff';
+  ctx.font='800 44px Georgia, "Times New Roman", serif';
+  ctx.fillText('LEATHER RIGHT SHOES BY ABID',W/2,48);
+  ctx.direction='rtl';
+  ctx.fillStyle='#F3C46C';
+  ctx.font='800 38px "Noto Naskh Arabic", Arial, sans-serif';
+  ctx.fillText(mode==='monthly'?'ماہانہ سول وصولی رپورٹ':'ہفتہ وار سول وصولی رپورٹ',W/2,104);
+  ctx.fillStyle='#ffffff';
+  ctx.font='700 22px "Noto Naskh Arabic", Arial, sans-serif';
+  ctx.fillText(data.rangeUrdu,W/2,146);
+
+  const gridTop=bannerH+pad;
+  const colX=c=>pad+(cols-1-c)*(cardW+gap);
+
+  if(cardCount===0){
+    ctx.save();
+    rRect(pad,gridTop,W-pad*2,emptyBoxH,14);
+    ctx.fillStyle='#F7FAFD';ctx.fill();
+    ctx.setLineDash([7,5]);ctx.strokeStyle='#1E60AD';ctx.lineWidth=2;ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.direction='rtl';ctx.fillStyle='#0D4073';ctx.font='700 26px "Noto Naskh Arabic", Arial, sans-serif';
+    ctx.fillText('اس مدت میں کوئی سول وصولی محفوظ نہیں',W/2,gridTop+emptyBoxH/2);
+    ctx.restore();
+  }else{
+    data.cards.forEach((c,idx)=>{
+      const row=Math.floor(idx/cols),col=idx%cols;
+      const x=colX(col),y=gridTop+row*(cardH+gap);
+      const headH=52;
+      ctx.save();
+      rRect(x,y,cardW,cardH,15);
+      ctx.fillStyle='#ffffff';ctx.fill();
+      ctx.clip();
+      ctx.fillStyle='#1E60AD';
+      ctx.fillRect(x,y,cardW,headH);
+      ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='#ffffff';ctx.font='800 25px "Noto Naskh Arabic", Arial, sans-serif';
+      ctx.fillText(c.supplierName,x+cardW/2,y+headH/2+2,cardW-18);
+
+      // Left photo area, right info pills (matches RTL reference layout)
+      const bodyTop=y+headH+12,bodyH=196;
+      const photoX=x+12,photoW=Math.round(cardW*0.44),photoH=bodyH-8;
+      const img=c.photo?photoMap.get(c.photo):null;
+      if(img){
+        const sc=Math.min(photoW/img.naturalWidth,photoH/img.naturalHeight);
+        const dw=img.naturalWidth*sc,dh=img.naturalHeight*sc;
+        ctx.drawImage(img,photoX+(photoW-dw)/2,bodyTop+(photoH-dh)/2,dw,dh);
+      }else{
+        rRect(photoX+4,bodyTop+6,photoW-8,photoH-12,10);
+        ctx.fillStyle='#EEF4FA';ctx.fill();
+        ctx.setLineDash([5,4]);ctx.strokeStyle='#9AB7D8';ctx.lineWidth=1.5;ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.direction='ltr';ctx.fillStyle='#1E60AD';ctx.font='44px Arial, sans-serif';
+        ctx.fillText('👞',photoX+photoW/2,bodyTop+photoH/2);
+      }
+
+      const infoX=photoX+photoW+10,infoW=x+cardW-12-infoX;
+      const hasSize=!!c.size;
+      const pillH=hasSize?96:116;
+      const pillY=hasSize?(bodyTop+10):(bodyTop+(photoH-pillH)/2);
+      rRect(infoX,pillY,infoW,pillH,12);
+      ctx.fillStyle='#0D4073';ctx.fill();
+      ctx.direction='rtl';ctx.fillStyle='#ffffff';ctx.font='800 22px "Noto Naskh Arabic", Arial, sans-serif';
+      const aLines=wrapLines(c.articleName,infoW-14,2);
+      const aLineH=32,aStartY=pillY+pillH/2-((aLines.length-1)*aLineH)/2;
+      aLines.forEach((line,li)=>ctx.fillText(line,infoX+infoW/2,aStartY+li*aLineH,infoW-12));
+
+      if(hasSize){
+        const sizeY=pillY+pillH+10,sizeH=72;
+        rRect(infoX,sizeY,infoW,sizeH,11);
+        ctx.fillStyle='#ffffff';ctx.fill();
+        ctx.strokeStyle='#1E60AD';ctx.lineWidth=1.8;ctx.stroke();
+        ctx.fillStyle='#1E60AD';ctx.font='700 18px "Noto Naskh Arabic", Arial, sans-serif';
+        ctx.fillText('سائز',infoX+infoW/2,sizeY+22,infoW-10);
+        ctx.fillStyle='#0D4073';ctx.font='800 21px "Noto Naskh Arabic", Arial, sans-serif';
+        ctx.fillText(c.size,infoX+infoW/2,sizeY+50,infoW-10);
+      }
+
+      // Bottom date & qty
+      ctx.direction='rtl';ctx.fillStyle='#0D4073';
+      ctx.font='700 23px "Noto Naskh Arabic", Arial, sans-serif';
+      ctx.fillText(c.dateUrdu,x+cardW/2,y+cardH-74,cardW-16);
+      ctx.font='900 32px "Noto Naskh Arabic", Arial, sans-serif';
+      ctx.fillText(c.qtyText+' '+c.unitUrdu,x+cardW/2,y+cardH-32,cardW-16);
+      ctx.restore();
+
+      rRect(x,y,cardW,cardH,15);
+      ctx.strokeStyle='#1E60AD';ctx.lineWidth=2.2;ctx.stroke();
+    });
+  }
+
+  // Total Card
+  const totalSpan=cardCount===0?4:(rem===0?4:4-rem);
+  const totalX=pad;
+  const totalW=totalSpan*cardW+(totalSpan-1)*gap;
+  const totalY=cardCount===0?(gridTop+emptyBoxH+gap):(gridTop+fullRows*(cardH+gap));
+  const totalH=lastRowH;
+  ctx.save();
+  rRect(totalX,totalY,totalW,totalH,15);
+  ctx.fillStyle='#0D4073';ctx.fill();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';
+  ctx.fillStyle='#ffffff';ctx.font='800 34px "Noto Naskh Arabic", Arial, sans-serif';
+  const totalLabel=mode==='monthly'?'پورے مہینے کا کل مال':'پورے ہفتے کا کل مال';
+  if(data.totals.length===1){
+    ctx.fillText(totalLabel,totalX+totalW/2,totalY+totalH*0.26,totalW-28);
+    ctx.direction='ltr';ctx.fillStyle='#F3C46C';ctx.font='900 76px Georgia, "Times New Roman", serif';
+    ctx.fillText(data.totals[0].qty,totalX+totalW/2,totalY+totalH*0.56,totalW-28);
+    ctx.direction='rtl';ctx.fillStyle='#F3C46C';ctx.font='800 36px "Noto Naskh Arabic", Arial, sans-serif';
+    ctx.fillText(data.totals[0].unit,totalX+totalW/2,totalY+totalH*0.81,totalW-28);
+  }else{
+    ctx.fillText(totalLabel,totalX+totalW/2,totalY+totalH*0.24,totalW-28);
+    ctx.fillStyle='#F3C46C';ctx.font='900 38px "Noto Naskh Arabic", Arial, sans-serif';
+    const lineH=48,startY=totalY+totalH*0.62-((data.totals.length-1)*lineH)/2;
+    data.totals.forEach((t,i)=>ctx.fillText(t.qty+' '+t.unit,totalX+totalW/2,startY+i*lineH,totalW-28));
+  }
+  ctx.restore();
+  return canvas;
+}
+async function shareShoeSoleLatestReceivingImage(selectedDate=new Date(),mode='weekly'){
+  try{
+    toast('Voucher image tyar ho rahi hai...');
+    const canvas=await buildShoeSoleLatestReceivingCanvas(selectedDate,mode);
+    canvas.toBlob(async blob=>{
+      try{await shareFactoryStyleBlob(blob,'sole-latest-receiving-'+mode+'.png','Shoe Sole Receiving Report');}
+      catch(_err){toast('Could not share voucher image');}
+    },'image/png');
+  }catch(_err){
+    toast('Could not share voucher');
+  }
 }
 function openShoeSoleLatestReceiving(selectedDate=new Date(),mode='weekly'){
-  modal('<h3>تمام سول سپلائرز — '+(mode==='weekly'?'Weekly':'Monthly')+' Voucher</h3><label>Period<select id="soleLatestMode"><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label>Month<input id="soleLatestMonth" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'"></label>':'')+'<div id="soleLatestPreview">'+shoeSoleLatestReceivingHtml(selectedDate,mode)+'</div><div class="modal-actions"><button class="btn brass" id="soleLatestPrint" data-i18n=ui_Print>Print</button><button class="btn ghost" id="soleLatestClose" data-i18n=ui_Close>Close</button></div>');
+  modal('<h3>تمام سول سپلائرز — '+(mode==='weekly'?'Weekly':'Monthly')+' Report</h3><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px;"><label style="margin:0;">Period<select id="soleLatestMode"><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label style="margin:0;">Month<input id="soleLatestMonth" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'"></label>':'')+'</div><div id="soleLatestPreview">'+shoeSoleLatestReceivingHtml(selectedDate,mode)+'</div><div class="modal-actions"><button class="btn brass" id="soleLatestPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn blue" id="soleLatestShare">Share Image</button><button class="btn ghost" id="soleLatestClose" data-i18n=ui_Close>Close</button></div>');
+  const modalBox=document.querySelector('#modalRoot .modal');
+  if(modalBox){modalBox.style.width='min(940px, calc(100vw - 24px))';modalBox.style.maxWidth='940px';}
   document.getElementById('soleLatestMode').onchange=event=>openShoeSoleLatestReceiving(new Date(),event.target.value);
   document.getElementById('soleLatestMonth')?.addEventListener('change',event=>{const date=shoeSoleReportDay(event.target.value+'-01');if(date)openShoeSoleLatestReceiving(date,'monthly');});
-  document.getElementById('soleLatestPrint').onclick=()=>printAggregateThermal(shoeSoleLatestReceivingHtml(selectedDate,mode),'All Sole Suppliers '+(mode==='weekly'?'Weekly':'Monthly')+' Voucher','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('soleLatestPrint').onclick=()=>printAggregateThermal(shoeSoleLatestReceivingHtml(selectedDate,mode),'All Sole Suppliers '+(mode==='weekly'?'Weekly':'Monthly')+' Report','element',{settledSizing:true,continuousReceipt:true});
+  document.getElementById('soleLatestShare').onclick=()=>shareShoeSoleLatestReceivingImage(selectedDate,mode);
   document.getElementById('soleLatestClose').onclick=closeModal;
 }
 function bindShoeSoleWeeklyCards(){
