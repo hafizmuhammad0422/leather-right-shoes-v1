@@ -25534,6 +25534,7 @@ function pageGasSupplier(){
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         ${suppliers.map((sup,idx)=>`<button type="button" class="btn ${String(sup.id)===String(gs.id)?'brass':'ghost'} small" data-select-gassupplier="${esc(sup.id)}">🔥 ${esc(gasSupplierDisplayName(sup,idx))}</button>`).join('')}
         <button type="button" class="btn brass small" id="btnAddGasSupplier">＋ Add Supplier</button>
+        <button type="button" class="btn blue small" id="btnGasTotalWeeklySummary">🔥 Total Gas</button>
       </div>
     </div>
 
@@ -25710,6 +25711,7 @@ function openEditGasSupplierModal(isNew=false){
       const idx = list.findIndex(x=>String(x.id)===activeId);
       const updated = normalizeGasSupplierEntry({...gs, ...entryData, id:activeId}, activeId);
       if(idx>=0) list[idx] = updated; else list.push(updated);
+      Object.assign(settings.gasSupplier, updated);
       selectActiveGasSupplier(activeId);
     }
     persistAll(); closeModal(); render(); toast(isNew?'Gas supplier added':'Supplier details saved');
@@ -26342,6 +26344,133 @@ function showGasVoucherReceipt(voucher, unbilledCycle=false){
   document.getElementById('gvPrint').onclick=()=>printElement('gasVoucherPrintArea');
   document.getElementById('gvShare').onclick=()=>shareVoucherElementFactoryStyle('#gasVoucherPrintArea','gas-voucher-'+(voucher.voucherNo||'receipt')+'.png','Gas Voucher #'+(voucher.voucherNo||''));
   document.getElementById('gvCloseReceipt').onclick=()=>{ closeModal(); render(); };
+}
+
+function renderGasWeeklyWorkersSummaryHtml(baseDate=new Date()){
+  const now = new Date(baseDate || Date.now());
+  const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'});
+  const timeStr = now.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', hour12:true});
+  const range = (typeof getUpperWorkWeekRange === 'function')
+    ? getUpperWorkWeekRange(now)
+    : (() => {
+        const d = new Date(now); d.setHours(0,0,0,0);
+        const start = new Date(d); start.setDate(start.getDate() - ((d.getDay() + 1) % 7));
+        const end = new Date(start); end.setDate(end.getDate() + 6);
+        return { start, end };
+      })();
+  const thuEnd = new Date(range.end); thuEnd.setDate(thuEnd.getDate() - 1);
+  const fmtShort = d => d.toLocaleDateString('en-GB', {day:'2-digit', month:'short'});
+  const rangeText = `${fmtShort(range.start)} – ${fmtShort(thuEnd)}`;
+
+  const grouped = new Map();
+  (gasVouchers || []).forEach(v => {
+    if(!v || v.voided || v.deletedAt || v.deleted === true || v.status === 'Deleted') return;
+    const d = new Date(v.date || 0);
+    if(!Number.isFinite(d.getTime()) || d < range.start || d >= range.end || d.getDay() === 5) return;
+    const qty = Number(v.qtyKg) || 0;
+    if(!(qty > 0)) return;
+    const recWid = String(v.workerRecordId || '').trim();
+    const recName = String(v.workerName || '').trim();
+    const matchedWorker = (workers || []).find(w => {
+      if(recWid && String(w.id) === recWid) return true;
+      return recName && String(w.name || '').trim().toLowerCase() === recName.toLowerCase();
+    }) || null;
+    const key = matchedWorker
+      ? 'id:' + String(matchedWorker.id)
+      : (recWid ? 'id:' + recWid : 'name:' + (recName.toLowerCase() || 'worker'));
+    const displayName = matchedWorker?.name || recName || 'Worker';
+    const cur = grouped.get(key) || { name: displayName, qty: 0 };
+    cur.qty += qty;
+    grouped.set(key, cur);
+  });
+
+  const workerRows = [...grouped.values()]
+    .map(r => ({
+      name: r.name,
+      urduName: (typeof productionWeeklyUrduText === 'function') ? productionWeeklyUrduText(r.name, true) : r.name,
+      qty: Math.round((r.qty + Number.EPSILON) * 100) / 100
+    }))
+    .filter(r => r.qty > 0)
+    .sort((a, b) => (b.qty - a.qty) || a.name.localeCompare(b.name));
+
+  const grandTotalKg = Math.round((workerRows.reduce((s, r) => s + r.qty, 0) + Number.EPSILON) * 100) / 100;
+  const rowsHtml = workerRows.length
+    ? workerRows.map((r, idx) => `<tr><td dir="rtl" data-gas-total-worker="${idx}">${esc(r.urduName)}</td><td>${esc(r.qty)} KG</td></tr>`).join('')
+    : '<tr><td colspan="2" style="width:100%!important" dir="rtl">کوئی اندراج نہیں</td></tr>';
+
+  const rawHtml = `<div class="bf-weekly-voucher gas-filling-weekly-voucher gas-total-weekly-voucher">
+    <style>
+      .gas-total-weekly-voucher .um-title{white-space:nowrap!important;font-size:4.1mm!important;margin:1.5mm 0 .9mm!important;}
+      .gas-total-weekly-voucher .gas-voucher-supplier-sub{display:inline-block;margin:0 auto 1.4mm;padding:.3mm 3.5mm;border:1.2px solid #000;border-radius:999px;font-size:3.7mm!important;font-weight:800!important;line-height:1.45!important;color:#000!important;background:#fff!important;white-space:nowrap;}
+      .gas-total-weekly-voucher .gas-total-range{display:flex;justify-content:space-between;align-items:center;font-size:3.6mm;font-weight:700;margin:.8mm 0 1mm;}
+      .gas-total-weekly-voucher table{display:table!important;width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important;overflow:visible!important;white-space:normal!important;}
+      .gas-total-weekly-voucher thead{display:table-header-group!important;}.gas-total-weekly-voucher tbody{display:table-row-group!important;}.gas-total-weekly-voucher tr{display:table-row!important;}
+      .gas-total-weekly-voucher th,.gas-total-weekly-voucher td{display:table-cell!important;text-align:center!important;vertical-align:middle!important;padding:.6mm 1.2mm!important;border-top:0!important;border-bottom:1px solid #000!important;background:#fff!important;color:#000!important;}
+      .gas-total-weekly-voucher tbody tr:last-child td{border-bottom:0!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table th:first-child,.gas-total-weekly-voucher .gas-total-workers-table td:first-child{width:60%!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table td:first-child{text-align:start!important;padding-right:2mm!important;font-weight:700!important;}
+      .gas-total-weekly-voucher .gas-total-workers-table th:last-child,.gas-total-weekly-voucher .gas-total-workers-table td:last-child{width:40%!important;}
+      .gas-total-weekly-voucher th+th,.gas-total-weekly-voucher td+td{border-left:0!important;border-right:1px solid #000!important;}
+      .bf-weekly-voucher{box-sizing:border-box;width:100%;padding:4mm 0 1mm;color:#000;background:#fff;font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:600;line-height:1.1;text-align:center;}
+      .bf-weekly-voucher *{box-sizing:border-box;}.bf-weekly-voucher .um-brand{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;font-size:5.2mm;letter-spacing:0;white-space:nowrap;}.bf-weekly-voucher .um-title{font-family:"Arial Narrow",Arial,sans-serif;font-weight:600;display:flex;align-items:center;gap:1.5mm;font-size:4.25mm;margin:1.5mm 0 2mm;white-space:nowrap;}.bf-weekly-voucher .um-title:before,.bf-weekly-voucher .um-title:after{content:'';flex:1;border-top:1px solid #000;}
+      .bf-weekly-voucher .um-stamp{font-weight:600;display:flex;justify-content:space-between;align-items:center;font-family:'Arial Narrow',Arial,sans-serif;font-size:3.6mm;margin:1.5mm 0;}
+      .bf-weekly-voucher .um-rule{border:0;border-top:1px dashed #000;margin:2mm 0;}.bf-weekly-voucher .um-frame{border:1.5px solid #000;border-radius:1.2mm;overflow:hidden;margin-top:1mm;}.bf-weekly-voucher table{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;color:#000;font-size:4.4mm;}.bf-weekly-voucher th,.bf-weekly-voucher td{padding:0 1mm;height:6.5mm;text-align:center;border:0;border-bottom:1px solid #000;font-weight:600;background:#fff;}.bf-weekly-voucher th{font-family:"Arial Narrow",Arial,sans-serif;background:#fff!important;color:#000!important;font-weight:700;height:7.5mm;font-size:4.3mm;}.bf-weekly-voucher td[dir=rtl],.bf-weekly-voucher th[dir=rtl]{font-family:'Noto Naskh Arabic',serif;font-size:4.6mm;}
+      .bf-weekly-voucher .um-total-single{display:flex;justify-content:space-between;align-items:center;gap:1mm;padding:1.2mm 2mm;min-height:8mm;font-size:4.4mm;font-weight:800;border:2px solid #000;}
+      .bf-weekly-voucher .um-footer{font-family:'Arial Narrow',Arial,sans-serif;font-size:3mm;font-weight:700;letter-spacing:.15mm;}
+    </style>
+    <div class="um-brand">LEATHER RIGHT SHOES BY ABID</div>
+    <div class="um-title">ٹوٹل گیس ہفتہ وار خلاصہ</div>
+    <div class="gas-voucher-supplier-sub" dir="rtl">ہفتہ تا جمعرات — تمام سپلائرز</div>
+    <div class="gas-total-range"><span dir="rtl">ہفتہ تا جمعرات</span><span dir="ltr">${esc(rangeText)}</span></div>
+    <div class="um-stamp"><span>${esc(dateStr)}</span><span>●</span><span>${esc(timeStr)}</span></div>
+    <hr class="um-rule">
+    <div class="um-frame">
+      <table class="gas-total-workers-table">
+        <colgroup><col style="width:60%"><col style="width:40%"></colgroup>
+        <thead><tr><th dir="rtl">کاریگر</th><th dir="rtl">ٹوٹل گیس</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+    <div class="um-frame um-total-single">
+      <span dir="rtl">کل گیس</span>
+      <span>${esc(grandTotalKg)} KG</span>
+    </div>
+    <hr class="um-rule">
+    <div class="um-footer">For Contact Dial 03226574565</div>
+  </div>`;
+
+  if(typeof urduProductionWeeklyVoucherHtml === 'function' && typeof document !== 'undefined'){
+    const urduHtml = urduProductionWeeklyVoucherHtml(rawHtml);
+    const host = document.createElement('div');
+    host.innerHTML = urduHtml;
+    const titleNode = host.querySelector('.um-title');
+    if(titleNode) titleNode.textContent = 'ٹوٹل گیس ہفتہ وار خلاصہ';
+    const subNode = host.querySelector('.gas-voucher-supplier-sub');
+    if(subNode) subNode.textContent = 'ہفتہ تا جمعرات — تمام سپلائرز';
+    const rangeVal = host.querySelector('.gas-total-range > span:last-child');
+    if(rangeVal) rangeVal.textContent = rangeText;
+    host.querySelectorAll('[data-gas-total-worker]').forEach(td => {
+      const idx = Number(td.getAttribute('data-gas-total-worker'));
+      if(workerRows[idx]) td.textContent = workerRows[idx].urduName;
+    });
+    return host.innerHTML;
+  }
+  return rawHtml;
+}
+
+function openGasWeeklyTotalSummaryModal(){
+  modal(`<h3 style="margin-top:0;">🔥 Total Gas — Weekly Summary</h3>
+    <div id="gasWeeklyTotalPrintArea" class="receipt-paper" style="width:80mm;margin:auto;">
+      ${renderGasWeeklyWorkersSummaryHtml(new Date())}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn brass" id="gasTotalSummaryPrint">🖨️ Print</button>
+      <button type="button" class="btn ghost" id="gasTotalSummaryShare">Share</button>
+      <button type="button" class="btn ghost" id="gasTotalSummaryClose" data-i18n=ui_Close>Close</button>
+    </div>`);
+  document.getElementById('gasTotalSummaryPrint').onclick=()=>printElement('gasWeeklyTotalPrintArea');
+  document.getElementById('gasTotalSummaryShare').onclick=()=>shareVoucherElementFactoryStyle('#gasWeeklyTotalPrintArea','total-gas-weekly-summary.png','Total Gas Weekly Summary');
+  document.getElementById('gasTotalSummaryClose').onclick=closeModal;
 }
 
 function openGasVoucherQuickSearchModal(){
@@ -30033,6 +30162,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   // Gas Supplier & Vouchers
   document.getElementById('btnEditGasSupplier')?.addEventListener('click', ()=>openEditGasSupplierModal(false));
   document.getElementById('btnAddGasSupplier')?.addEventListener('click', ()=>openEditGasSupplierModal(true));
+  document.getElementById('btnGasTotalWeeklySummary')?.addEventListener('click', openGasWeeklyTotalSummaryModal);
   document.querySelectorAll('[data-select-gassupplier]').forEach(btn=>btn.addEventListener('click', ()=>{
     if(selectActiveGasSupplier(btn.dataset.selectGassupplier)){ persistAll(); render(); }
   }));
