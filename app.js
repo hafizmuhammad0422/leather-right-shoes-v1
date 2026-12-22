@@ -26115,9 +26115,10 @@ function renderGasVoucherPaper(voucher, previewMode=false, titleText='GAS VOUCHE
     if(dayKey > stampKey) return null;
     const dailyVouchers = weekVouchers.filter(v=>dateKey(new Date(v.date||0)) === dayKey);
     const dayGas = dailyVouchers.reduce((sum,v)=>sum+(Number(v.qtyKg)||0), 0);
-    const text = dayGas > 0 ? `${Math.round((dayGas + Number.EPSILON) * 100) / 100} KG` : '';
+    if(!(dayGas > 0)) return null;
+    const text = `${Math.round((dayGas + Number.EPSILON) * 100) / 100} KG`;
     return `<tr><td dir="rtl">${dayName}</td><td>${esc(text)}</td></tr>`;
-  }).filter(Boolean).join('');
+  }).filter(Boolean).join('') || '<tr><td colspan="2" style="width:100%!important" dir="rtl">کوئی اندراج نہیں</td></tr>';
 
   const totalWeekGasKg = Math.round((weekVouchers.reduce((sum,v)=>sum+(Number(v.qtyKg)||0), 0) + Number.EPSILON) * 100) / 100;
   const daysWithGas = new Set(weekVouchers.filter(v=>(Number(v.qtyKg)||0)>0).map(v=>dateKey(new Date(v.date||0)))).size;
@@ -26175,6 +26176,30 @@ function renderGasVoucherPaper(voucher, previewMode=false, titleText='GAS VOUCHE
   }
 
   const activeSupForVoucher = getActiveGasSupplier();
+  const gasSuppliersList = typeof getGasSuppliers === 'function' ? getGasSuppliers() : [];
+  const recSupId = voucher?.gasSupplierId ?? voucher?.supplierId;
+  const matchedSupById = (recSupId != null && String(recSupId).trim() !== '')
+    ? gasSuppliersList.find(s => String(s.id) === String(recSupId))
+    : null;
+  const rawVoucherSupName = String(voucher?.supplierName || '').trim();
+  const matchedSupByName = (!matchedSupById && rawVoucherSupName)
+    ? gasSuppliersList.find(s => String(s.name || '').trim().toLowerCase() === rawVoucherSupName.toLowerCase())
+    : null;
+  const resolvedSup = matchedSupById || matchedSupByName || (previewMode ? activeSupForVoucher : (rawVoucherSupName ? null : (gasSuppliersList[0] || settings.gasSupplier || null)));
+  const rawSupplierTitle = String(resolvedSup?.urduName || resolvedSup?.name || rawVoucherSupName || '').trim();
+  const urduSupplierTitle = (() => {
+    if(!rawSupplierTitle) return '';
+    if(!/[A-Za-z]/.test(rawSupplierTitle)) return rawSupplierTitle;
+    const exact = { 'nazim gas shops': 'ناظم گیس والا', 'nazim gas shop': 'ناظم گیس والا' };
+    const key = rawSupplierTitle.toLowerCase().replace(/\s+/g, ' ');
+    if(exact[key]) return exact[key];
+    const words = {
+      nazim:'ناظم', molvi:'مولوی', maulvi:'مولوی', moulvi:'مولوی',
+      gas:'گیس', shop:'شاپ', shops:'شاپس', wala:'والا', center:'سینٹر', centre:'سینٹر',
+      cylinder:'سلنڈر', lpg:'ایل پی جی', supplier:'سپلائر', haji:'حاجی', hafiz:'حافظ'
+    };
+    return rawSupplierTitle.replace(/[A-Za-z]+/g, w => words[w.toLowerCase()] || (typeof productionWeeklyUrduText === 'function' ? productionWeeklyUrduText(w, true) : w));
+  })();
   const weekExtraAmount = (settings.gasExtraBalances||[])
     .filter(e => gasRecordBelongsToSupplier(e, activeSupForVoucher))
     .filter(e => {
@@ -26201,8 +26226,20 @@ function renderGasVoucherPaper(voucher, previewMode=false, titleText='GAS VOUCHE
       </table>
     </div>`;
 
-  const rawHtml = `<div class="bf-weekly-voucher">
+  const rawHtml = `<div class="bf-weekly-voucher gas-filling-weekly-voucher">
     <style>
+      .gas-filling-weekly-voucher .um-title{white-space:nowrap!important;font-size:4.1mm!important;margin:1.5mm 0 .9mm!important;}
+      .gas-filling-weekly-voucher .gas-voucher-supplier-sub{display:inline-block;margin:0 auto 1.4mm;padding:.3mm 3.5mm;border:1.2px solid #000;border-radius:999px;font-size:3.9mm!important;font-weight:800!important;line-height:1.45!important;color:#000!important;background:#fff!important;white-space:nowrap;}
+      .gas-filling-weekly-voucher table{display:table!important;width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important;overflow:visible!important;white-space:normal!important;}
+      .gas-filling-weekly-voucher thead{display:table-header-group!important;}.gas-filling-weekly-voucher tbody{display:table-row-group!important;}.gas-filling-weekly-voucher tr{display:table-row!important;}
+      .gas-filling-weekly-voucher th,.gas-filling-weekly-voucher td{display:table-cell!important;text-align:center!important;vertical-align:middle!important;padding:.6mm 1.2mm!important;border-top:0!important;border-bottom:1px solid #000!important;background:#fff!important;color:#000!important;}
+      .gas-filling-weekly-voucher tbody tr:last-child td{border-bottom:0!important;}
+      .gas-filling-weekly-voucher .gas-day-table th:first-child,.gas-filling-weekly-voucher .gas-day-table td:first-child{width:52%!important;}
+      .gas-filling-weekly-voucher .gas-day-table th:last-child,.gas-filling-weekly-voucher .gas-day-table td:last-child{width:48%!important;}
+      .gas-filling-weekly-voucher th+th,.gas-filling-weekly-voucher td+td{border-left:0!important;border-right:1px solid #000!important;}
+      .gas-filling-weekly-voucher .gas-supplier-summary-table td:first-child{width:58%!important;text-align:start!important;padding-right:2mm!important;}
+      .gas-filling-weekly-voucher .gas-supplier-summary-table td:last-child{width:42%!important;text-align:center!important;}
+      .gas-filling-weekly-voucher .gas-supplier-summary-table tr+tr td{border-top:1.5px solid #000!important;}
       .bf-weekly-voucher{box-sizing:border-box;width:100%;padding:4mm 0 1mm;color:#000;background:#fff;font-family:'Bahnschrift Condensed','Arial Narrow',Arial,sans-serif;font-weight:600;line-height:1.1;text-align:center;}
       .bf-weekly-voucher *{box-sizing:border-box;}.bf-weekly-voucher .um-brand{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;font-size:5.2mm;letter-spacing:0;white-space:nowrap;}.bf-weekly-voucher .um-title{font-family:"Arial Narrow",Arial,sans-serif;font-weight:600;display:flex;align-items:center;gap:1.5mm;font-size:4.25mm;margin:1.5mm 0 2mm;white-space:nowrap;}.bf-weekly-voucher .um-title:before,.bf-weekly-voucher .um-title:after{content:'';flex:1;border-top:1px solid #000;}
       .bf-weekly-voucher .um-person{font-family:"Bahnschrift Condensed","Arial Narrow",Arial,sans-serif;font-weight:600;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1mm;font-size:4.6mm;min-height:7mm;align-items:center;}.bf-weekly-voucher .um-person span{min-width:0;white-space:nowrap;text-align:left;}.bf-weekly-voucher .um-person span+span{white-space:nowrap;padding-left:2mm;text-align:right;border-left:1px solid #000;}.bf-weekly-voucher .um-stamp{font-weight:600;display:flex;justify-content:space-between;align-items:center;font-family:'Arial Narrow',Arial,sans-serif;font-size:3.6mm;margin:2mm 0;}
@@ -26213,11 +26250,12 @@ function renderGasVoucherPaper(voucher, previewMode=false, titleText='GAS VOUCHE
     </style>
     <div class="um-brand">LEATHER RIGHT SHOES BY ABID</div>
     <div class="um-title">GAS FILLING WEEKLY VOUCHER</div>
+    ${urduSupplierTitle?`<div class="gas-voucher-supplier-sub" dir="rtl">${esc(urduSupplierTitle)}</div>`:''}
     <div class="um-person"><span style="white-space:nowrap">${esc(urduWorkerName)}</span><span>گیس ایوریج ${esc(gasAverageText)}</span></div>
     <div class="um-stamp"><span>${esc(dateStr)}</span><span>●</span><span>${esc(timeStr)}</span></div>
     <hr class="um-rule">
     <div class="um-frame">
-      <table>
+      <table class="gas-day-table">
         <colgroup><col style="width:52%"><col style="width:48%"></colgroup>
         <thead><tr><th dir="rtl">دن</th><th>گیس فلنگ</th></tr></thead>
         <tbody>${daysHtml}</tbody>
@@ -26236,6 +26274,10 @@ function renderGasVoucherPaper(voucher, previewMode=false, titleText='GAS VOUCHE
     const urduHtml = urduProductionWeeklyVoucherHtml(rawHtml);
     const host = document.createElement('div');
     host.innerHTML = urduHtml;
+    const supNode = host.querySelector('.gas-voucher-supplier-sub');
+    if(supNode && urduSupplierTitle){
+      supNode.textContent = urduSupplierTitle;
+    }
     const avgNode = host.querySelector('.um-person > span:last-child');
     if(avgNode){
       avgNode.textContent = `گیس ایوریج ${gasAverageText}`;
