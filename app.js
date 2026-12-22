@@ -24000,7 +24000,7 @@ function shoeSoleLatestReceivingHtml(selectedDate=new Date(),mode='weekly'){
     :`<div class="slr-total-multi">${data.totals.map(t=>`<div class="slr-total-line" dir="rtl"><bdi dir="ltr">${esc(t.qty)}</bdi> ${esc(t.unit)}</div>`).join('')}</div>`;
   return `<div class="slr-report" lang="ur" dir="rtl">
     <style>
-      .slr-report{box-sizing:border-box;width:100%;max-width:880px;margin:0 auto;background:#ffffff;color:#0D4073;font-family:'Noto Naskh Arabic',Arial,sans-serif;border-radius:10px;overflow:hidden;border:1.5px solid #1E60AD;}
+      .slr-report{box-sizing:border-box;width:100%;max-width:100%;margin:0 auto;background:#ffffff;color:#0D4073;font-family:'Noto Naskh Arabic',Arial,sans-serif;border-radius:10px;overflow:hidden;border:1.5px solid #1E60AD;}
       .slr-report *{box-sizing:border-box;}
       .slr-banner{background:#0D4073;color:#ffffff;text-align:center;padding:12px 14px 10px;}
       .slr-brand{font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:24px;letter-spacing:.6px;color:#ffffff;direction:ltr;line-height:1.2;}
@@ -24246,9 +24246,17 @@ async function shareShoeSoleLatestReceivingImage(selectedDate=new Date(),mode='w
   }
 }
 function openShoeSoleLatestReceiving(selectedDate=new Date(),mode='weekly'){
-  modal('<h3>تمام سول سپلائرز — '+(mode==='weekly'?'Weekly':'Monthly')+' Report</h3><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px;"><label style="margin:0;">Period<select id="soleLatestMode"><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label style="margin:0;">Month<input id="soleLatestMonth" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'"></label>':'')+'</div><div id="soleLatestPreview">'+shoeSoleLatestReceivingHtml(selectedDate,mode)+'</div><div class="modal-actions"><button class="btn brass" id="soleLatestPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn blue" id="soleLatestShare">Share Image</button><button class="btn ghost" id="soleLatestClose" data-i18n=ui_Close>Close</button></div>');
+  modal('<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e4ece6;"><h3 style="margin:0;font-size:17px;">تمام سول سپلائرز — '+(mode==='weekly'?'Weekly':'Monthly')+' Report</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><label style="margin:0;display:flex;align-items:center;gap:5px;font-size:12px;">Period<select id="soleLatestMode" style="width:auto;min-width:120px;margin:0;padding:4px 8px;"><option value="weekly" '+(mode==='weekly'?'selected':'')+'>Current Week</option><option value="monthly" '+(mode==='monthly'?'selected':'')+'>Monthly</option></select></label>'+(mode==='monthly'?'<label style="margin:0;display:flex;align-items:center;gap:5px;font-size:12px;">Month<input id="soleLatestMonth" type="month" value="'+shoeSoleReportDateKey(selectedDate).slice(0,7)+'" style="width:auto;margin:0;padding:4px 8px;"></label>':'')+'<button class="btn brass small" id="soleLatestPrint" data-i18n=ui_Print>Print</button><button type="button" class="btn blue small" id="soleLatestShare">Share Image</button><button class="btn ghost small" id="soleLatestClose" data-i18n=ui_Close>Close</button></div></div><div id="soleLatestPreview" style="width:100%;">'+shoeSoleLatestReceivingHtml(selectedDate,mode)+'</div>');
   const modalBox=document.querySelector('#modalRoot .modal');
-  if(modalBox){modalBox.style.width='min(940px, calc(100vw - 24px))';modalBox.style.maxWidth='940px';}
+  if(modalBox){
+    modalBox.style.setProperty('width','calc(100vw - 16px)','important');
+    modalBox.style.setProperty('max-width','calc(100vw - 16px)','important');
+    modalBox.style.setProperty('height','calc(100dvh - 16px)','important');
+    modalBox.style.setProperty('max-height','calc(100dvh - 16px)','important');
+    modalBox.style.setProperty('padding','12px','important');
+    modalBox.style.setProperty('border-radius','10px','important');
+    modalBox.style.overflow='auto';
+  }
   document.getElementById('soleLatestMode').onchange=event=>openShoeSoleLatestReceiving(new Date(),event.target.value);
   document.getElementById('soleLatestMonth')?.addEventListener('change',event=>{const date=shoeSoleReportDay(event.target.value+'-01');if(date)openShoeSoleLatestReceiving(date,'monthly');});
   document.getElementById('soleLatestPrint').onclick=()=>printAggregateThermal(shoeSoleLatestReceivingHtml(selectedDate,mode),'All Sole Suppliers '+(mode==='weekly'?'Weekly':'Monthly')+' Report','element',{settledSizing:true,continuousReceipt:true});
