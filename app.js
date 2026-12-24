@@ -20457,7 +20457,7 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
  let totalKharcha=0,totalMazdoori=0;
  const fmtNum=v=>{const n=Math.round((Number(v)||0)*100)/100;return n>0?n.toLocaleString('en-US',{maximumFractionDigits:2}):'-';};
  const fmtTotal=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})+' روپے';
- const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate),teamRecs=upperManKhurramWeekRecords(w.id,baseDate),mz=teamRecs?upperManQuantityGroups(teamRecs,'received').filter(g=>g.qty>0).reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(w,'upper',g.articleId)??0),0):(Number(s.grossEarned)||0);return {w,kh:Number(s.kharcha)||0,mz};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
+ const activeRows=list.map(w=>{const s=upperWorkerWeekSummary(w.id,baseDate),teamRecs=upperManKhurramWeekRecords(w.id,baseDate),recs=teamRecs||(s.records||[]).filter(r=>r&&!r.deletedAt&&r.deleted!==true&&upperManRecord(r)),mz=upperManQuantityGroups(recs,'received').filter(g=>g.qty>0).reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(w,'upper',g.articleId)??0),0);return {w,kh:Number(s.kharcha)||0,mz};}).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
  const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz})=>{
   totalKharcha+=kh;totalMazdoori+=mz;
   const urduName=weeklySalaryUrduName(w.name||'');
