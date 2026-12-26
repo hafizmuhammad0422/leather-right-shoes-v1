@@ -2069,4 +2069,823 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   });
 })();
 </script>
+<style id="upper-man-scoped-responsive-layout">
+/* Scoped strictly to Upper Man Production ([data-upper-man-layout="true"]). No shared modules affected. */
+@media screen{
+  /* Hide Worker Filter, Search Bar, All Production, Materials Issued, Old Worker Heading, and Edit/Set inside Upper Man ONLY */
+  #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > label:has(#upperCategoryFilter),
+  #mainArea [data-upper-man-layout="true"] #upperWorkerSearch,
+  #mainArea [data-upper-man-layout="true"] #upperTodayIssuedCard,
+  #mainArea [data-upper-man-layout="true"] #upperTodayMaterialsCard,
+  #mainArea [data-upper-man-layout="true"] .upper-worker-heading-v16,
+  #mainArea [data-upper-man-layout="true"] #btnUpperManualPending{
+    display:none!important;
+  }
+
+  /* Drawer toggle button (shown on desktop >= 900px, hidden on mobile where mobile header toggle exists) */
+  #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
+    display:none!important;
+  }
+
+  /* Header Bar Buttons & UPPER MAN PRODUCTION Ribbon */
+  #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage,
+  #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard,
+  #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
+    margin:0!important;
+    height:32px!important;
+    min-height:32px!important;
+    padding:4px 10px!important;
+    border-radius:8px!important;
+    background:#ffffff!important;
+    border:1px solid #d5dee8!important;
+    color:#1e293b!important;
+    font-size:11.5px!important;
+    font-weight:700!important;
+    box-shadow:0 1px 2px rgba(15,23,42,.05)!important;
+    white-space:nowrap!important;
+  }
+  #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
+    margin:0 auto!important;
+    padding:6px 24px!important;
+    background:linear-gradient(90deg,#13223d 0%,#1a2e52 100%)!important;
+    color:#f8fafc!important;
+    border-left:5px solid #c99a42!important;
+    border-right:5px solid #c99a42!important;
+    border-radius:3px!important;
+    clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
+    font-size:15px!important;
+    font-weight:800!important;
+    letter-spacing:1.1px!important;
+    text-transform:uppercase!important;
+    line-height:1.2!important;
+    box-shadow:0 3px 10px rgba(19,34,61,.16)!important;
+  }
+
+  /* Top 4 Action Buttons + 4 Summary Cards Grid */
+  #mainArea [data-upper-man-layout="true"] .upper-main-compact-row[data-upper-man-cards]{
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    gap:8px!important;
+    align-items:stretch!important;
+    padding:0!important;
+    margin:0!important;
+    min-height:0!important;
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+    overflow:visible!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-main-compact-row[data-upper-man-cards] > *{
+    min-width:0!important;
+    max-width:100%!important;
+    margin:0!important;
+    flex:none!important;
+  }
+
+  /* Row 1: 4 White Action Buttons */
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperArticleList{grid-column:1!important;grid-row:1!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperMaterialList{grid-column:2!important;grid-row:1!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperWeeklySalaryKharchaCard{grid-column:3!important;grid-row:1!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperLatestCombinedProduction{grid-column:4!important;grid-row:1!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#btnUpperArticleList,#btnUpperMaterialList,#upperWeeklySalaryKharchaCard,#upperLatestCombinedProduction){
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:5px!important;
+    height:36px!important;
+    min-height:36px!important;
+    max-height:36px!important;
+    padding:4px 8px!important;
+    border-radius:10px!important;
+    background:#ffffff!important;
+    border:1px solid #d6e0ea!important;
+    color:#1e293b!important;
+    font-size:11.5px!important;
+    font-weight:700!important;
+    line-height:1.15!important;
+    text-align:center!important;
+    box-shadow:0 1px 4px rgba(15,23,42,.04)!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#btnUpperArticleList,#btnUpperMaterialList,#upperWeeklySalaryKharchaCard,#upperLatestCombinedProduction):hover{
+    border-color:#94a3b8!important;
+    background:#f8fafc!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperWeeklySalaryKharchaCard > span{
+    color:#1e293b!important;
+    font-size:11.5px!important;
+    font-weight:700!important;
+    text-align:center!important;
+  }
+
+  /* Row 2: 4 Summary Cards */
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayArticlesCard{grid-column:1!important;grid-row:2!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayReceivedCard{grid-column:2!important;grid-row:2!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperPendingCard{grid-column:3!important;grid-row:2!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTotalBaqiCard{grid-column:4!important;grid-row:2!important;cursor:default!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard){
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:center!important;
+    align-items:flex-start!important;
+    gap:2px!important;
+    box-sizing:content-box!important;
+    height:38px!important;
+    min-height:38px!important;
+    max-height:none!important;
+    padding:6px 10px!important;
+    border-radius:10px!important;
+    background:#ffffff!important;
+    border:1px solid #e2e8f0!important;
+    box-shadow:0 1px 4px rgba(15,23,42,.04)!important;
+    color:#0f172a!important;
+    text-align:left!important;
+    white-space:normal!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > span{
+    display:block!important;
+    font-size:10.5px!important;
+    font-weight:600!important;
+    line-height:1.15!important;
+    color:#64748b!important;
+    text-align:left!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong{
+    display:flex!important;
+    flex-wrap:wrap!important;
+    align-items:baseline!important;
+    gap:1px 5px!important;
+    font-size:13.5px!important;
+    font-weight:800!important;
+    line-height:1.15!important;
+    color:#0f172a!important;
+    text-align:left!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong > span{
+    display:inline!important;
+    font-size:inherit!important;
+    font-weight:800!important;
+    line-height:1.15!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong > span + span::before{
+    content:"· ";
+    opacity:.65;
+  }
+
+  /* Frameless Workers Section + Compact Inline Status Line (All · Pending · Done) */
+  #mainArea [data-upper-man-layout="true"] .bm-worker-card{
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+    padding:0!important;
+    margin:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-status-bar{
+    display:flex!important;
+    align-items:center!important;
+    gap:8px!important;
+    margin:0 0 8px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-status-pills{
+    display:inline-flex!important;
+    align-items:center!important;
+    gap:2px!important;
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-status-pill{
+    appearance:none!important;
+    border:0!important;
+    border-radius:6px!important;
+    background:transparent!important;
+    color:#64748b!important;
+    padding:2px 6px!important;
+    min-height:22px!important;
+    height:22px!important;
+    font-size:11.5px!important;
+    font-weight:600!important;
+    cursor:pointer!important;
+    line-height:1.2!important;
+    white-space:nowrap!important;
+    box-shadow:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-status-pill + .upper-status-pill::before{
+    content:"· ";
+    color:#94a3b8;
+    margin-right:3px;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-status-pill.active{
+    color:#0f172a!important;
+    font-weight:800!important;
+    background:#e2e8f0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-progress-wrap{
+    display:none!important;
+  }
+
+  /* 7-Column Large Worker Photo Cards with Bottom Name Bar & Completed Tick */
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards{
+    display:grid!important;
+    grid-template-columns:repeat(7,minmax(0,1fr))!important;
+    gap:8px!important;
+    width:100%!important;
+    overflow:visible!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker]{
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:space-between!important;
+    align-items:stretch!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    padding:0!important;
+    border-radius:10px!important;
+    border:1.5px solid #cbd5e1!important;
+    background:#d8e2ec!important;
+    overflow:hidden!important;
+    box-shadow:0 1px 4px rgba(15,23,42,.06)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker].upper-status-hidden{
+    display:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .entity-photo{
+    width:100%!important;
+    height:auto!important;
+    aspect-ratio:1 / 0.78!important;
+    min-width:0!important;
+    min-height:0!important;
+    max-width:none!important;
+    max-height:none!important;
+    margin:0!important;
+    border-radius:0!important;
+    background:#d8e2ec!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    overflow:hidden!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .entity-photo img{
+    width:100%!important;
+    height:100%!important;
+    object-fit:cover!important;
+    object-position:center top!important;
+    border-radius:0!important;
+    display:block!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .entity-photo span{
+    font-size:22px!important;
+    font-weight:800!important;
+    color:#64748b!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .bm-worker-name{
+    width:100%!important;
+    box-sizing:border-box!important;
+    margin:0!important;
+    padding:5px 4px!important;
+    background:#152946!important;
+    color:#ffffff!important;
+    font-size:10px!important;
+    font-weight:700!important;
+    line-height:1.2!important;
+    text-align:center!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] > div[title^="Default "],
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] > .bm-worker-baqi{
+    display:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker]:has(>.production-completed-tick){
+    border:1.5px solid #1e7e45!important;
+    background:#e2f0e7!important;
+    box-shadow:0 1px 5px rgba(30,126,69,.14)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker]:has(>.production-completed-tick) .bm-worker-name{
+    background:#1e7e45!important;
+    color:#ffffff!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] > .production-completed-tick{
+    top:5px!important;
+    right:5px!important;
+    width:18px!important;
+    height:18px!important;
+    background:#1e7e45!important;
+    border:1.5px solid #ffffff!important;
+    color:#ffffff!important;
+    font-size:10px!important;
+    z-index:3!important;
+    box-shadow:0 1px 4px rgba(0,0,0,.22)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker].selected{
+    border:2px solid #c99a42!important;
+    box-shadow:0 0 0 2px rgba(201,154,66,.38)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .bm-selected-line{
+    display:none!important;
+  }
+
+  /* Right-Docked Production Details Panel (.upper-entry-card) */
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card{
+    display:flex!important;
+    flex-direction:column!important;
+    padding:0!important;
+    margin:0!important;
+    border-radius:0!important;
+    background:#ffffff!important;
+    border:0!important;
+    border-left:1px solid #d6e0ea!important;
+    box-shadow:-2px 0 12px rgba(15,23,42,.05)!important;
+    overflow:hidden!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:flex-start!important;
+    gap:2px!important;
+    padding:12px 14px!important;
+    margin:0!important;
+    background:linear-gradient(135deg,#12223d 0%,#1a2e52 100%)!important;
+    border-bottom:3px solid #c99a42!important;
+    flex-shrink:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head h3{
+    font-size:15.5px!important;
+    font-weight:800!important;
+    color:#ffffff!important;
+    margin:0!important;
+    line-height:1.2!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head span{
+    font-size:11.5px!important;
+    color:#c9a86a!important;
+    font-weight:600!important;
+  }
+  /* Hide extra Weekly Kharcha summary bar + checkbox inside Upper Man details panel (DOM & handlers stay intact) */
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card [data-production-controls="upper"]{
+    display:none!important;
+  }
+
+  /* Entry Panel Form Body: #upperDistributionRows uses grid + display:contents on .upper-one-row so extra rows stack cleanly ABOVE + Article & bottom controls */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    align-content:start!important;
+    gap:10px 8px!important;
+    padding:12px 14px 16px!important;
+    flex:1 1 auto!important;
+    overflow-y:auto!important;
+    overflow-x:visible!important;
+    box-sizing:border-box!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-one-row[data-production-entry-cleanup="upper"]{
+    display:contents!important;
+  }
+  /* Reset #production-entry-row-cleanup desktop 11px row-template & grid-row overrides inside Upper Man details panel */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:not(.upper-row-stock-info):not(.upper-remove-row){
+    grid-template-rows:auto!important;
+    row-gap:4px!important;
+    align-content:start!important;
+    min-width:0!important;
+    position:relative!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div > label,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div > input,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div > button{
+    grid-row:auto!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(#upperWorkDate){
+    order:1!important;
+    grid-column:1 / -1!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:5px!important;
+  }
+  /* Primary article row (.upper-article-line) uses exact same 4-column track as extra rows */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line{
+    order:2!important;
+    grid-column:1 / -1!important;
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) 54px 62px 24px!important;
+    grid-template-rows:auto!important;
+    gap:6px!important;
+    align-items:end!important;
+    min-width:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line > div{
+    display:flex!important;
+    flex-direction:column!important;
+    gap:5px!important;
+    min-width:0!important;
+    position:relative!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row [data-upper-entry-unit]{
+    display:none!important;
+  }
+
+  /* Extra Article Rows (appended by + Article) stack immediately below primary row (order: 3) on exact same 4-column track */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row){
+    order:3!important;
+    grid-column:1 / -1!important;
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) 54px 62px 24px!important;
+    grid-template-rows:auto!important;
+    gap:6px!important;
+    align-items:center!important;
+    padding:0!important;
+    margin:0!important;
+    border:0!important;
+    background:transparent!important;
+    overflow:visible!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div{
+    min-width:0!important;
+    grid-column:auto!important;
+    position:relative!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div > label,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div:has(.upper-labour-expense),
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > .upper-row-stock-info{
+    display:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove{
+    width:24px!important;
+    height:34px!important;
+    min-height:34px!important;
+    padding:0!important;
+    border-radius:6px!important;
+    background:transparent!important;
+    border:0!important;
+    color:#b91c1c!important;
+    font-size:14px!important;
+    font-weight:700!important;
+    box-shadow:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove:hover{
+    background:#fee2e2!important;
+  }
+
+  /* Centered Issue & Received inputs */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-qty,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-received-qty{
+    text-align:center!important;
+    padding-left:4px!important;
+    padding-right:4px!important;
+  }
+
+  /* + Article dashed button (order: 4) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnAddUpperArticleRow){
+    order:4!important;
+    grid-column:1 / -1!important;
+    display:flex!important;
+    flex-direction:column!important;
+    margin-top:2px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnAddUpperArticleRow) > label,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnCreateUpperVoucher) > label{
+    display:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnAddUpperArticleRow{
+    width:100%!important;
+    height:36px!important;
+    min-height:36px!important;
+    border-radius:9px!important;
+    background:#ffffff!important;
+    border:1.5px dashed #334155!important;
+    color:#1e293b!important;
+    font-size:12px!important;
+    font-weight:700!important;
+    box-shadow:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnAddUpperArticleRow:hover{
+    background:#f8fafc!important;
+  }
+
+  /* Live read-only draft totals bar (order: 5) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-draft-totals-bar{
+    order:5!important;
+    grid-column:1 / -1!important;
+    padding:9px 12px!important;
+    border-radius:9px!important;
+    background:#e9eef6!important;
+    color:#1e293b!important;
+    font-size:12px!important;
+    font-weight:600!important;
+    line-height:1.25!important;
+  }
+
+  /* Worker Pending (order: 6, col 1) & Weekly Kharcha (order: 7, col 2) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(#upperWorkerPending){
+    order:6!important;
+    grid-column:1 / span 1!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:5px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(.upper-labour-expense){
+    order:7!important;
+    grid-column:2 / span 1!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:5px!important;
+  }
+
+  /* Create Voucher (order: 8) & Stock Footer (order: 9) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnCreateUpperVoucher){
+    order:8!important;
+    grid-column:1 / -1!important;
+    margin-top:6px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnCreateUpperVoucher{
+    width:100%!important;
+    height:42px!important;
+    min-height:42px!important;
+    border-radius:8px!important;
+    background:#122340!important;
+    border:0!important;
+    border-bottom:3px solid #c99a42!important;
+    color:#ffffff!important;
+    font-size:13.5px!important;
+    font-weight:800!important;
+    box-shadow:0 4px 10px rgba(18,35,64,.2)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > .upper-row-stock-info{
+    order:9!important;
+    grid-column:1 / -1!important;
+    text-align:center!important;
+    font-size:10.5px!important;
+    line-height:1.45!important;
+    color:#64748b!important;
+    padding-top:2px!important;
+  }
+
+  /* Unified compact inputs & labels inside Details Panel */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows label{
+    display:block!important;
+    height:auto!important;
+    min-height:0!important;
+    line-height:1.25!important;
+    margin:0!important;
+    font-size:11px!important;
+    font-weight:600!important;
+    color:#64748b!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows input{
+    width:100%!important;
+    min-width:0!important;
+    height:34px!important;
+    min-height:34px!important;
+    padding:5px 9px!important;
+    font-size:12px!important;
+    border-radius:8px!important;
+    background:#f8fafc!important;
+    border:1px solid #d5dee8!important;
+    margin:0!important;
+    box-sizing:border-box!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-search-wrap .upper-autocomplete-results{
+    position:absolute!important;
+    top:100%!important;
+    left:0!important;
+    right:0!important;
+    z-index:35!important;
+    margin-top:2px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-search-wrap .upper-autocomplete-results:empty{
+    display:none!important;
+  }
+
+  /* DESKTOP (>= 900px): Full-focus view (hide #topbar, drawer-only nav, 2-col layout minmax(0,1fr) 330px) */
+  @media (min-width:900px){
+    body:has([data-upper-man-layout="true"]) #topbar{
+      display:none!important;
+    }
+    body:has([data-upper-man-layout="true"]) #appBody > nav{
+      position:fixed!important;
+      inset:0 auto 0 0!important;
+      width:248px!important;
+      height:100vh!important;
+      z-index:1002!important;
+      transform:translateX(-100%)!important;
+      visibility:hidden!important;
+      pointer-events:none!important;
+      transition:transform .22s ease,visibility .22s!important;
+      box-shadow:10px 0 32px rgba(15,23,42,.28)!important;
+    }
+    body:has([data-upper-man-layout="true"]) #appBody > nav.mobile-nav-open{
+      transform:translateX(0)!important;
+      visibility:visible!important;
+      pointer-events:auto!important;
+    }
+    body:has([data-upper-man-layout="true"]) #appBody > nav .brand{
+      display:flex!important;
+      align-items:center!important;
+      justify-content:space-between!important;
+    }
+    body:has([data-upper-man-layout="true"]) #appBody > nav.mobile-nav-open #mobileMenuToggle{
+      display:inline-flex!important;
+      align-items:center!important;
+      justify-content:center!important;
+      width:32px!important;
+      height:32px!important;
+      min-height:32px!important;
+      padding:0!important;
+      border-radius:8px!important;
+      background:rgba(255,255,255,.12)!important;
+      border:1px solid rgba(255,255,255,.2)!important;
+      color:#ffffff!important;
+      cursor:pointer!important;
+    }
+    body:has([data-upper-man-layout="true"]):has(#appBody > nav.mobile-nav-open) #mobileSidebarOverlay{
+      display:block!important;
+      position:fixed!important;
+      inset:0!important;
+      width:100%!important;
+      height:100%!important;
+      margin:0!important;
+      padding:0!important;
+      border:0!important;
+      background:rgba(15,23,42,.45)!important;
+      z-index:1001!important;
+      cursor:pointer!important;
+    }
+
+    #mainArea:has([data-upper-man-layout="true"]){
+      display:grid!important;
+      grid-template-columns:auto auto auto minmax(0,1fr) 330px!important;
+      grid-template-rows:auto auto minmax(0,1fr)!important;
+      align-items:start!important;
+      align-content:start!important;
+      gap:10px 8px!important;
+      padding:0!important;
+      background:#f4f6f9!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]),
+    #mainArea .bm-compact-page[data-upper-man-layout="true"]{
+      display:contents!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
+      display:inline-flex!important;
+      align-items:center!important;
+      justify-content:center!important;
+      grid-column:1!important;
+      grid-row:1!important;
+      margin:12px 0 0 14px!important;
+      width:34px!important;
+      padding:0!important;
+      font-size:16px!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage{
+      grid-column:2!important;
+      grid-row:1!important;
+      margin:12px 0 0 0!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard{
+      grid-column:3!important;
+      grid-row:1!important;
+      margin:12px 0 0 0!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
+      grid-column:4!important;
+      grid-row:1!important;
+      justify-self:center!important;
+      margin:10px 14px 0 0!important;
+    }
+    #mainArea [data-upper-man-layout="true"] > .upper-main-compact-row{
+      grid-column:1 / 5!important;
+      grid-row:2!important;
+      padding:0 14px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] > .bm-worker-card{
+      grid-column:1 / 5!important;
+      grid-row:3!important;
+      padding:0 14px 16px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] > .upper-entry-card{
+      grid-column:5!important;
+      grid-row:1 / span 3!important;
+      position:sticky!important;
+      top:0!important;
+      height:100vh!important;
+      max-height:100vh!important;
+      align-self:stretch!important;
+    }
+  }
+
+  /* MOBILE / TABLET (<= 899px): Clean single-column stack */
+  @media (max-width:899px){
+    #mainArea:has([data-upper-man-layout="true"]){
+      display:flex!important;
+      flex-wrap:wrap!important;
+      align-items:center!important;
+      align-content:flex-start!important;
+      gap:8px!important;
+      padding:10px 10px calc(24px + env(safe-area-inset-bottom,0px))!important;
+      background:#f4f6f9!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]){
+      display:contents!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage{order:1!important;}
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard{order:2!important;}
+    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
+      order:3!important;
+      flex:1 0 100%!important;
+      text-align:center!important;
+      font-size:14px!important;
+      padding:6px 14px!important;
+    }
+    #mainArea .bm-compact-page[data-upper-man-layout="true"]{
+      order:4!important;
+      flex:1 0 100%!important;
+      display:flex!important;
+      flex-direction:column!important;
+      gap:10px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] .upper-entry-card{
+      border:1px solid #d6e0ea!important;
+      border-radius:12px!important;
+      box-shadow:0 2px 8px rgba(15,23,42,.05)!important;
+    }
+    #mainArea [data-upper-man-layout="true"] #upperWorkerCards{
+      grid-template-columns:repeat(4,minmax(0,1fr))!important;
+      gap:7px!important;
+    }
+  }
+  @media (max-width:700px){
+    #mainArea [data-upper-man-layout="true"] .upper-main-compact-row[data-upper-man-cards]{
+      grid-template-columns:repeat(2,minmax(0,1fr))!important;
+      gap:7px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperArticleList{grid-column:1!important;grid-row:1!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperMaterialList{grid-column:2!important;grid-row:1!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperWeeklySalaryKharchaCard{grid-column:1!important;grid-row:2!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperLatestCombinedProduction{grid-column:2!important;grid-row:2!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayArticlesCard{grid-column:1!important;grid-row:3!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayReceivedCard{grid-column:2!important;grid-row:3!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperPendingCard{grid-column:1!important;grid-row:4!important;}
+    #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTotalBaqiCard{grid-column:2!important;grid-row:4!important;}
+    #mainArea [data-upper-man-layout="true"] #upperWorkerCards{
+      grid-template-columns:repeat(3,minmax(0,1fr))!important;
+      gap:6px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .bm-worker-name{
+      font-size:9.5px!important;
+      padding:4px 3px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] #upperDistributionRows input{
+      height:38px!important;
+      min-height:38px!important;
+      font-size:14px!important;
+    }
+  }
+}
+</style>
+<script id="upper-man-drawer-handler">
+(function(){
+  const nav=document.querySelector('#appBody>nav');
+  const overlay=document.getElementById('mobileSidebarOverlay');
+  const mobileToggle=document.getElementById('mobileMenuToggle');
+  if(!nav)return;
+  const isUpperMan=()=>!!document.querySelector('[data-upper-man-layout="true"]');
+  const sync=(open)=>{
+    const btn=document.getElementById('upperDrawerToggle');
+    if(btn)btn.setAttribute('aria-expanded',open?'true':'false');
+    if(mobileToggle){mobileToggle.setAttribute('aria-expanded',open?'true':'false');mobileToggle.textContent=open?'✕':'☰';}
+  };
+  const closeDrawer=()=>{
+    if(!nav.classList.contains('mobile-nav-open'))return;
+    nav.classList.remove('mobile-nav-open');
+    sync(false);
+  };
+  document.addEventListener('click',e=>{
+    const trigger=e.target.closest('#upperDrawerToggle');
+    if(trigger && isUpperMan()){
+      const open=nav.classList.toggle('mobile-nav-open');
+      sync(open);
+      return;
+    }
+    if(isUpperMan() && e.target.closest('#navItems .nav-item[data-page]')){
+      closeDrawer();
+    }
+  });
+  overlay?.addEventListener('click',()=>{
+    if(isUpperMan() && nav.classList.contains('mobile-nav-open')){
+      closeDrawer();
+      document.getElementById('upperDrawerToggle')?.focus();
+    }
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && isUpperMan() && nav.classList.contains('mobile-nav-open')){
+      closeDrawer();
+      document.getElementById('upperDrawerToggle')?.focus();
+    }
+  });
+})();
+</script>
 </body></html>
