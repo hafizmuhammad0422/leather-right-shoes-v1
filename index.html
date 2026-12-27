@@ -2087,45 +2087,49 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     display:none!important;
   }
 
-  /* Header Bar Buttons & UPPER MAN PRODUCTION Ribbon */
+  /* Header Bar Buttons & اپر مین پروڈکشن Ribbon (Urdu RTL) */
   #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage,
   #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard,
   #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
     margin:0!important;
-    height:32px!important;
-    min-height:32px!important;
-    padding:4px 10px!important;
-    border-radius:8px!important;
+    height:34px!important;
+    min-height:34px!important;
+    padding:4px 12px!important;
+    border-radius:9px!important;
     background:#ffffff!important;
     border:1px solid #d5dee8!important;
     color:#1e293b!important;
-    font-size:11.5px!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
+    font-size:12px!important;
     font-weight:700!important;
     box-shadow:0 1px 2px rgba(15,23,42,.05)!important;
     white-space:nowrap!important;
+    direction:rtl!important;
   }
   #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
     margin:0 auto!important;
-    padding:6px 24px!important;
+    padding:7px 28px!important;
     background:linear-gradient(90deg,#13223d 0%,#1a2e52 100%)!important;
     color:#f8fafc!important;
     border-left:5px solid #c99a42!important;
     border-right:5px solid #c99a42!important;
     border-radius:3px!important;
     clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
-    font-size:15px!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
+    font-size:18px!important;
     font-weight:800!important;
-    letter-spacing:1.1px!important;
-    text-transform:uppercase!important;
-    line-height:1.2!important;
-    box-shadow:0 3px 10px rgba(19,34,61,.16)!important;
+    letter-spacing:0!important;
+    text-transform:none!important;
+    line-height:1.45!important;
+    direction:rtl!important;
+    box-shadow:0 3px 10px rgba(19,34,61,.18)!important;
   }
 
-  /* Top 4 Action Buttons + 4 Summary Cards Grid */
+  /* Top 4 Dark Navy Action Pills + 4 Right-Accented Summary Cards Grid (Urdu RTL) */
   #mainArea [data-upper-man-layout="true"] .upper-main-compact-row[data-upper-man-cards]{
     display:grid!important;
     grid-template-columns:repeat(4,minmax(0,1fr))!important;
-    gap:8px!important;
+    gap:9px!important;
     align-items:stretch!important;
     padding:0!important;
     margin:0!important;
@@ -2134,6 +2138,8 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     border:0!important;
     box-shadow:none!important;
     overflow:visible!important;
+    direction:rtl!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-main-compact-row[data-upper-man-cards] > *{
     min-width:0!important;
@@ -2142,155 +2148,213 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     flex:none!important;
   }
 
-  /* Row 1: 4 White Action Buttons */
+  /* Row 1: 4 Dark Navy Rounded Action Pills (RTL order: Articles -> Materials -> Salary & Kharcha -> Weekly Production) */
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperArticleList{grid-column:1!important;grid-row:1!important;}
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #btnUpperMaterialList{grid-column:2!important;grid-row:1!important;}
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperWeeklySalaryKharchaCard{grid-column:3!important;grid-row:1!important;}
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperLatestCombinedProduction{grid-column:4!important;grid-row:1!important;}
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#btnUpperArticleList,#btnUpperMaterialList,#upperWeeklySalaryKharchaCard,#upperLatestCombinedProduction){
     display:flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
     align-items:center!important;
     justify-content:center!important;
-    gap:5px!important;
-    height:36px!important;
-    min-height:36px!important;
-    max-height:36px!important;
-    padding:4px 8px!important;
-    border-radius:10px!important;
-    background:#ffffff!important;
-    border:1px solid #d6e0ea!important;
-    color:#1e293b!important;
-    font-size:11.5px!important;
+    gap:7px!important;
+    height:42px!important;
+    min-height:42px!important;
+    max-height:42px!important;
+    padding:5px 10px!important;
+    border-radius:11px!important;
+    background:linear-gradient(180deg,#172947 0%,#101f38 100%)!important;
+    border:1px solid #0c172b!important;
+    color:#ffffff!important;
+    font-family:inherit!important;
+    font-size:13px!important;
     font-weight:700!important;
-    line-height:1.15!important;
+    line-height:1.35!important;
     text-align:center!important;
-    box-shadow:0 1px 4px rgba(15,23,42,.04)!important;
+    box-shadow:0 3px 8px rgba(15,23,42,.16)!important;
     white-space:nowrap!important;
+    direction:rtl!important;
   }
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#btnUpperArticleList,#btnUpperMaterialList,#upperWeeklySalaryKharchaCard,#upperLatestCombinedProduction):hover{
-    border-color:#94a3b8!important;
-    background:#f8fafc!important;
+    background:linear-gradient(180deg,#1e3459 0%,#142644 100%)!important;
+    border-color:#c99a42!important;
   }
-  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperWeeklySalaryKharchaCard > span{
-    color:#1e293b!important;
-    font-size:11.5px!important;
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] .upper-pill-icon{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    width:24px!important;
+    height:24px!important;
+    border-radius:50%!important;
+    background:#ffffff!important;
+    color:#12223d!important;
+    font-size:12px!important;
+    flex:0 0 auto!important;
+  }
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#btnUpperArticleList,#btnUpperMaterialList,#upperWeeklySalaryKharchaCard,#upperLatestCombinedProduction) > span:not(.upper-pill-icon){
+    color:#ffffff!important;
+    font-size:13px!important;
     font-weight:700!important;
     text-align:center!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    min-width:0!important;
   }
 
-  /* Row 2: 4 Summary Cards */
-  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayArticlesCard{grid-column:1!important;grid-row:2!important;}
-  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayReceivedCard{grid-column:2!important;grid-row:2!important;}
-  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperPendingCard{grid-column:3!important;grid-row:2!important;}
-  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTotalBaqiCard{grid-column:4!important;grid-row:2!important;cursor:default!important;}
+  /* Row 2: 4 White Summary Cards with Colored Right-Side Accent Bars (Single-row side-by-side RTL) */
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayArticlesCard{grid-column:1!important;grid-row:2!important;border-right:4px solid #162b4d!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTodayReceivedCard{grid-column:2!important;grid-row:2!important;border-right:4px solid #1e7e45!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperPendingCard{grid-column:3!important;grid-row:2!important;border-right:4px solid #c98a2c!important;}
+  #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > #upperTotalBaqiCard{grid-column:4!important;grid-row:2!important;border-right:4px solid #b82c3a!important;cursor:default!important;}
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard){
     display:flex!important;
-    flex-direction:column!important;
-    justify-content:center!important;
-    align-items:flex-start!important;
-    gap:2px!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    justify-content:space-between!important;
+    align-items:center!important;
+    gap:6px!important;
     box-sizing:content-box!important;
     height:38px!important;
     min-height:38px!important;
     max-height:none!important;
-    padding:6px 10px!important;
+    padding:8px 10px!important;
     border-radius:10px!important;
     background:#ffffff!important;
-    border:1px solid #e2e8f0!important;
+    border-top:1px solid #e2e8f0!important;
+    border-left:1px solid #e2e8f0!important;
+    border-bottom:1px solid #e2e8f0!important;
     box-shadow:0 1px 4px rgba(15,23,42,.04)!important;
     color:#0f172a!important;
-    text-align:left!important;
+    text-align:right!important;
+    direction:rtl!important;
     white-space:normal!important;
+    overflow:visible!important;
   }
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > span{
     display:block!important;
-    font-size:10.5px!important;
-    font-weight:600!important;
-    line-height:1.15!important;
-    color:#64748b!important;
-    text-align:left!important;
+    flex:1 1 auto!important;
+    min-width:0!important;
+    font-size:clamp(11.5px,1vw,13.5px)!important;
+    font-weight:700!important;
+    line-height:1.35!important;
+    color:#475569!important;
+    text-align:right!important;
   }
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong{
     display:flex!important;
+    flex:0 1 auto!important;
     flex-wrap:wrap!important;
     align-items:baseline!important;
-    gap:1px 5px!important;
-    font-size:13.5px!important;
+    justify-content:flex-end!important;
+    gap:2px 5px!important;
+    font-size:clamp(13.5px,1.25vw,16.5px)!important;
     font-weight:800!important;
-    line-height:1.15!important;
+    line-height:1.35!important;
     color:#0f172a!important;
     text-align:left!important;
+    direction:rtl!important;
   }
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong > span{
     display:inline!important;
     font-size:inherit!important;
     font-weight:800!important;
-    line-height:1.15!important;
+    line-height:1.35!important;
   }
   #mainArea [data-upper-man-layout="true"] [data-upper-man-cards] > :is(#upperTodayArticlesCard,#upperTodayReceivedCard,#upperPendingCard,#upperTotalBaqiCard) > strong > span + span::before{
     content:"· ";
     opacity:.65;
   }
 
-  /* Frameless Workers Section + Compact Inline Status Line (All · Pending · Done) */
+  /* Frameless Workers Section + RTL Segmented Status Pills & Green Progress Bar */
   #mainArea [data-upper-man-layout="true"] .bm-worker-card{
     background:transparent!important;
     border:0!important;
     box-shadow:none!important;
     padding:0!important;
     margin:0!important;
+    direction:rtl!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-status-bar{
     display:flex!important;
     align-items:center!important;
-    gap:8px!important;
-    margin:0 0 8px!important;
+    gap:12px!important;
+    flex-wrap:wrap!important;
+    margin:0 0 10px!important;
+    direction:rtl!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-status-pills{
     display:inline-flex!important;
     align-items:center!important;
-    gap:2px!important;
-    background:transparent!important;
-    border:0!important;
-    box-shadow:none!important;
+    background:#ffffff!important;
+    border:1px solid #d5dee8!important;
+    border-radius:9px!important;
+    overflow:hidden!important;
+    box-shadow:0 1px 3px rgba(15,23,42,.04)!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-status-pill{
     appearance:none!important;
     border:0!important;
-    border-radius:6px!important;
+    border-radius:0!important;
     background:transparent!important;
-    color:#64748b!important;
-    padding:2px 6px!important;
-    min-height:22px!important;
-    height:22px!important;
-    font-size:11.5px!important;
-    font-weight:600!important;
+    color:#334155!important;
+    padding:4px 12px!important;
+    min-height:32px!important;
+    height:32px!important;
+    font-family:inherit!important;
+    font-size:12px!important;
+    font-weight:700!important;
     cursor:pointer!important;
-    line-height:1.2!important;
+    line-height:1.35!important;
     white-space:nowrap!important;
     box-shadow:none!important;
   }
-  #mainArea [data-upper-man-layout="true"] .upper-status-pill + .upper-status-pill::before{
-    content:"· ";
-    color:#94a3b8;
-    margin-right:3px;
+  #mainArea [data-upper-man-layout="true"] .upper-status-pill + .upper-status-pill{
+    border-right:1px solid #e2e8f0!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-status-pill.active{
-    color:#0f172a!important;
-    font-weight:800!important;
-    background:#e2e8f0!important;
+    background:#173461!important;
+    color:#ffffff!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-progress-wrap{
-    display:none!important;
+    flex:1 1 180px!important;
+    display:flex!important;
+    align-items:center!important;
+    gap:10px!important;
+    min-width:0!important;
+    direction:rtl!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-progress-track{
+    flex:1!important;
+    height:7px!important;
+    border-radius:999px!important;
+    background:#dde4ee!important;
+    overflow:hidden!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-progress-fill{
+    height:100%!important;
+    border-radius:999px!important;
+    background:#1e7e45!important;
+    transition:width .2s ease!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-progress-label{
+    font-size:12px!important;
+    font-weight:700!important;
+    color:#475569!important;
+    white-space:nowrap!important;
   }
 
-  /* 7-Column Large Worker Photo Cards with Bottom Name Bar & Completed Tick */
+  /* 7-Column Compact RTL Worker Photo Cards with Bottom Urdu Name Bar & Top-Left Completed Tick */
   #mainArea [data-upper-man-layout="true"] #upperWorkerCards{
     display:grid!important;
     grid-template-columns:repeat(7,minmax(0,1fr))!important;
-    gap:8px!important;
+    gap:7px!important;
     width:100%!important;
     overflow:visible!important;
+    direction:rtl!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker]{
     display:flex!important;
@@ -2313,11 +2377,11 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .entity-photo{
     width:100%!important;
     height:auto!important;
-    aspect-ratio:1 / 0.78!important;
+    aspect-ratio:1 / 0.70!important;
+    max-height:78px!important;
     min-width:0!important;
     min-height:0!important;
     max-width:none!important;
-    max-height:none!important;
     margin:0!important;
     border-radius:0!important;
     background:#d8e2ec!important;
@@ -2335,7 +2399,8 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     display:block!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] .entity-photo span{
-    font-size:22px!important;
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:19px!important;
     font-weight:800!important;
     color:#64748b!important;
   }
@@ -2343,12 +2408,13 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     width:100%!important;
     box-sizing:border-box!important;
     margin:0!important;
-    padding:5px 4px!important;
+    padding:3px 4px!important;
     background:#152946!important;
     color:#ffffff!important;
-    font-size:10px!important;
+    font-family:inherit!important;
+    font-size:10.5px!important;
     font-weight:700!important;
-    line-height:1.2!important;
+    line-height:1.35!important;
     text-align:center!important;
     white-space:nowrap!important;
     overflow:hidden!important;
@@ -2368,14 +2434,15 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     color:#ffffff!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperWorkerCards .bm-worker-box[data-upper-pickworker] > .production-completed-tick{
-    top:5px!important;
-    right:5px!important;
-    width:18px!important;
-    height:18px!important;
+    top:4px!important;
+    left:4px!important;
+    right:auto!important;
+    width:17px!important;
+    height:17px!important;
     background:#1e7e45!important;
     border:1.5px solid #ffffff!important;
     color:#ffffff!important;
-    font-size:10px!important;
+    font-size:9.5px!important;
     z-index:3!important;
     box-shadow:0 1px 4px rgba(0,0,0,.22)!important;
   }
@@ -2387,58 +2454,99 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     display:none!important;
   }
 
-  /* Right-Docked Production Details Panel (.upper-entry-card) */
+  /* Right-Docked Urdu Production Details Panel (.upper-entry-card) matching 1000307216.png */
   #mainArea [data-upper-man-layout="true"] .upper-entry-card{
     display:flex!important;
     flex-direction:column!important;
+    direction:rtl!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
     padding:0!important;
     margin:0!important;
     border-radius:0!important;
     background:#ffffff!important;
     border:0!important;
     border-left:1px solid #d6e0ea!important;
-    box-shadow:-2px 0 12px rgba(15,23,42,.05)!important;
+    box-shadow:-2px 0 14px rgba(15,23,42,.06)!important;
     overflow:hidden!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head{
     display:flex!important;
-    flex-direction:column!important;
-    align-items:flex-start!important;
-    gap:2px!important;
-    padding:12px 14px!important;
+    flex-direction:row!important;
+    align-items:center!important;
+    justify-content:flex-start!important;
+    gap:12px!important;
+    padding:14px 16px!important;
     margin:0!important;
     background:linear-gradient(135deg,#12223d 0%,#1a2e52 100%)!important;
     border-bottom:3px solid #c99a42!important;
     flex-shrink:0!important;
+    text-align:right!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .upper-entry-avatar{
+    width:52px!important;
+    height:52px!important;
+    min-width:52px!important;
+    min-height:52px!important;
+    border-radius:50%!important;
+    border:2.5px solid #c99a42!important;
+    background:#e2e8f0!important;
+    overflow:hidden!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    flex-shrink:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .upper-entry-avatar img{
+    width:100%!important;
+    height:100%!important;
+    object-fit:cover!important;
+    object-position:center top!important;
+    display:block!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .upper-entry-avatar span{
+    font-size:20px!important;
+    font-weight:800!important;
+    color:#475569!important;
+  }
+  #mainArea [data-upper-man-layout="true"] .upper-entry-card .upper-entry-title-wrap{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:flex-start!important;
+    gap:2px!important;
+    min-width:0!important;
+    flex:1 1 auto!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head h3{
-    font-size:15.5px!important;
+    font-size:18px!important;
     font-weight:800!important;
     color:#ffffff!important;
     margin:0!important;
-    line-height:1.2!important;
+    line-height:1.4!important;
   }
   #mainArea [data-upper-man-layout="true"] .upper-entry-card .bm-entry-head span{
-    font-size:11.5px!important;
-    color:#c9a86a!important;
+    font-size:12px!important;
+    color:#d4b370!important;
     font-weight:600!important;
+    line-height:1.4!important;
   }
   /* Hide extra Weekly Kharcha summary bar + checkbox inside Upper Man details panel (DOM & handlers stay intact) */
   #mainArea [data-upper-man-layout="true"] .upper-entry-card [data-production-controls="upper"]{
     display:none!important;
   }
 
-  /* Entry Panel Form Body: #upperDistributionRows uses grid + display:contents on .upper-one-row so extra rows stack cleanly ABOVE + Article & bottom controls */
+  /* Entry Panel Form Body: #upperDistributionRows uses grid + display:contents on .upper-one-row so extra article cards stack cleanly ABOVE + آرٹیکل شامل کریں */
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows{
     display:grid!important;
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-columns:minmax(0,1fr)!important;
     align-content:start!important;
-    gap:10px 8px!important;
+    gap:10px!important;
     padding:12px 14px 16px!important;
     flex:1 1 auto!important;
     overflow-y:auto!important;
     overflow-x:visible!important;
     box-sizing:border-box!important;
+    direction:rtl!important;
+    text-align:right!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-one-row[data-production-entry-cleanup="upper"]{
     display:contents!important;
@@ -2446,7 +2554,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   /* Reset #production-entry-row-cleanup desktop 11px row-template & grid-row overrides inside Upper Man details panel */
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:not(.upper-row-stock-info):not(.upper-remove-row){
     grid-template-rows:auto!important;
-    row-gap:4px!important;
+    row-gap:5px!important;
     align-content:start!important;
     min-width:0!important;
     position:relative!important;
@@ -2463,85 +2571,143 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     flex-direction:column!important;
     gap:5px!important;
   }
-  /* Primary article row (.upper-article-line) uses exact same 4-column track as extra rows */
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line{
-    order:2!important;
-    grid-column:1 / -1!important;
-    display:grid!important;
-    grid-template-columns:minmax(0,1fr) 54px 62px 24px!important;
-    grid-template-rows:auto!important;
-    gap:6px!important;
-    align-items:end!important;
-    min-width:0!important;
-  }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line > div{
-    display:flex!important;
-    flex-direction:column!important;
-    gap:5px!important;
-    min-width:0!important;
-    position:relative!important;
-  }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row [data-upper-entry-unit]{
-    display:none!important;
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows #upperWorkDate{
+    direction:ltr!important;
+    text-align:right!important;
+    font-family:'Segoe UI',Arial,sans-serif!important;
   }
 
-  /* Extra Article Rows (appended by + Article) stack immediately below primary row (order: 3) on exact same 4-column track */
+  /* Boxed Per-Article Card — Primary Row (.upper-article-line, order: 2) & Extra Rows (.upper-distribution-row:not(.upper-one-row), order: 3) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line,
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row){
-    order:3!important;
     grid-column:1 / -1!important;
     display:grid!important;
-    grid-template-columns:minmax(0,1fr) 54px 62px 24px!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
     grid-template-rows:auto!important;
-    gap:6px!important;
-    align-items:center!important;
-    padding:0!important;
+    gap:8px!important;
+    align-items:end!important;
+    padding:10px!important;
     margin:0!important;
-    border:0!important;
-    background:transparent!important;
+    border:1px solid #d6dfe8!important;
+    border-radius:12px!important;
+    background:#ffffff!important;
+    box-shadow:0 1px 4px rgba(15,23,42,.04)!important;
     overflow:visible!important;
-  }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div{
     min-width:0!important;
-    grid-column:auto!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > .upper-article-line{
+    order:2!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row){
+    order:3!important;
+  }
+
+  /* Inside each article card: top row = article input (wide right) + x button (left); row 2 = exact 50/50 اپر جاری | اپر وصول; row 3 = پینڈنگ bar */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row){
+    grid-template-columns:minmax(0,calc(50% - 4px)) minmax(0,calc(50% - 48px)) 36px!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line > .upper-search-wrap,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > .upper-search-wrap{
+    grid-column:1 / span 2!important;
+    grid-row:1!important;
+    display:flex!important;
+    flex-direction:column!important;
+    min-width:0!important;
     position:relative!important;
   }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div > label,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line > .upper-search-wrap > label,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > .upper-search-wrap > label{
+    display:none!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line > .upper-card-clear,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > .upper-remove-row{
+    grid-column:3 / span 1!important;
+    grid-row:1!important;
+    align-self:stretch!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    margin:0!important;
+    padding:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-card-clear,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove{
+    width:36px!important;
+    height:36px!important;
+    min-height:36px!important;
+    padding:0!important;
+    border-radius:8px!important;
+    background:#ffffff!important;
+    border:1px solid #d5dee8!important;
+    color:#64748b!important;
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:15px!important;
+    font-weight:700!important;
+    line-height:1!important;
+    box-shadow:none!important;
+    cursor:pointer!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-card-clear:hover,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove:hover{
+    background:#fee2e2!important;
+    border-color:#fca5a5!important;
+    color:#b91c1c!important;
+  }
+
+  /* 2-column Issue (اپر جاری) & Received (اپر وصول) row inside each card */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line > div:has(.upper-qty),
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div:has(.upper-qty){
+    grid-column:1 / span 1!important;
+    grid-row:2!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:4px!important;
+    min-width:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-article-line > div:has(.upper-received-qty),
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div:has(.upper-received-qty){
+    grid-column:2 / span 2!important;
+    grid-row:2!important;
+    display:flex!important;
+    flex-direction:column!important;
+    gap:4px!important;
+    min-width:0!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row [data-upper-entry-unit],
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > div:has(.upper-labour-expense),
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) > .upper-row-stock-info{
     display:none!important;
   }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove{
-    width:24px!important;
-    height:34px!important;
-    min-height:34px!important;
-    padding:0!important;
-    border-radius:6px!important;
-    background:transparent!important;
-    border:0!important;
-    color:#b91c1c!important;
-    font-size:14px!important;
+
+  /* Per-Article Read-Only Pending Bar (.upper-row-pending-bar) inside each card */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-row-pending-bar{
+    grid-column:1 / -1!important;
+    grid-row:3!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    padding:7px 12px!important;
+    border-radius:8px!important;
+    background:#fef0d5!important;
+    color:#7c4a03!important;
+    font-size:13px!important;
     font-weight:700!important;
-    box-shadow:none!important;
+    line-height:1.4!important;
   }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows > .upper-distribution-row:not(.upper-one-row) .upper-remove:hover{
-    background:#fee2e2!important;
-  }
-
-  /* Centered Issue & Received inputs */
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-qty,
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-received-qty{
-    text-align:center!important;
-    padding-left:4px!important;
-    padding-right:4px!important;
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-row-pending-bar strong{
+    color:#6b3e02!important;
+    font-size:13.5px!important;
+    font-weight:800!important;
   }
 
-  /* + Article dashed button (order: 4) */
+  /* + آرٹیکل شامل کریں dashed button (order: 4) */
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnAddUpperArticleRow){
     order:4!important;
     grid-column:1 / -1!important;
     display:flex!important;
     flex-direction:column!important;
-    margin-top:2px!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnAddUpperArticleRow) > label,
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnCreateUpperVoucher) > label{
@@ -2549,88 +2715,76 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnAddUpperArticleRow{
     width:100%!important;
-    height:36px!important;
-    min-height:36px!important;
-    border-radius:9px!important;
+    height:40px!important;
+    min-height:40px!important;
+    border-radius:10px!important;
     background:#ffffff!important;
-    border:1.5px dashed #334155!important;
+    border:1.5px dashed #cbd5e1!important;
     color:#1e293b!important;
-    font-size:12px!important;
+    font-family:inherit!important;
+    font-size:13.5px!important;
     font-weight:700!important;
     box-shadow:none!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnAddUpperArticleRow:hover{
     background:#f8fafc!important;
+    border-color:#94a3b8!important;
   }
 
-  /* Live read-only draft totals bar (order: 5) */
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-draft-totals-bar{
+  /* Hide English-only totals bar, overall pending box, and stock footer inside Urdu panel (DOM & JS intact) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-draft-totals-bar,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(#upperWorkerPending),
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > .upper-row-stock-info{
+    display:none!important;
+  }
+
+  /* ہفتہ وار خرچہ (order: 5, full width) */
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(.upper-labour-expense){
     order:5!important;
     grid-column:1 / -1!important;
-    padding:9px 12px!important;
-    border-radius:9px!important;
-    background:#e9eef6!important;
-    color:#1e293b!important;
-    font-size:12px!important;
-    font-weight:600!important;
-    line-height:1.25!important;
-  }
-
-  /* Worker Pending (order: 6, col 1) & Weekly Kharcha (order: 7, col 2) */
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(#upperWorkerPending){
-    order:6!important;
-    grid-column:1 / span 1!important;
-    display:flex!important;
-    flex-direction:column!important;
-    gap:5px!important;
-  }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row[data-production-entry-cleanup="upper"] > div:has(.upper-labour-expense){
-    order:7!important;
-    grid-column:2 / span 1!important;
     display:flex!important;
     flex-direction:column!important;
     gap:5px!important;
   }
 
-  /* Create Voucher (order: 8) & Stock Footer (order: 9) */
+  /* واؤچر بنائیں (order: 6, full width) */
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > div:has(#btnCreateUpperVoucher){
-    order:8!important;
+    order:6!important;
     grid-column:1 / -1!important;
-    margin-top:6px!important;
+    margin-top:4px!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnCreateUpperVoucher{
     width:100%!important;
-    height:42px!important;
-    min-height:42px!important;
-    border-radius:8px!important;
+    height:44px!important;
+    min-height:44px!important;
+    border-radius:10px!important;
     background:#122340!important;
     border:0!important;
     border-bottom:3px solid #c99a42!important;
     color:#ffffff!important;
-    font-size:13.5px!important;
+    font-family:inherit!important;
+    font-size:15px!important;
     font-weight:800!important;
-    box-shadow:0 4px 10px rgba(18,35,64,.2)!important;
+    box-shadow:0 4px 10px rgba(18,35,64,.18)!important;
   }
-  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row > .upper-row-stock-info{
-    order:9!important;
-    grid-column:1 / -1!important;
-    text-align:center!important;
-    font-size:10.5px!important;
-    line-height:1.45!important;
-    color:#64748b!important;
-    padding-top:2px!important;
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-one-row #btnCreateUpperVoucher:disabled{
+    background:#94a0b2!important;
+    border-bottom-color:transparent!important;
+    box-shadow:none!important;
+    opacity:1!important;
   }
 
-  /* Unified compact inputs & labels inside Details Panel */
+  /* Unified Urdu labels & crisp inputs inside Details Panel */
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows label{
     display:block!important;
     height:auto!important;
     min-height:0!important;
-    line-height:1.25!important;
+    line-height:1.45!important;
     margin:0!important;
-    font-size:11px!important;
-    font-weight:600!important;
-    color:#64748b!important;
+    font-size:12.5px!important;
+    font-weight:700!important;
+    color:#334155!important;
+    text-align:right!important;
     white-space:nowrap!important;
     overflow:hidden!important;
     text-overflow:ellipsis!important;
@@ -2638,15 +2792,24 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows input{
     width:100%!important;
     min-width:0!important;
-    height:34px!important;
-    min-height:34px!important;
-    padding:5px 9px!important;
-    font-size:12px!important;
+    height:38px!important;
+    min-height:38px!important;
+    padding:6px 10px!important;
+    font-size:13.5px!important;
     border-radius:8px!important;
-    background:#f8fafc!important;
-    border:1px solid #d5dee8!important;
+    background:#ffffff!important;
+    border:1px solid #cbd5e1!important;
     margin:0!important;
     box-sizing:border-box!important;
+    text-align:right!important;
+  }
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-qty,
+  #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-received-qty{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    text-align:left!important;
+    direction:ltr!important;
+    padding-left:10px!important;
+    padding-right:10px!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-search-wrap .upper-autocomplete-results{
     position:absolute!important;
@@ -2655,27 +2818,29 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     right:0!important;
     z-index:35!important;
     margin-top:2px!important;
+    direction:rtl!important;
+    text-align:right!important;
   }
   #mainArea [data-upper-man-layout="true"] #upperDistributionRows .upper-search-wrap .upper-autocomplete-results:empty{
     display:none!important;
   }
 
-  /* DESKTOP (>= 900px): Full-focus view (hide #topbar, drawer-only nav, 2-col layout minmax(0,1fr) 330px) */
+  /* DESKTOP (>= 900px): Full-focus RTL view (hide #topbar, right-edge drawer nav, Production details LEFT, Urdu workspace RIGHT) */
   @media (min-width:900px){
     body:has([data-upper-man-layout="true"]) #topbar{
       display:none!important;
     }
     body:has([data-upper-man-layout="true"]) #appBody > nav{
       position:fixed!important;
-      inset:0 auto 0 0!important;
+      inset:0 0 0 auto!important;
       width:248px!important;
       height:100vh!important;
       z-index:1002!important;
-      transform:translateX(-100%)!important;
+      transform:translateX(100%)!important;
       visibility:hidden!important;
       pointer-events:none!important;
       transition:transform .22s ease,visibility .22s!important;
-      box-shadow:10px 0 32px rgba(15,23,42,.28)!important;
+      box-shadow:-10px 0 32px rgba(15,23,42,.28)!important;
     }
     body:has([data-upper-man-layout="true"]) #appBody > nav.mobile-nav-open{
       transform:translateX(0)!important;
@@ -2717,7 +2882,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
 
     #mainArea:has([data-upper-man-layout="true"]){
       display:grid!important;
-      grid-template-columns:auto auto auto minmax(0,1fr) 330px!important;
+      grid-template-columns:clamp(360px,31vw,420px) minmax(0,1fr) auto auto auto!important;
       grid-template-rows:auto auto minmax(0,1fr)!important;
       align-items:start!important;
       align-content:start!important;
@@ -2729,51 +2894,59 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     #mainArea .bm-compact-page[data-upper-man-layout="true"]{
       display:contents!important;
     }
-    #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
-      display:inline-flex!important;
-      align-items:center!important;
-      justify-content:center!important;
-      grid-column:1!important;
-      grid-row:1!important;
-      margin:12px 0 0 14px!important;
-      width:34px!important;
-      padding:0!important;
-      font-size:16px!important;
-    }
-    #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage{
-      grid-column:2!important;
-      grid-row:1!important;
-      margin:12px 0 0 0!important;
-    }
-    #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard{
-      grid-column:3!important;
-      grid-row:1!important;
-      margin:12px 0 0 0!important;
-    }
-    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
-      grid-column:4!important;
-      grid-row:1!important;
-      justify-self:center!important;
-      margin:10px 14px 0 0!important;
-    }
-    #mainArea [data-upper-man-layout="true"] > .upper-main-compact-row{
-      grid-column:1 / 5!important;
-      grid-row:2!important;
-      padding:0 14px!important;
-    }
-    #mainArea [data-upper-man-layout="true"] > .bm-worker-card{
-      grid-column:1 / 5!important;
-      grid-row:3!important;
-      padding:0 14px 16px!important;
-    }
     #mainArea [data-upper-man-layout="true"] > .upper-entry-card{
-      grid-column:5!important;
+      grid-column:1!important;
       grid-row:1 / span 3!important;
       position:sticky!important;
       top:0!important;
       height:100vh!important;
       max-height:100vh!important;
       align-self:stretch!important;
+      border-left:0!important;
+      border-right:1px solid #d6e0ea!important;
+      box-shadow:2px 0 14px rgba(15,23,42,.06)!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > section:has(> [data-upper-man-layout="true"]) > h2.page-title{
+      grid-column:2!important;
+      grid-row:1!important;
+      justify-self:center!important;
+      margin:10px 0 0 14px!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackDashboard{
+      grid-column:3!important;
+      grid-row:1!important;
+      margin:12px 0 0 0!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) > #btnBackPage{
+      grid-column:4!important;
+      grid-row:1!important;
+      margin:12px 0 0 0!important;
+    }
+    #mainArea:has([data-upper-man-layout="true"]) #upperDrawerToggle{
+      display:inline-flex!important;
+      align-items:center!important;
+      justify-content:center!important;
+      grid-column:5!important;
+      grid-row:1!important;
+      margin:12px 14px 0 0!important;
+      width:36px!important;
+      padding:0!important;
+      font-family:'Segoe UI',Arial,sans-serif!important;
+      font-size:16px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] > .upper-main-compact-row{
+      grid-column:2 / 6!important;
+      grid-row:2!important;
+      padding:0 14px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] > .bm-worker-card{
+      grid-column:2 / 6!important;
+      grid-row:3!important;
+      padding:0 14px 16px!important;
+    }
+    #mainArea [data-upper-man-layout="true"] #upperWorkerCards{
+      grid-template-columns:repeat(7,minmax(0,1fr))!important;
+      gap:7px!important;
     }
   }
 
