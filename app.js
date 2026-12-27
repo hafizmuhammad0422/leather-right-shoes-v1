@@ -13597,12 +13597,13 @@ async function shareFactoryStyleBlob(blob,fileName='voucher.png',title='Voucher'
   );
 }
 async function renderElementToVoucherCanvas(el){
+  const canvasWidth=el.dataset?.voucherCanvasWidth||'80mm';
   const host=document.createElement('div');
-  host.style.cssText='position:fixed;left:-10000px;top:0;width:80mm;min-width:80mm;max-width:80mm;margin:0;padding:0;background:#fff;pointer-events:none;z-index:-1;';
+  host.style.cssText=`position:fixed;left:-10000px;top:0;width:${canvasWidth};min-width:${canvasWidth};max-width:${canvasWidth};margin:0;padding:0;background:#fff;pointer-events:none;z-index:-1;`;
   const clone=el.cloneNode(true);
-  clone.style.setProperty('width','80mm','important');
-  clone.style.setProperty('min-width','80mm','important');
-  clone.style.setProperty('max-width','80mm','important');
+  clone.style.setProperty('width',canvasWidth,'important');
+  clone.style.setProperty('min-width',canvasWidth,'important');
+  clone.style.setProperty('max-width',canvasWidth,'important');
   clone.style.setProperty('margin','0','important');
   clone.style.setProperty('box-sizing','border-box','important');
   clone.style.setProperty('height','auto','important');
@@ -13614,7 +13615,7 @@ async function renderElementToVoucherCanvas(el){
     if(anc.className)shell.className=anc.className;
     if(anc.lang)shell.lang=anc.lang;
     if(anc.dir)shell.dir=anc.dir;
-    shell.style.cssText='margin:0;padding:0;border:0;width:80mm;min-width:80mm;max-width:80mm;background:transparent;';
+    shell.style.cssText=`margin:0;padding:0;border:0;width:${canvasWidth};min-width:${canvasWidth};max-width:${canvasWidth};background:transparent;`;
     shell.appendChild(wrapped);
     if(anc===el.parentElement){
       Array.from(anc.children).forEach(sib=>{
@@ -20501,32 +20502,32 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date()){
   .usk-upper-v2 .usk2-period{font-size:12.5px;font-weight:700;color:#1e293b;margin:4px 0 8px;}
   .usk-upper-v2 .usk2-gold-rule{border:0;border-top:1.5px solid #d4b06a;margin:0 0 10px;}
   .usk-upper-v2 .usk2-table-wrap{border:1px solid #cbd5e1;border-radius:4px;overflow:hidden;background:#ffffff;}
-  .usk-upper-v2 table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;color:#0f172a;}
-  .usk-upper-v2 thead th{background:#14233c;color:#ffffff;font-size:12.5px;font-weight:700;padding:8px 4px;border:0;border-left:1px solid rgba(255,255,255,.32);text-align:center;vertical-align:middle;line-height:1.4;}
-  .usk-upper-v2 thead th:last-child{border-left:0;}
-  .usk-upper-v2 tbody td{padding:7px 4px;border:0;border-bottom:1px solid #d5dde6;border-left:1px solid #d5dde6;background:#ffffff;color:#0f172a;text-align:center;vertical-align:middle;overflow-wrap:anywhere;}
-  .usk-upper-v2 tbody td:last-child{border-left:0;}
-  .usk-upper-v2 tbody tr:nth-child(even) td{background:#f8fafc;}
-  .usk-upper-v2 tbody tr:last-child td{border-bottom:0;}
-  .usk-upper-v2 td.usk2-name{font-size:13px;font-weight:700;padding:6px 6px;line-height:1.45;}
-  .usk-upper-v2 td.usk2-work{font-size:12px;font-weight:700;color:#1e293b;line-height:1.4;}
-  .usk-upper-v2 td.usk2-rate{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;font-weight:700;color:#1e293b;font-variant-numeric:tabular-nums;}
-  .usk-upper-v2 td.usk2-num{font-family:'Segoe UI',Arial,sans-serif;font-size:13.5px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;}
+  .usk-upper-v2 table{width:100%!important;border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;margin:0;color:#0f172a;}
+  .usk-upper-v2 thead th{background:#14233c!important;color:#ffffff!important;font-size:12.5px!important;font-weight:700!important;padding:8px 3px!important;border:0!important;border-left:1px solid rgba(255,255,255,.32)!important;border-bottom:0!important;text-align:center!important;vertical-align:middle!important;line-height:1.4!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 thead th:last-child{border-left:0!important;}
+  .usk-upper-v2 tbody td{padding:6px 3px!important;border:0!important;border-bottom:1px solid #d5dde6!important;border-left:1px solid #d5dde6!important;background:#ffffff!important;color:#0f172a!important;text-align:center!important;vertical-align:middle!important;overflow-wrap:anywhere;}
+  .usk-upper-v2 tbody td:last-child{border-left:0!important;}
+  .usk-upper-v2 tbody tr:nth-child(even) td{background:#f8fafc!important;}
+  .usk-upper-v2 tbody tr:last-child td{border-bottom:0!important;}
+  .usk-upper-v2 td.usk2-name{font-size:13px!important;font-weight:700;padding:6px 5px!important;line-height:1.45;}
+  .usk-upper-v2 td.usk2-work{font-size:12px!important;font-weight:700;color:#1e293b!important;line-height:1.4;}
+  .usk-upper-v2 td.usk2-rate{font-family:'Segoe UI',Arial,sans-serif;font-size:12px!important;font-weight:700;color:#1e293b!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-num{font-family:'Segoe UI',Arial,sans-serif;font-size:13.5px!important;font-weight:800;color:#0f172a!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 .usk2-total-work{margin:11px 0 10px;padding:6px 12px;border:1.5px solid #1e293b;border-radius:10px;background:#ffffff;font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.5;}
   .usk-upper-v2 .usk2-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 10px;}
   .usk-upper-v2 .usk2-sum-box{border:1.5px solid #1e293b;border-radius:11px;padding:7px 8px 9px;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
   .usk-upper-v2 .usk2-sum-box span{font-size:12px;font-weight:700;color:#334155;line-height:1.4;}
-  .usk-upper-v2 .usk2-sum-box strong{font-family:'Segoe UI',Arial,sans-serif;font-size:18px;font-weight:900;color:#0f172a;line-height:1.2;font-variant-numeric:tabular-nums;}
+  .usk-upper-v2 .usk2-sum-box strong{font-family:'Segoe UI',Arial,sans-serif;font-size:18px;font-weight:900;color:#0f172a;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy{background:#14233c;border-color:#14233c;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy span{color:#e2e8f0;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy strong{color:#f3d28c;}
   .usk-upper-v2 .usk2-footer{font-size:15px;font-weight:800;color:#0f172a;margin-top:4px;line-height:1.4;}
   .usk-upper-v2 .usk2-footer bdi{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;letter-spacing:.3px;}
   @media print{.usk-upper-v2{max-width:100%;border:1px solid #94a3b8;}}
- </style><div class="usk2-brand">LEATHER RIGHT SHOES BY ABID</div><div class="usk2-pill-wrap"><div class="usk2-pill">اپر مین ہفتہ وار مزدوری واؤچر</div></div><div class="usk2-period">${esc(periodText)}</div><hr class="usk2-gold-rule"><div class="usk2-table-wrap"><table><colgroup><col style="width:22%"><col style="width:24%"><col style="width:14%"><col style="width:14%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr><th>نام</th><th>کام</th><th>ریٹ</th><th>مزدوری</th><th>خرچہ</th><th>بقایا</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="usk2-total-work">ٹوٹل کام: ${esc(totalWorkText)}</div><div class="usk2-summary-grid"><div class="usk2-sum-box"><span>ٹوٹل مزدوری</span><strong><bdi dir="ltr">${esc(fmtPlain(totalMazdoori))}</bdi></strong></div><div class="usk2-sum-box"><span>ٹوٹل خرچہ</span><strong><bdi dir="ltr">${esc(fmtPlain(totalKharcha))}</bdi></strong></div><div class="usk2-sum-box usk2-sum-navy"><span>ٹوٹل بقایا</span><strong><bdi dir="ltr">${esc(fmtPlain(totalBaqaya))}</bdi></strong></div></div><div class="usk2-footer">رابطہ نمبر: <bdi dir="ltr">0322-6574565</bdi></div></div>`;
+ </style><div class="usk2-brand">LEATHER RIGHT SHOES BY ABID</div><div class="usk2-pill-wrap"><div class="usk2-pill">اپر مین ہفتہ وار مزدوری واؤچر</div></div><div class="usk2-period">${esc(periodText)}</div><hr class="usk2-gold-rule"><div class="usk2-table-wrap"><table><colgroup><col style="width:20%"><col style="width:21%"><col style="width:13%"><col style="width:16%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>نام</th><th>کام</th><th>ریٹ</th><th>مزدوری</th><th>خرچہ</th><th>بقایا</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><div class="usk2-total-work">ٹوٹل کام: ${esc(totalWorkText)}</div><div class="usk2-summary-grid"><div class="usk2-sum-box"><span>ٹوٹل مزدوری</span><strong><bdi dir="ltr">${esc(fmtPlain(totalMazdoori))}</bdi></strong></div><div class="usk2-sum-box"><span>ٹوٹل خرچہ</span><strong><bdi dir="ltr">${esc(fmtPlain(totalKharcha))}</bdi></strong></div><div class="usk2-sum-box usk2-sum-navy"><span>ٹوٹل بقایا</span><strong><bdi dir="ltr">${esc(fmtPlain(totalBaqaya))}</bdi></strong></div></div><div class="usk2-footer">رابطہ نمبر: <bdi dir="ltr">0322-6574565</bdi></div></div>`;
 }
 function openUpperWeeklySalaryKharchaVoucher(baseDate=new Date()){
- modal(`<h3 style="margin-top:0;">Weekly Salary and Kharcha</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="upperWeeklySalaryKharchaArea" class="receipt-paper" style="width:100%;max-width:560px;margin:auto;padding:0;border:0;background:transparent;">${upperWeeklySalaryKharchaHtml(baseDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="upperWeeklySalaryKharchaPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaShare">Share</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaClose" data-i18n=ui_Close>Close</button></div></div>`);
+ modal(`<h3 style="margin-top:0;">Weekly Salary and Kharcha</h3><div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="upperWeeklySalaryKharchaArea" data-voucher-canvas-width="560px" style="width:100%;max-width:560px;margin:auto;padding:0;border:0;background:transparent;">${upperWeeklySalaryKharchaHtml(baseDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:12px;"><button type="button" class="btn brass" id="upperWeeklySalaryKharchaPrint">🖨️ Print</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaShare">Share</button><button type="button" class="btn ghost" id="upperWeeklySalaryKharchaClose" data-i18n=ui_Close>Close</button></div></div>`);
  const dialog=document.querySelector('#modalRoot .modal');
  if(dialog){dialog.style.width='min(620px, calc(100vw - 24px))';dialog.style.maxWidth='620px';}
  document.getElementById('upperWeeklySalaryKharchaPrint').onclick=()=>printAggregateThermal(document.getElementById('upperWeeklySalaryKharchaArea').outerHTML,'Upper Man Weekly Salary & Kharcha','element',{settledSizing:true,continuousReceipt:true});
