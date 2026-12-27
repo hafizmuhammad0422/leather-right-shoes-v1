@@ -20551,23 +20551,23 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date(),mode='week'){
   .usk-upper-v2 .usk2-gold-rule{border:0;border-top:1.5px solid #d4b06a;margin:0 0 10px;}
   .usk-upper-v2 .usk2-table-wrap{border:1px solid #cbd5e1;border-radius:4px;overflow:hidden;background:#ffffff;}
   .usk-upper-v2 table{width:100%!important;border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;margin:0;color:#0f172a;}
-  .usk-upper-v2 thead th{background:#14233c!important;color:#ffffff!important;font-size:12.5px!important;font-weight:700!important;padding:8px 3px!important;border:0!important;border-left:1px solid rgba(255,255,255,.32)!important;border-bottom:0!important;text-align:center!important;vertical-align:middle!important;line-height:1.4!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 thead th{background:#14233c!important;color:#ffffff!important;font-size:17px;font-weight:700!important;padding:5px 2px!important;border:0!important;border-left:1px solid rgba(255,255,255,.32)!important;border-bottom:0!important;text-align:center!important;vertical-align:middle!important;line-height:1.15!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 thead th:last-child{border-left:0!important;}
-  .usk-upper-v2 tbody td{padding:6px 3px!important;border:0!important;border-bottom:1px solid #d5dde6!important;border-left:1px solid #d5dde6!important;background:#ffffff!important;color:#0f172a!important;text-align:center!important;vertical-align:middle!important;overflow-wrap:anywhere;}
+  .usk-upper-v2 tbody td{padding:4px 2px!important;border:0!important;border-bottom:1px solid #d5dde6!important;border-left:1px solid #d5dde6!important;background:#ffffff!important;color:#0f172a!important;text-align:center!important;vertical-align:middle!important;overflow-wrap:anywhere;}
   .usk-upper-v2 tbody td:last-child{border-left:0!important;}
   .usk-upper-v2 tbody tr:nth-child(even) td{background:#f8fafc!important;}
   .usk-upper-v2 tbody tr:last-child td{border-bottom:0!important;}
-  .usk-upper-v2 td.usk2-idx{font-family:'Segoe UI',Arial,sans-serif;font-size:12px!important;font-weight:700;color:#334155!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
-  .usk-upper-v2 td.usk2-name{font-size:12.5px!important;font-weight:700;padding:6px 4px!important;line-height:1.45;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
-  .usk-upper-v2 td.usk2-work{font-size:11.5px!important;font-weight:700;color:#1e293b!important;line-height:1.4;}
-  .usk-upper-v2 td.usk2-rate{font-family:'Segoe UI',Arial,sans-serif;font-size:12px!important;font-weight:700;color:#1e293b!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
-  .usk-upper-v2 td.usk2-num{font-family:'Segoe UI',Arial,sans-serif;font-size:13px!important;font-weight:800;color:#0f172a!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-idx{font-family:'Segoe UI',Arial,sans-serif;font-size:16.5px;font-weight:700;color:#334155!important;line-height:1.15!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-name{font-size:17.5px;font-weight:700;padding:4px 3px!important;line-height:1.15!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-work{font-size:16px;font-weight:700;color:#1e293b!important;line-height:1.15!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-rate{font-family:'Segoe UI',Arial,sans-serif;font-size:17px;font-weight:700;color:#1e293b!important;line-height:1.15!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 td.usk2-num{font-family:'Segoe UI',Arial,sans-serif;font-size:18px;font-weight:800;color:#0f172a!important;line-height:1.15!important;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 td.usk2-sign{min-height:24px;}
-  .usk-upper-v2 .usk2-total-work{margin:11px 0 10px;padding:6px 12px;border:1.5px solid #1e293b;border-radius:10px;background:#ffffff;font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.5;}
+  .usk-upper-v2 .usk2-total-work{margin:11px 0 10px;padding:4px 10px;border:1.5px solid #1e293b;border-radius:10px;background:#ffffff;font-size:19px;font-weight:800;color:#0f172a;line-height:1.25;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 .usk2-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 10px;}
-  .usk-upper-v2 .usk2-sum-box{border:1.5px solid #1e293b;border-radius:11px;padding:7px 8px 9px;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
-  .usk-upper-v2 .usk2-sum-box span{font-size:12px;font-weight:700;color:#334155;line-height:1.4;}
-  .usk-upper-v2 .usk2-sum-box strong{font-family:'Segoe UI',Arial,sans-serif;font-size:18px;font-weight:900;color:#0f172a;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 .usk2-sum-box{border:1.5px solid #1e293b;border-radius:11px;padding:5px 6px 6px;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
+  .usk-upper-v2 .usk2-sum-box span{font-size:17px;font-weight:700;color:#334155;line-height:1.2;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
+  .usk-upper-v2 .usk2-sum-box strong{font-family:'Segoe UI',Arial,sans-serif;font-size:25px;font-weight:900;color:#0f172a;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy{background:#14233c;border-color:#14233c;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy span{color:#e2e8f0;}
   .usk-upper-v2 .usk2-sum-box.usk2-sum-navy strong{color:#f3d28c;}
@@ -20599,9 +20599,45 @@ function openUpperWeeklySalaryKharchaVoucher(baseDate=new Date()){
   dialog.style.setProperty('padding','12px 16px','important');
   dialog.style.setProperty('overflow-y','auto','important');
  }
+ const fitUpperVoucherText=()=>{
+  const area=document.getElementById('upperWeeklySalaryKharchaArea');
+  if(!area)return;
+  const fitNode=(el,availW)=>{
+   if(!el||!el.textContent.trim()||!Number.isFinite(availW)||availW<=4)return;
+   el.style.removeProperty('font-size');
+   let size=parseFloat(getComputedStyle(el).fontSize);
+   if(!Number.isFinite(size)||size<=9)return;
+   const range=document.createRange();
+   const contentW=()=>{range.selectNodeContents(el);return range.getBoundingClientRect().width;};
+   let guard=0;
+   while(contentW()>availW-0.5&&size>9&&guard<40){
+    size=Math.max(9,Math.round((size-0.5)*10)/10);
+    el.style.fontSize=size+'px';
+    guard++;
+   }
+  };
+  area.querySelectorAll('.usk-upper-v2 thead th,.usk-upper-v2 tbody td:not(.usk2-sign)').forEach(cell=>{
+   const cs=getComputedStyle(cell);
+   const innerW=cell.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+   fitNode(cell,innerW);
+  });
+  const tw=area.querySelector('.usk-upper-v2 .usk2-total-work');
+  if(tw){
+   const cs=getComputedStyle(tw);
+   fitNode(tw,tw.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0));
+  }
+  area.querySelectorAll('.usk-upper-v2 .usk2-sum-box').forEach(box=>{
+   const cs=getComputedStyle(box);
+   const innerW=box.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+   box.querySelectorAll('span,strong').forEach(node=>fitNode(node,innerW));
+  });
+ };
+ fitUpperVoucherText();
+ requestAnimationFrame(fitUpperVoucherText);
+ if(document.fonts?.ready)document.fonts.ready.then(fitUpperVoucherText);
  const refreshVoucher=()=>{
   const area=document.getElementById('upperWeeklySalaryKharchaArea');
-  if(area)area.innerHTML=upperWeeklySalaryKharchaHtml(cursorDate,mode);
+  if(area){area.innerHTML=upperWeeklySalaryKharchaHtml(cursorDate,mode);fitUpperVoucherText();}
  };
  const stepPeriod=dir=>{
   if(mode==='month'){cursorDate=new Date(cursorDate.getFullYear(),cursorDate.getMonth()+dir,1);}
