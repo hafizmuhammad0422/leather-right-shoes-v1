@@ -27371,7 +27371,7 @@ function bfArticleUnit(article){return article?.unit==='SET'?'SET':'ATOMS';}
 function bfUnitSnapshot(module,id,workerId=null){const a=(settings[module+'MansProductionArticles']||[]).find(a=>String(a.id)===String(id)),unit=bfArticleUnit(a);return {unit,rateSnapshot:workerArticleLabourRate(workers.find(w=>String(w.id)===String(workerId)),module,a),pairsPerUnit:unit==='SET'?24:12};}
 function bfQuantityText(q,record){return String(q??'—')+(q===null||q===undefined?'':' '+bfArticleUnit(record));}
 function bfQuantityTotals(rows,field='reportedQty'){const units=new Map();rows.forEach(r=>{const q=Number(r[field])||0;if(!q)return;const unit=bfArticleUnit(r);units.set(unit,(units.get(unit)||0)+q);});return [...units].map(([unit,q])=>q+' '+unit).join(' + ')||'0 ATOMS';}
-function bfRefreshEntryUnits(module){const prefix=module==='batam'?'bm':'fm',primary=document.getElementById(prefix+'Article')?.closest('.bm-entry-row'),rows=[primary,...document.querySelectorAll('#'+prefix+'ExtraItemRows .'+prefix+'-extra-item-row')].filter(Boolean);rows.forEach(row=>{const select=row.querySelector('#'+prefix+'Article,[data-'+prefix+'-extra-article]'),input=row.querySelector('#'+prefix+'Reported,[data-'+prefix+'-extra-qty]');if(!select||!input)return;const snapshot=bfUnitSnapshot(module,select.value),label=input.parentElement.querySelector('label'),note=input.parentElement.querySelector('[data-bf-pairs]');input.placeholder=snapshot.unit;if(label)label.textContent='Quantity / '+snapshot.unit;if(note)note.textContent=(Math.max(0,Number(input.value)||0)*snapshot.pairsPerUnit)+' PAIR';});}
+function bfRefreshEntryUnits(module){const prefix=module==='batam'?'bm':'fm',primary=document.getElementById(prefix+'Article')?.closest('.bm-entry-row'),rows=[primary,...document.querySelectorAll('#'+prefix+'ExtraItemRows .'+prefix+'-extra-item-row')].filter(Boolean);rows.forEach(row=>{const select=row.querySelector('#'+prefix+'Article,[data-'+prefix+'-extra-article]'),input=row.querySelector('#'+prefix+'Reported,[data-'+prefix+'-extra-qty]');if(!select||!input)return;const snapshot=bfUnitSnapshot(module,select.value),label=input.parentElement.querySelector('label'),note=input.parentElement.querySelector('[data-bf-pairs]'),batamUrdu=module==='batam'&&!!row.closest('[data-batam-man-layout="true"]');input.placeholder=batamUrdu?'0':snapshot.unit;if(label)label.textContent=batamUrdu?(snapshot.unit==='SET'?'تعداد (سیٹ)':'تعداد (آئٹمز)'):'Quantity / '+snapshot.unit;if(note)note.textContent=(Math.max(0,Number(input.value)||0)*snapshot.pairsPerUnit)+' PAIR';});}
 function bfArticleRateLabel(prefix){const unit=document.getElementById(prefix+'Unit')?.value==='SET'?'SET':'ATOMS';document.getElementById(prefix+'RateLabel').textContent='Labour Rate Per '+(unit==='SET'?'Set':'Atom');document.getElementById(prefix+'UnitNote').textContent=unit==='SET'?'1 SET = 24 PAIR':'1 ATOM = 12 PAIR';}
 function openBatamMansProductionArticleModal(id){
   normalizeBatamMansState();const existing=getBatamMansProductionArticle(id),pending={photo:existing?.photo||''};
@@ -28853,8 +28853,9 @@ function openBatamVoucher(id,printNow=false,latestWeekly=false){openBfVoucherMod
 function addBatamDraftItem(){
  if(!batamMansSelectedWorker){toast('Select Batam Man first.');return;}
  const host=document.getElementById('bmExtraItemRows');if(!host)return;
+ const batamUrdu=!!host.closest('[data-batam-man-layout="true"]');
  const row=document.createElement('div');row.className='bm-extra-item-row';
- row.innerHTML=`<div class="bm-field"><label>Production Article</label><select data-bm-extra-article><option value="">Select Article</option>${(settings.batamMansProductionArticles||[]).map(a=>`<option value="${esc(a.id)}">${esc(a.name||'')}</option>`).join('')}</select></div><div class="bm-field"><label>Quantity / ATOMS</label><input data-bm-extra-qty type="number" min="1" step="1" placeholder="ATOMS"><small data-bf-pairs>0 PAIR</small></div><div class="bm-entry-action"><label>&nbsp;</label><button type="button" class="btn red small" data-bm-extra-remove>✕ Remove</button></div>`;
+ row.innerHTML=`<div class="bm-field"><label>${batamUrdu?'آرٹیکل':'Production Article'}</label><select data-bm-extra-article><option value="">${batamUrdu?'آرٹیکل منتخب کریں':'Select Article'}</option>${(settings.batamMansProductionArticles||[]).map(a=>`<option value="${esc(a.id)}">${esc(a.name||'')}</option>`).join('')}</select></div><div class="bm-field"><label>${batamUrdu?'تعداد (آئٹمز)':'Quantity / ATOMS'}</label><input data-bm-extra-qty type="number" min="1" step="1" placeholder="${batamUrdu?'0':'ATOMS'}"><small data-bf-pairs>0 PAIR</small></div><div class="bm-entry-action"><label>&nbsp;</label><button type="button" class="btn red small" data-bm-extra-remove aria-label="Remove">${batamUrdu?'&times;':'✕ Remove'}</button></div>`;
  row.querySelector('[data-bm-extra-remove]')?.addEventListener('click',()=>row.remove());
  host.appendChild(row);queueMicrotask(()=>bfRefreshEntryUnits('batam'));
 }
@@ -29247,41 +29248,124 @@ function pageBatamMansProduction(){
  const backDisabled=navHistory.length?'':'disabled';
 
  const productionTotalBaqi=(batamWorkers||[]).reduce((n,w)=>n+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
-  return `<div class="bm-compact-page">
- <h2 class="page-title bm-page-title" data-i18n=ui_Batam_20_Mans_20_Production>Batam Mans Production</h2>
+ const batamCompletionPct=batamWorkers.length?Math.round((completedWorkers/batamWorkers.length)*100):0;
+ const batamStatusFilter=['all','pending','done'].includes(window.__batamManStatusFilter)?window.__batamManStatusFilter:'all';
+ const batamUrduName=name=>typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(name||''):String(name||'');
+ const fmtNum=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2});
+ const fmtInt=v=>Math.round(Number(v)||0).toLocaleString('en-US');
 
- <div class="card bm-main-compact-row">
-   <button type="button" class="btn ghost small bm-top-card" id="btnBackPage" ${backDisabled}>← Back</button>
-   <button type="button" class="btn ghost small bm-top-card" id="btnBackDashboard">← Back to Dashboard</button>
-   <button type="button" class="btn brass small bm-top-card" id="bmOpenArticlesHub">👞 Production Articles</button>
-   <button type="button" class="btn brass small bm-top-card" id="bmOpenMaterialsHub">📦 Production Materials</button>
-   <button type="button" class="btn blue small bm-top-card" id="bmOpenProductionList">📋 Production List</button>
-   <button type="button" class="btn brass small bm-top-card" id="bmArticleComparison">📊 Article Comparison</button>
-   <button type="button" class="bm-top-stat" id="bmWeeklySalaryKharchaCard" style="cursor:pointer;"><span>Weekly Salary and Kharcha</span></button>
+ const gasWeekRange=getUpperWorkWeekRange(new Date());
+ const activeWeekGas=(typeof gasVouchers!=='undefined'&&Array.isArray(gasVouchers)?gasVouchers:[]).filter(gv=>{
+   if(!gv||gv.voided||gv.deletedAt||gv.deleted===true||gv.status==='Deleted')return false;
+   const d=new Date(gv.date||0);
+   return Number.isFinite(d.getTime())&&d>=gasWeekRange.start&&d<gasWeekRange.end&&d.getDay()!==5&&(Number(gv.qtyKg)||0)>0;
+ });
+ const batamWorkerIds=new Set(batamWorkers.map(w=>String(w.id)));
+ const batamWorkerNames=new Set(batamWorkers.map(w=>String(w.name||'').trim().toLowerCase()).filter(Boolean));
+ const batamTotalGasKg=Math.round((activeWeekGas.filter(gv=>{
+   const gWid=String(gv.workerRecordId||'').trim();
+   if(gWid)return batamWorkerIds.has(gWid);
+   return batamWorkerNames.has(String(gv.workerName||'').trim().toLowerCase());
+ }).reduce((s,gv)=>s+(Number(gv.qtyKg)||0),0)+Number.EPSILON)*100)/100;
+ const batamTotalGasText=batamTotalGasKg>0?`${fmtNum(batamTotalGasKg)} کلو`:'— کلو';
+ const batamTotalBaqiText=fmtInt(productionTotalBaqi);
+
+ let selectedGasKg=0,selectedWeeklyItems=0,selectedWeeklyKharcha=0,selectedWeeklyNet=0,selectedBaqi=0,selectedExtraKharcha=0;
+ if(selected){
+   const sWid=String(selected.id),sName=String(selected.name||'').trim().toLowerCase();
+   selectedGasKg=Math.round((activeWeekGas.filter(gv=>{
+     const gWid=String(gv.workerRecordId||'').trim();
+     if(gWid)return gWid===sWid;
+     return Boolean(sName&&String(gv.workerName||'').trim().toLowerCase()===sName);
+   }).reduce((s,gv)=>s+(Number(gv.qtyKg)||0),0)+Number.EPSILON)*100)/100;
+   const weekSum=batamWorkerWeekSummary(selected.id);
+   const weekRows=(bfAllProductionData('batam').rows||[]).filter(r=>String(r.workerId)===sWid);
+   const grossEarned=weekRows.reduce((n,r)=>n+(Number(r.amount)||0),0);
+   selectedWeeklyItems=weekRows.reduce((n,r)=>n+(Number(r.qty)||0),0)||(Number(weekSum?.totalAtoms)||0);
+   selectedWeeklyKharcha=Number(weekSum?.kharcha)||0;
+   selectedWeeklyNet=grossEarned-selectedWeeklyKharcha;
+   selectedBaqi=Number(getWorkerSummaryAmount(selected,'baqi'))||0;
+   selectedExtraKharcha=Number(getWorkerSummaryAmount(selected,'additionalAdvance'))||0;
+ }
+ const selectedPhone=selected?String(selected.phone||selected.whatsapp||'').trim():'';
+ const selectedBaqiText=selected?fmtInt(selectedBaqi):'—';
+ const selectedExtraKharchaText=selected?fmtInt(selectedExtraKharcha):'—';
+ const selectedGasText=selected?fmtNum(selectedGasKg):'—';
+ const selectedItemsText=selected?fmtNum(selectedWeeklyItems):'—';
+ const selectedKharchaText=selected?fmtNum(selectedWeeklyKharcha):'—';
+ const selectedNetText=selected?fmtNum(selectedWeeklyNet):'—';
+
+  return `<div class="bm-compact-page" data-batam-man-layout="true">
+ <button type="button" class="btn ghost small bm-top-card" id="btnBackPage" ${backDisabled}>واپس &larr;</button>
+ <button type="button" class="btn ghost small bm-top-card" id="btnBackDashboard">ڈیش بورڈ پر واپس</button>
+ <button type="button" class="btn ghost small bm-drawer-toggle-btn" id="batamDrawerToggle" aria-label="Open menu" aria-expanded="false">☰</button>
+ <h2 class="page-title bm-page-title">باٹم مین پروڈکشن</h2>
+
+ <div class="card bm-main-compact-row" data-batam-man-cards>
+   <button type="button" class="btn brass small bm-top-card" id="bmOpenArticlesHub"><span>آرٹیکلز</span></button>
+   <button type="button" class="btn brass small bm-top-card" id="bmOpenMaterialsHub"><span>مٹیریل</span></button>
+   <button type="button" class="bm-top-stat" id="bmWeeklySalaryKharchaCard" style="cursor:pointer;"><span>مزدوری اور خرچہ</span></button>
+   <button type="button" class="btn ghost small bm-top-card" id="bmLatestCombinedProduction"><span>ہفتہ وار پروڈکشن</span></button>
+   <button type="button" class="btn blue small bm-top-card" id="bmOpenProductionList"><span>آج کی پروڈکشن</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
+   <button type="button" class="btn brass small bm-top-card" id="bmArticleComparison"><span>آرٹیکل موازنہ</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
+   <div class="bm-top-stat bm-total-gas-card" id="bmTotalGasCard"><span>کل گیس</span><strong><bdi dir="rtl">${esc(batamTotalGasText)}</bdi></strong></div>
+   <div class="bm-top-stat bm-total-baqi-card" id="bmTotalBaqiCard"><span>کل باقی</span><strong><bdi dir="ltr">${esc(batamTotalBaqiText)}</bdi></strong></div>
    <button type="button" class="bm-top-stat" id="bmAllProduction" style="cursor:pointer;"><span>All Production</span></button>
  </div>
 
  <div class="card bm-worker-card">
    <div class="bm-worker-heading upper-worker-heading-v16"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><h3>Select Batam Man</h3><input id="batamWorkerSearch" type="search" aria-label="Search Batam Man" placeholder="Search worker" autocomplete="off" style="width:130px;max-width:100%;padding:4px 6px;font-size:12px;"></div><div class="production-total-baqi-v18">Total BAQI: <strong>${workerMoneyDisplay(productionTotalBaqi)}</strong></div><span>Total Batam Mans: <strong>${batamWorkers.length}</strong><small style="display:block;font-size:11px;color:var(--muted);">Completed: ${completedWorkers} &bull; Pending: ${pendingWorkers}</small></span></div>
-   <div class="bm-worker-grid" id="batamWorkerCards">${batamWorkers.length?sortCardsByUserOrder(batamWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'batam',(a,b)=>a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(batamMansSelectedWorker)===String(w.id)?'selected':''}" data-batam-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-batam-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'batam')}${bfDefaultMaterialCard(w,'batam')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Batam/Bottom Man worker found.</div>'}</div>
+   <div class="bm-status-bar" data-batam-status-bar>
+     <div class="bm-status-pills" role="tablist" aria-label="Worker status filter">
+       <button type="button" class="bm-status-pill ${batamStatusFilter==='all'?'active':''}" data-batam-status-filter="all">سب ${batamWorkers.length}</button>
+       <button type="button" class="bm-status-pill ${batamStatusFilter==='pending'?'active':''}" data-batam-status-filter="pending">پینڈنگ ${pendingWorkers}</button>
+       <button type="button" class="bm-status-pill ${batamStatusFilter==='done'?'active':''}" data-batam-status-filter="done">مکمل ${completedWorkers}</button>
+     </div>
+     <div class="bm-progress-wrap">
+       <div class="bm-progress-track"><div class="bm-progress-fill" style="width:${batamCompletionPct}%;"></div></div>
+       <span class="bm-progress-label">${batamWorkers.length} میں سے ${completedWorkers} مکمل</span>
+     </div>
+   </div>
+   <div class="bm-worker-grid" id="batamWorkerCards">${batamWorkers.length?sortCardsByUserOrder(batamWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'batam',(a,b)=>a.originalIndex-b.originalIndex).map(({w,completed})=>{const statusHidden=(batamStatusFilter==='done'&&!completed)||(batamStatusFilter==='pending'&&completed);const displayWorkerName=batamUrduName(w.name||'');return `<button type="button" class="pick-box bm-worker-box ${String(batamMansSelectedWorker)===String(w.id)?'selected':''}${statusHidden?' bm-status-hidden':''}" data-batam-pickworker="${esc(w.id)}" data-batam-worker-name="${esc(String(w.name||''))}" data-batam-completed="${completed?'1':'0'}" title="${esc(w.name||'')}" style="position:relative;"><div class="entity-photo" data-batam-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${w.photo?`<span class="bm-photo-preview-btn" role="button" tabindex="0" data-batam-photo-preview="${esc(w.id)}" title="Preview photo" aria-label="Preview photo">&#128065;</span>`:''}${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(displayWorkerName)}</div>${workerDefaultArticleCard(w,'batam')}${bfDefaultMaterialCard(w,'batam')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Batam/Bottom Man worker found.</div>'}</div>
    ${selected?`<div class="bm-selected-line">Selected: <strong>${esc(selected.name||'')}</strong></div>`:''}
  </div>
 
- <div class="card bm-entry-card" onchange="bfRefreshEntryUnits('batam')" oninput="bfRefreshEntryUnits('batam')">
-   <div class="bm-entry-head"><h3 data-i18n=ui_Enter_20_Production_20_Details>Enter Production Details</h3>${selected?`<span>Worker: <strong>${esc(selected.name||'')}</strong> • Created time automatic</span>`:'<span>Select Batam Man above first</span>'}</div>
-   ${productionWorkerControls(selected,'batam')}
-   <div class="bm-entry-row bf-worker-entry-row" data-production-entry-cleanup="batam">
-     <div class="bm-field"><label data-i18n=ui_Work_20_Date>Work Date</label><input id="bmWorkDate" type="date" value="${workDates.today}" min="${workDates.min}" max="${workDates.today}"></div>
-     <div class="bm-field bm-article-field"><label>Production Article</label><select id="bmArticle"><option value="">Select Article</option>${prodArticles.map(a=>`<option value="${esc(a.id)}" ${String(productionArticleChoice(selected,'batam')?.id||'')===String(a.id)?'selected':''}>${esc(a.name||'')}</option>`).join('')}</select></div>
-     <div class="bm-field bm-qty-field"><label>Quantity / ATOMS</label><input id="bmReported" type="number" min="1" step="1" placeholder="ATOMS"><small data-bf-pairs>0 PAIR</small></div>
-     <div class="bm-field bm-expense-field"><label>Kharcha / Expense</label><input id="bmExpenseAmount" type="number" min="0" step="0.01" placeholder="Rs. 0"></div>
-     <div class="bm-field production-latest-field"><label data-i18n=ui_Latest_20_Production>Latest Production</label><button type="button" class="btn ghost" id="bmLatestCombinedProduction" data-i18n=ui_Latest_20_Production>Latest Production</button></div>
-     <div class="bm-entry-action"><label>&nbsp;</label><button class="btn ghost" id="bmAddDraft">+ Add Item</button></div>
-     <div class="bm-entry-action"><label>&nbsp;</label><button class="btn brass" id="bmCreateVoucher" ${selected?'':'disabled'}>🧾 Create Voucher</button></div>
+ <div class="card bm-entry-card" dir="rtl" onchange="bfRefreshEntryUnits('batam')" oninput="bfRefreshEntryUnits('batam')">
+   <div class="bm-entry-head">
+     <div class="bm-profile-top">
+       <div class="bm-profile-identity">
+         <div class="bm-entry-avatar">${selected?.photo?`<img src="${selected.photo}" alt="${esc(selected.name||'')}">`:`<span>${selected?esc(initials(selected.name||'')):'👤'}</span>`}</div>
+         <div class="bm-entry-title-wrap">
+           <h3>${selected?esc(batamUrduName(selected.name||'')):'باٹم مین منتخب کریں'}</h3>
+           <span class="bm-entry-phone" dir="ltr">${esc(selectedPhone||'—')}</span>
+           <span class="bm-entry-role">باٹم مین</span>
+         </div>
+       </div>
+       <div class="bm-profile-badges">
+         <div class="bm-profile-badge"><span>باقی</span><strong><bdi dir="ltr">${esc(selectedBaqiText)}</bdi></strong></div>
+         <div class="bm-profile-badge"><span>اضافی خرچہ</span><strong><bdi dir="ltr">${esc(selectedExtraKharchaText)}</bdi></strong></div>
+       </div>
+     </div>
+     <div class="bm-profile-stats">
+       <div class="bm-profile-stat bm-stat-gas"><span>گیس (کلو)</span><strong><bdi dir="ltr">${esc(selectedGasText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-items"><span>آئٹمز</span><strong><bdi dir="ltr">${esc(selectedItemsText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-kharcha"><span>ہفتہ وار خرچہ</span><strong><bdi dir="ltr">${esc(selectedKharchaText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-total${selected&&selectedWeeklyNet<0?' is-negative':''}"><span>ٹوٹل رقم</span><strong><bdi dir="ltr">${esc(selectedNetText)}</bdi></strong></div>
+     </div>
    </div>
-   <div id="bmExtraItemRows" class="bm-extra-item-rows"></div>
-
-   ${batamMansDraftItems.length?`<div class="bm-added-items">${batamMansDraftItems.map((i,n)=>`<div class="bm-added-item"><span>${n+1}. <strong>${esc(batamMansArticleName(i.articleId))}</strong></span><span>${bfQuantityText(i.reportedQty,i.unit?i:bfUnitSnapshot('batam',i.articleId))}</span><button class="btn red small" data-bm-remove-draft="${esc(i.id)}">✕</button></div>`).join('')}</div>`:''}
+   ${productionWorkerControls(selected,'batam')}
+   <div class="bm-entry-body">
+     <div class="bm-entry-row bf-worker-entry-row" data-production-entry-cleanup="batam">
+       <div class="bm-field bm-date-field"><label>تاریخ منتخب کریں</label><input id="bmWorkDate" type="date" value="${workDates.today}" min="${workDates.min}" max="${workDates.today}"></div>
+       <div class="bm-field bm-article-field"><label>آرٹیکل</label><select id="bmArticle"><option value="">آرٹیکل منتخب کریں</option>${prodArticles.map(a=>`<option value="${esc(a.id)}" ${String(productionArticleChoice(selected,'batam')?.id||'')===String(a.id)?'selected':''}>${esc(a.name||'')}</option>`).join('')}</select></div>
+       <div class="bm-field bm-qty-field"><label>تعداد (آئٹمز)</label><input id="bmReported" type="number" min="1" step="1" placeholder="0"><small data-bf-pairs>0 PAIR</small></div>
+       <div class="bm-field bm-expense-field"><label>ہفتہ وار خرچہ</label><input id="bmExpenseAmount" type="number" min="0" step="0.01" placeholder="روپے"></div>
+       <div class="bm-entry-action bm-add-action"><label>&nbsp;</label><button type="button" class="btn ghost" id="bmAddDraft">+ آرٹیکل شامل کریں</button></div>
+       <div class="bm-entry-action bm-create-action"><label>&nbsp;</label><button type="button" class="btn brass" id="bmCreateVoucher" ${selected?'':'disabled'}>واؤچر بنائیں</button></div>
+     </div>
+     <div id="bmExtraItemRows" class="bm-extra-item-rows"></div>
+     ${batamMansDraftItems.length?`<div class="bm-added-items">${batamMansDraftItems.map((i,n)=>`<div class="bm-added-item"><span>${n+1}. <strong>${esc(batamMansArticleName(i.articleId))}</strong></span><span>${bfQuantityText(i.reportedQty,i.unit?i:bfUnitSnapshot('batam',i.articleId))}</span><button type="button" class="btn red small" data-bm-remove-draft="${esc(i.id)}">✕</button></div>`).join('')}</div>`:''}
+   </div>
  </div>
  </div>`;
 }
@@ -30178,7 +30262,7 @@ function openCurrentWeekBfWorkerCardVoucher(module,workerId){
 function bindCurrentWeekWorkerVoucherDoubleClick(){
  if(document.__currentWeekWorkerVoucherDoubleClickBound)return;document.__currentWeekWorkerVoucherDoubleClickBound=true;let previous=null;
  document.addEventListener('click',event=>{
-  if(event.target?.closest?.('[data-upper-photo-preview]')){previous=null;return;}
+  if(event.target?.closest?.('[data-upper-photo-preview],[data-batam-photo-preview]')){previous=null;return;}
   if(!event.detail||isModuleCardDragSuppressed(event)){previous=null;return;}const card=event.target?.closest?.('[data-upper-pickworker],[data-batam-pickworker],[data-finished-pickworker]');if(!card){previous=null;return;}
   let module='',workerId='';if(card.hasAttribute('data-upper-pickworker')){if(shoesPressManRoute(currentPage)){module='press';workerId=card.dataset.upperPickworker;}else if(homeLaserAndStitchManRoute(currentPage)||shoesLaserManRoute(currentPage)||shoesLabelManRoute(currentPage)||shoesLaminationShopsRoute(currentPage)||workerCategoryCompareKey(workerProductionRoute(currentPage)?.category||upperProductionCategory)!=='upper mans'){previous=null;return;}else{module='upper';workerId=card.dataset.upperPickworker;}}else if(card.hasAttribute('data-batam-pickworker')){module='batam';workerId=card.dataset.batamPickworker;}else{module='finished';workerId=card.dataset.finishedPickworker;}
   const now=Date.now(),isDouble=previous&&previous.module===module&&previous.workerId===String(workerId)&&now-previous.time<=650;
@@ -30450,10 +30534,25 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('bmPendingSearch')?.addEventListener('input',e=>{batamPendingSearch=e.target.value||'';renderBatamPendingPageList();});
   if(currentPage==='batamMansPending')renderBatamPendingPageList();
   document.querySelectorAll('[data-batam-pickworker]').forEach(card=>card.addEventListener('click',e=>{
-    if(isModuleCardDragSuppressed(e))return;
-    const photo=e.target.closest('[data-batam-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.batamPickworker));
+    if(isModuleCardDragSuppressed(e)||e.target.closest('[data-batam-photo-preview]'))return;
+    const photo=e.target.closest('[data-batam-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.batamPickworker)),inBatamLayout=!!card.closest('[data-batam-man-layout="true"]');
     batamMansSelectedWorker=card.dataset.batamPickworker;productionArticleChoices.delete(productionArticleChoiceKey({id:batamMansSelectedWorker},'batam'));productionDefaultSelections.delete(productionArticleChoiceKey({id:batamMansSelectedWorker},'batam'));render();
-    if(photo&&worker?.photo)openImageLightbox(worker.photo);
+    if(!inBatamLayout&&photo&&worker?.photo)openImageLightbox(worker.photo);
+  }));
+  document.querySelectorAll('[data-batam-photo-preview]').forEach(btn=>{
+    const openPreview=e=>{e.stopPropagation();e.preventDefault();const w=(workers||[]).find(x=>String(x.id)===String(btn.dataset.batamPhotoPreview));if(w?.photo)openImageLightbox(w.photo);};
+    btn.addEventListener('pointerdown',e=>e.stopPropagation());
+    btn.addEventListener('click',openPreview);
+    btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')openPreview(e);});
+  });
+  document.querySelectorAll('[data-batam-status-filter]').forEach(btn=>btn.addEventListener('click',()=>{
+    const mode=btn.dataset.batamStatusFilter||'all';
+    window.__batamManStatusFilter=mode;
+    document.querySelectorAll('[data-batam-status-filter]').forEach(b=>b.classList.toggle('active',b.dataset.batamStatusFilter===mode));
+    document.querySelectorAll('#batamWorkerCards [data-batam-pickworker][data-batam-completed]').forEach(card=>{
+      const done=card.dataset.batamCompleted==='1';
+      card.classList.toggle('bm-status-hidden',(mode==='done'&&!done)||(mode==='pending'&&done));
+    });
   }));
   bindModuleCardDragDrop(document.getElementById('batamWorkerCards'),'[data-batam-pickworker]',el=>el.dataset.batamPickworker,'batam',()=>render());
   bindProductionWorkerSearch('batam');
