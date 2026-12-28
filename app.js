@@ -28877,13 +28877,17 @@ async function createBatamProductionVoucher(){
  if(!batamMansSelectedWorker){toast('Select Batam Man first.');return;}
  const workDate=document.getElementById('bmWorkDate')?.value||'';
  if(!bfWeeklyWorkDateValid(workDate)){toast('Work Date must be within the current or previous Saturday-Friday week.');return;}
+ const expenseRaw=Number(document.getElementById('bmExpenseAmount')?.value);
+ const expenseAmount=Number.isFinite(expenseRaw)&&expenseRaw>0?expenseRaw:0;
  const voucherDraftItems=batamMansDraftItems.slice();
- const currentArticle=document.getElementById('bmArticle')?.value||'',currentQty=Number(document.getElementById('bmReported')?.value);
- if(currentArticle||document.getElementById('bmReported')?.value){if(!currentArticle||!Number.isInteger(currentQty)||currentQty<=0){toast('Select Production Article and enter positive whole quantities.');return;}voucherDraftItems.push({id:uid(),articleId:currentArticle,reportedQty:currentQty});}
+ const currentArticle=document.getElementById('bmArticle')?.value||'',currentQtyRaw=String(document.getElementById('bmReported')?.value??'').trim(),currentQty=Number(currentQtyRaw);
+ const currentQtyEmptyOrZero=currentQtyRaw===''||currentQty===0;
+ if(currentQtyRaw!==''&&!currentQtyEmptyOrZero){if(!currentArticle||!Number.isInteger(currentQty)||currentQty<=0){toast('Select Production Article and enter positive whole quantities.');return;}voucherDraftItems.push({id:uid(),articleId:currentArticle,reportedQty:currentQty});}
+ else if((currentArticle||currentQtyRaw!=='')&&!(expenseAmount>0)){toast('Select Production Article and enter positive whole quantities.');return;}
  const extraRows=[...document.querySelectorAll('#bmExtraItemRows .bm-extra-item-row')];
- for(const row of extraRows){const articleId=row.querySelector('[data-bm-extra-article]')?.value||'',qty=Number(row.querySelector('[data-bm-extra-qty]')?.value);if(!articleId||!Number.isInteger(qty)||qty<=0){toast('Complete every added Production Article row with positive whole quantities.');return;}voucherDraftItems.push({id:uid(),articleId,reportedQty:qty});}
- if(!voucherDraftItems.length){toast('Select Production Article and enter positive whole quantities.');return;}
- const notes=document.getElementById('bmNotes')?.value.trim()||'',expenseAmount=Math.max(0,Number(document.getElementById('bmExpenseAmount')?.value)||0),pendingQty=Math.max(0,Number(document.getElementById('bmPendingQtyEntry')?.value)||0),before=JSON.stringify(settings),beforeAudit=JSON.stringify(auditLog),now=new Date().toISOString(),voucherNo=batamMansVoucherNo(),voucherId=uid();if(!Number.isInteger(pendingQty)){toast('Pending must be a positive whole Atom quantity.');return;}
+ for(const row of extraRows){const articleId=row.querySelector('[data-bm-extra-article]')?.value||'',qtyRaw=String(row.querySelector('[data-bm-extra-qty]')?.value??'').trim(),qty=Number(qtyRaw);if(expenseAmount>0&&(qtyRaw===''||qty===0))continue;if(!articleId||!Number.isInteger(qty)||qty<=0){toast('Complete every added Production Article row with positive whole quantities.');return;}voucherDraftItems.push({id:uid(),articleId,reportedQty:qty});}
+ if(!voucherDraftItems.length&&!(expenseAmount>0)){toast('Select Production Article and enter positive whole quantities.');return;}
+ const notes=document.getElementById('bmNotes')?.value.trim()||'',pendingQty=Math.max(0,Number(document.getElementById('bmPendingQtyEntry')?.value)||0),before=JSON.stringify(settings),beforeAudit=JSON.stringify(auditLog),now=new Date().toISOString(),voucherNo=batamMansVoucherNo(),voucherId=uid();if(!Number.isInteger(pendingQty)){toast('Pending must be a positive whole Atom quantity.');return;}
  for(const dm of batamMansDraftMaterials){if(!workerMaterialAllowed(workers.find(w=>String(w.id)===String(batamMansSelectedWorker)),'batam',dm.materialId)){toast('Select a Default Material saved for this worker');return;}const mat=getBatamMansProductionMaterial(dm.materialId);if(!mat||Number(mat.stock)<Number(dm.qty)){toast(`Not enough stock for ${mat?.name||'Production Material'}.`);return;}}
  const items=voucherDraftItems.map(i=>({id:uid(),articleId:i.articleId,...bfUnitSnapshot('batam',i.articleId,batamMansSelectedWorker),reportedQty:Number(i.reportedQty),originalReportedQty:Number(i.reportedQty),verifiedQty:null,difference:null,verificationNotes:'',verifiedAt:'',verifiedBy:''}));
  const materials=batamMansDraftMaterials.map(dm=>({id:uid(),materialId:dm.materialId,materialName:getBatamMansProductionMaterial(dm.materialId)?.name||'',qty:Number(dm.qty)}));
@@ -29240,7 +29244,7 @@ function pageBatamMansProduction(){
  const workDates=bfWeeklyWorkDateRange();
  const prodArticles=settings.batamMansProductionArticles||[];
  const todayKey=batamLocalDateKey(new Date()),todayVouchers=batamMansVouchers().filter(v=>!v.deletedAt&&(v.workDate||batamLocalDateKey(v.createdAt||v.date))===todayKey);
- const completedWorkerIds=new Set(batamMansVouchers().filter(v=>!v.deletedAt&&v.workDate===todayKey).map(v=>String(v.workerId)));
+ const completedWorkerIds=new Set(batamMansVouchers().filter(v=>!v.deletedAt&&v.workDate===todayKey&&(v.items||[]).length>0).map(v=>String(v.workerId)));
  const completedWorkers=batamWorkers.filter(w=>completedWorkerIds.has(String(w.id))).length;
  const pendingWorkers=batamWorkers.length-completedWorkers;
  const todayKharcha=todayVouchers.reduce((s,v)=>s+(Number(v.expenseAmount)||0),0);
@@ -29270,7 +29274,7 @@ function pageBatamMansProduction(){
  const batamTotalGasText=batamTotalGasKg>0?`${fmtNum(batamTotalGasKg)} کلو`:'— کلو';
  const batamTotalBaqiText=fmtInt(productionTotalBaqi);
 
- let selectedGasKg=0,selectedWeeklyItems=0,selectedWeeklyKharcha=0,selectedWeeklyNet=0,selectedBaqi=0,selectedExtraKharcha=0;
+ let selectedGasKg=0,selectedWeeklyItems=0,selectedWeeklyGross=0,selectedWeeklyKharcha=0,selectedWeeklyNet=0,selectedBaqi=0,selectedExtraKharcha=0;
  if(selected){
    const sWid=String(selected.id),sName=String(selected.name||'').trim().toLowerCase();
    selectedGasKg=Math.round((activeWeekGas.filter(gv=>{
@@ -29282,6 +29286,7 @@ function pageBatamMansProduction(){
    const weekRows=(bfAllProductionData('batam').rows||[]).filter(r=>String(r.workerId)===sWid);
    const grossEarned=weekRows.reduce((n,r)=>n+(Number(r.amount)||0),0);
    selectedWeeklyItems=weekRows.reduce((n,r)=>n+(Number(r.qty)||0),0)||(Number(weekSum?.totalAtoms)||0);
+   selectedWeeklyGross=grossEarned;
    selectedWeeklyKharcha=Number(weekSum?.kharcha)||0;
    selectedWeeklyNet=grossEarned-selectedWeeklyKharcha;
    selectedBaqi=Number(getWorkerSummaryAmount(selected,'baqi'))||0;
@@ -29292,6 +29297,7 @@ function pageBatamMansProduction(){
  const selectedExtraKharchaText=selected?fmtInt(selectedExtraKharcha):'—';
  const selectedGasText=selected?fmtNum(selectedGasKg):'—';
  const selectedItemsText=selected?fmtNum(selectedWeeklyItems):'—';
+ const selectedGrossText=selected?fmtNum(selectedWeeklyGross):'—';
  const selectedKharchaText=selected?fmtNum(selectedWeeklyKharcha):'—';
  const selectedNetText=selected?fmtNum(selectedWeeklyNet):'—';
 
@@ -29348,9 +29354,10 @@ function pageBatamMansProduction(){
      </div>
      <div class="bm-profile-stats">
        <div class="bm-profile-stat bm-stat-gas"><span>گیس (کلو)</span><strong><bdi dir="ltr">${esc(selectedGasText)}</bdi></strong></div>
-       <div class="bm-profile-stat bm-stat-items"><span>آئٹمز</span><strong><bdi dir="ltr">${esc(selectedItemsText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-items"><span>ٹوٹل آئٹمز</span><strong><bdi dir="ltr">${esc(selectedItemsText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-gross"><span>ٹوٹل رقم</span><strong><bdi dir="ltr">${esc(selectedGrossText)}</bdi></strong></div>
        <div class="bm-profile-stat bm-stat-kharcha"><span>ہفتہ وار خرچہ</span><strong><bdi dir="ltr">${esc(selectedKharchaText)}</bdi></strong></div>
-       <div class="bm-profile-stat bm-stat-total${selected&&selectedWeeklyNet<0?' is-negative':''}"><span>ٹوٹل رقم</span><strong><bdi dir="ltr">${esc(selectedNetText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-total${selected&&selectedWeeklyNet<0?' is-negative':''}"><span>باقی رقم</span><strong><bdi dir="ltr">${esc(selectedNetText)}</bdi></strong></div>
      </div>
    </div>
    ${productionWorkerControls(selected,'batam')}
