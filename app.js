@@ -13436,7 +13436,7 @@ function render(){
   if(currentPage!=='dashboard'){
     if(productionRoute&&supplierProductionReportScope()&&['distributeUpper','upperIssuedReport','upperReceivedReport','upperPending'].includes(productionView)){
       // Scoped supplier pages render their own navigation.
-    } else if(['laminationSuppliers','batamMansProduction','batamMansArticleComparison','batamMansProductionArticles','batamMansProductionMaterials','batamMansProductionList','batamMansPending','batamMansDistributeMaterial','finishedMansProduction','finishedMansArticleComparison','finishedMansProductionArticles','finishedMansProductionMaterials','finishedMansProductionList','finishedMansPending','finishedMansDistributeMaterial','finishedMansMaterialAccounts'].includes(currentPage)){
+    } else if(['workers','laminationSuppliers','batamMansProduction','batamMansArticleComparison','batamMansProductionArticles','batamMansProductionMaterials','batamMansProductionList','batamMansPending','batamMansDistributeMaterial','finishedMansProduction','finishedMansArticleComparison','finishedMansProductionArticles','finishedMansProductionMaterials','finishedMansProductionList','finishedMansPending','finishedMansDistributeMaterial','finishedMansMaterialAccounts'].includes(currentPage)){
       // Batam workflow pages own their single Back/navigation control.
     } else if(currentPage==='workerSummaryDetail'){
       // The detail page renders its own Back to Workers button.
@@ -14024,14 +14024,122 @@ function dashboardCardsEmptyHtml(id){
   const image='<span class="dashboard-card-image" aria-hidden="true" style="'+boxBgStyle(id)+'"></span>',photo='<span class="box-icons"><span data-boximg="'+id+'|'+esc(id)+'" role="button" tabindex="0" aria-label="Change photo">&#128444;</span></span>';
   return '<button type="button" class="stat dashboard-visual-card custom-empty dashboard-shortcut" id="dashBox-'+id+'" data-dashboard-add="'+id+'">'+(settings.boxImages?.[id]?image:'')+'<span class="dashboard-card-caption">+ Add</span>'+photo+'</button>';
 }
+function dashboardLiveCardKind(route,id,row,index){
+ const r=String(route||'');
+ if(r==='workers')return 'workers';
+ if(r==='distributeUpper'||(workerProductionRoute(r)&&workerCategoryCompareKey(workerProductionRoute(r).category)==='upper mans'))return 'upper';
+ if(r==='batamMansProduction')return 'batam';
+ if(r==='finishedMansProduction')return 'finished';
+ if(r==='gas')return 'gas';
+ if(r==='shoesPressMan')return 'press';
+ if(!r&&row==='mid'){const mb=(settings.dashboardMiddleBoxes||[])[index];if(mb&&mb.name&&/gas/i.test(mb.name))return 'gas';}
+ return '';
+}
+function dashboardLiveCardHtml(kind){
+ const now=new Date();
+ const fmtNum=v=>Math.round(Number(v)||0).toLocaleString('en-US');
+ const fmtDec=v=>(Math.round(((Number(v)||0)+Number.EPSILON)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2});
+ const shortWords=v=>{
+  const n=Math.round(Math.max(0,Number(v)||0));
+  if(!n)return 'صفر روپے';
+  return typeof tfsNumberToUrduWords==='function'?tfsNumberToUrduWords(n).replace(/\s*صرف\s*$/,''):'';
+ };
+ const icons={
+  workers:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm0 2c-2.67 0-6 1.34-6 4v2h12v-2c0-2.66-3.33-4-6-4Zm8 0c-.34 0-.7.03-1.06.08A4.9 4.9 0 0 1 18 17v2h4v-2c0-2.66-3.33-4-6-4Z"/></svg>',
+  upper:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="M3 16c0-2.2 1.8-3.6 3.5-5.2L9 8.5c.6-.6 1.5-.4 1.9.3l1.2 2c.7 1.1 1.9 1.7 3.2 1.7H18c1.7 0 3 1.3 3 3V17H3v-1Z"/><rect x="3" y="17.5" width="18" height="2" rx="1" fill="#c99a42"/></svg>',
+  batam:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="M4 13.5c0-2.8 3.2-5 8-5 4.4 0 8 1.9 8 4.8 0 2.5-2.6 4.2-6.5 4.2-2.2 0-3.5-.7-5.3-.7C5.8 16.8 4 15.6 4 13.5Z"/></svg>',
+  finished:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="M3 16c0-2.2 1.8-3.6 3.5-5.2L9 8.5c.6-.6 1.5-.4 1.9.3l1.2 2c.7 1.1 1.9 1.7 3.2 1.7H18c1.7 0 3 1.3 3 3V17H3v-1Z"/><path fill="#c99a42" d="M17.5 4.5 18.2 6.3 20 7l-1.8.7-.7 1.8-.7-1.8L15 7l1.8-.7.7-1.8Z"/></svg>',
+  press:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="3" rx="1" fill="#14233c"/><rect x="5" y="7" width="2.2" height="12" fill="#14233c"/><rect x="16.8" y="7" width="2.2" height="12" fill="#14233c"/><rect x="8.5" y="9" width="7" height="4.2" rx=".8" fill="#c99a42"/><rect x="4" y="17.5" width="16" height="2.5" rx="1" fill="#14233c"/></svg>'
+ };
+ if(kind==='workers'){
+  const activeWorkers=(workers||[]).filter(w=>!w.archived);
+  const totalBaqi=activeWorkers.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
+  const totalExtra=activeWorkers.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'additionalAdvance'))||0),0);
+  return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeWorkers.length))}</bdi></span><span class="dlc-title">کل ورکرز</span><span class="dlc-icon">${icons.workers}</span></div><div class="dlc-body dlc-workers-body"><div class="dlc-tile dlc-tile-rose"><span class="dlc-lbl">کل باقی</span><strong class="dlc-val dlc-c-red"><bdi dir="ltr">${esc(fmtNum(totalBaqi))}</bdi></strong><span class="dlc-words">${esc(shortWords(totalBaqi))}</span></div><div class="dlc-tile dlc-tile-amber"><span class="dlc-lbl">اضافی ایڈوانس</span><strong class="dlc-val dlc-c-amber"><bdi dir="ltr">${esc(fmtNum(totalExtra))}</bdi></strong><span class="dlc-words">${esc(shortWords(totalExtra))}</span></div></div>`;
+ }
+ if(kind==='upper'||kind==='batam'||kind==='finished'){
+  let activeCount=0,totalAtoms=0,totalSets=0,totalMz=0,totalKh=0;
+  if(kind==='upper'){
+   const upperList=(workers||[]).filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='upper mans');
+   upperList.forEach(w=>{
+    const s=upperWorkerWeekSummary(w.id,now),teamRecs=upperManKhurramWeekRecords(w.id,now);
+    const recs=teamRecs||(s.records||[]).filter(r=>r&&!r.deletedAt&&r.deleted!==true&&upperManRecord(r));
+    const groups=upperManQuantityGroups(recs,'received').filter(g=>g.qty>0);
+    let wAtoms=0,wSets=0;
+    groups.forEach(g=>{if(g.unit==='SET')wSets+=Number(g.qty)||0;else wAtoms+=Number(g.qty)||0;});
+    const mz=groups.reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(w,'upper',g.articleId)??0),0);
+    const kh=Number(s.kharcha)||0;
+    if(Math.round(kh*100)>0||Math.round(mz*100)>0||wAtoms>0||wSets>0){activeCount++;totalAtoms+=wAtoms;totalSets+=wSets;totalMz+=mz;totalKh+=kh;}
+   });
+  }else{
+   const modWorkers=kind==='batam'?batamMansProductionWorkers():finishedMansProductionWorkers();
+   const weekSumFn=kind==='batam'?batamWorkerWeekSummary:finishedWorkerWeekSummary;
+   const prodData=bfAllProductionData(kind,now);
+   const byWorker=new Map();
+   (prodData.rows||[]).forEach(r=>{
+    const k=String(r.workerId),cur=byWorker.get(k)||{atoms:0,sets:0,mz:0};
+    const q=Number(r.qty)||0;
+    if(r.unit==='SET')cur.sets+=q;else cur.atoms+=q;
+    cur.mz+=Number(r.amount)||0;
+    byWorker.set(k,cur);
+   });
+   modWorkers.forEach(w=>{
+    const rec=byWorker.get(String(w.id))||{atoms:0,sets:0,mz:0};
+    const kh=Number(weekSumFn(w.id,now).kharcha)||0;
+    if(Math.round(kh*100)>0||Math.round(rec.mz*100)>0||rec.atoms>0||rec.sets>0){activeCount++;totalAtoms+=rec.atoms;totalSets+=rec.sets;totalMz+=rec.mz;totalKh+=kh;}
+   });
+  }
+  const baqaya=totalMz-totalKh;
+  const title=kind==='upper'?'اپر مین کی ہفتہ وار پروڈکشن':kind==='batam'?'باٹم مین کی ہفتہ وار پروڈکشن':'فنش مین کی ہفتہ وار پروڈکشن';
+  return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeCount))}</bdi></span><span class="dlc-title">${title}</span><span class="dlc-icon">${icons[kind]}</span></div><div class="dlc-body dlc-prod-body"><div class="dlc-qty-row"><div class="dlc-qty-col"><strong class="dlc-qty-num"><bdi dir="ltr">${esc(fmtDec(totalAtoms))}</bdi></strong><span class="dlc-lbl">آئٹمز</span></div><div class="dlc-qty-col"><strong class="dlc-qty-num"><bdi dir="ltr">${esc(fmtDec(totalSets))}</bdi></strong><span class="dlc-lbl">سیٹ</span></div></div><div class="dlc-money-row"><div class="dlc-money-col"><span class="dlc-lbl">مزدوری</span><strong class="dlc-money-val dlc-c-green"><bdi dir="ltr">${esc(fmtNum(totalMz))}</bdi></strong></div><div class="dlc-money-col"><span class="dlc-lbl">خرچہ</span><strong class="dlc-money-val dlc-c-amber"><bdi dir="ltr">${esc(fmtNum(totalKh))}</bdi></strong></div><div class="dlc-money-col"><span class="dlc-lbl">بقایا</span><strong class="dlc-money-val dlc-c-red"><bdi dir="ltr">${esc(fmtNum(baqaya))}</bdi></strong></div></div></div>`;
+ }
+ if(kind==='gas'){
+  const allSups=(typeof getGasSuppliers==='function'?getGasSuppliers():[settings.gasSupplier].filter(Boolean)).filter(s=>s&&String(s.status||'Active').toLowerCase()!=='inactive');
+  const sups=allSups.length?allSups:[getActiveGasSupplier()||settings.gasSupplier||{}];
+  let totalKg=0,totalPayable=0,missingRate=false;
+  sups.forEach(sup=>{
+   const data=gasCurrentWeekFillingData(now,gasVouchers,settings.gasExtraBalances||[],sup,settings.gasSupplierBills||[],false);
+   const fin=gasVoucherFinancialSummary(data);
+   totalKg+=Number(data.total)||0;
+   const wkPayable=fin&&fin.weekly!=null?Number(fin.weekly):(data.gasAmount!=null?(Number(data.gasAmount)+(Number(data.extraTotal)||0)):null);
+   if((Number(data.total)||0)>0&&wkPayable==null)missingRate=true;
+   else if(wkPayable!=null)totalPayable+=wkPayable;
+  });
+  const payableText=missingRate?'—':fmtNum(totalPayable);
+  return `<div class="dlc-gas-wrap"><div class="dlc-gas-cyl" aria-hidden="true"><svg viewBox="0 0 64 96"><path fill="#475569" d="M22 6h20a6 6 0 0 1 6 6v10h-5v-9a2 2 0 0 0-2-2H23a2 2 0 0 0-2 2v9h-5V12a6 6 0 0 1 6-6Z"/><rect x="27" y="13" width="10" height="8" rx="2" fill="#334155"/><rect x="10" y="21" width="44" height="64" rx="14" fill="#c82838"/><rect x="10" y="45" width="44" height="15" fill="#ffffff"/><rect x="16" y="84" width="32" height="6" rx="2" fill="#8f1d28"/></svg></div><div class="dlc-gas-info"><div class="dlc-gas-title">اس ہفتے کی گیس</div><div class="dlc-gas-kg"><strong class="dlc-gas-num"><bdi dir="ltr">${esc(fmtDec(totalKg))}</bdi></strong><span class="dlc-gas-unit">کلوگرام</span></div><div class="dlc-gas-pay"><span class="dlc-gas-pay-lbl">دینے والی رقم</span><strong class="dlc-gas-pay-val"><bdi dir="ltr">${esc(payableText)}</bdi></strong></div></div></div>`;
+ }
+ if(kind==='press'){
+  const labor=tfsLaborWeeklyData(now);
+  const pressCat=(labor.categories||[]).find(c=>c.category===3);
+  const activeCount=pressCat?(pressCat.rows||[]).length:0;
+  const totalMz=pressCat?Number(pressCat.amount)||0:0;
+  const totalKh=pressCat?Number(pressCat.kharcha)||0:0;
+  const baqaya=totalMz-totalKh;
+  return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeCount))}</bdi></span><span class="dlc-title">شوز پریس والوں کی ہفتہ وار مزدوری</span><span class="dlc-icon">${icons.press}</span></div><div class="dlc-body dlc-press-body"><div class="dlc-tile dlc-tile-green"><span class="dlc-lbl">مزدوری</span><strong class="dlc-val dlc-c-green"><bdi dir="ltr">${esc(fmtNum(totalMz))}</bdi></strong></div><div class="dlc-tile dlc-tile-amber"><span class="dlc-lbl">خرچہ</span><strong class="dlc-val dlc-c-amber"><bdi dir="ltr">${esc(fmtNum(totalKh))}</bdi></strong></div><div class="dlc-tile dlc-tile-rose"><span class="dlc-lbl">بقایا</span><strong class="dlc-val dlc-c-red"><bdi dir="ltr">${esc(fmtNum(baqaya))}</bdi></strong></div></div>`;
+ }
+ return '';
+}
 function dashboardCardsRowHtml(row,original){
  const config=dashboardCardsLoad(),defaults=dashboardCardsDefault();
  const outsideCaption=(html,id)=>{const caption=html.match(/<span class="dashboard-card-caption">[\s\S]*?<\/span>/)?.[0]||'',card=html.replace(caption,'');return '<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'">'+card+'<div class="dashboard-card-footer">'+caption+'</div></div>';};
+ const liveTile=(id,kind,triggerAttr)=>'<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'" data-dashboard-live-tile="'+kind+'"><button type="button" class="stat dashboard-visual-card dashboard-live-card" id="dashBox-'+id+'" '+triggerAttr+' data-dashboard-live-card="'+kind+'">'+dashboardLiveCardHtml(kind)+'</button></div>';
  const originalRoutes={materials:'materials',workers:'workers',articles:'articles',customers:'shopkeepers',act0:'issue',act1:'articles',act2:'bills',act3:'materials',act4:'workers',act5:'settings'},emptyIfDisabled=(route,id,html)=>isRouteDisabled(route)?outsideCaption(dashboardCardsEmptyHtml(id),id):html;
-  return defaults.order[row].map((id,index)=>{const slot=config.slots.find(slot=>slot.id===id);if(!slot)return emptyIfDisabled(originalRoutes[id],id,outsideCaption(original[index],id));
+  return defaults.order[row].map((id,index)=>{const slot=config.slots.find(slot=>slot.id===id);
+ if(!slot){
+  const origRoute=originalRoutes[id]||'';
+  const liveKind=dashboardLiveCardKind(origRoute,id,row,index);
+  if(liveKind){
+   const triggerAttr=id==='workers'?'data-statclick="workers"':row==='mid'?'data-midbox="'+index+'"':'data-page="'+esc(origRoute)+'"';
+   return emptyIfDisabled(origRoute||(liveKind==='gas'?'gas':''),id,liveTile(id,liveKind,triggerAttr));
+  }
+  return emptyIfDisabled(originalRoutes[id],id,outsideCaption(original[index],id));
+ }
  const image='<span class="dashboard-card-image" aria-hidden="true" style="'+boxBgStyle(id)+'"></span>',photo='<span class="box-icons"><span data-boximg="'+id+'|'+esc(id)+'" role="button" tabindex="0" aria-label="Change photo">&#128444;</span></span>';
  if(slot.route===null)return outsideCaption('<button type="button" class="stat dashboard-visual-card custom-empty dashboard-shortcut" id="dashBox-'+id+'" data-dashboard-add="'+id+'">'+(settings.boxImages?.[id]?image:'')+'<span class="dashboard-card-caption">+ Add</span>'+photo+'</button>',id);
- const route=slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route;return emptyIfDisabled(slot.route,id,outsideCaption('<button type="button" class="stat dashboard-visual-card dashboard-shortcut" id="dashBox-'+id+'" data-page="'+esc(route)+'">'+image+'<span class="dashboard-card-caption">'+esc(dashboardCardsLabel(slot.route))+'</span>'+photo+'</button>',id));
+ const route=slot.route==='distributeUpper'?workerProductionPageRoute('UPPER MANS','distributeUpper'):slot.route;
+ const liveKind=dashboardLiveCardKind(slot.route,id,row,index);
+ if(liveKind)return emptyIfDisabled(slot.route,id,liveTile(id,liveKind,'data-page="'+esc(route)+'"'));
+ return emptyIfDisabled(slot.route,id,outsideCaption('<button type="button" class="stat dashboard-visual-card dashboard-shortcut" id="dashBox-'+id+'" data-page="'+esc(route)+'">'+image+'<span class="dashboard-card-caption">'+esc(dashboardCardsLabel(slot.route))+'</span>'+photo+'</button>',id));
  }).join('');
 }
 function openDashboardCardsSettings(focusSlot=null){
@@ -18460,63 +18568,126 @@ function pageWorkers(){
   }) : activeWorkers;
   const shown = workerCategoryFilter ? searched.filter(w=>workerCategoryCompareKey(w.category)===workerCategoryCompareKey(workerCategoryFilter)) : searched;
   normalizeWorkerColumnOrder();
-  const defs = getWorkerFieldDefs();
-  const order = settings.workerColumnOrder;
-  return `
-    <h2 class="page-title" data-i18n=ui_Workers>Workers</h2>
-    ${workerCategoryFilter ? `<div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;background:#fdf5e8;border-color:#e0b877;">
-      <span>Showing category: <strong>${esc(workerCategoryFilter)}</strong> (${shown.length})</span>
-      <button class="btn ghost small" id="btnClearWorkerFilter">Show All Workers</button>
-    </div>` : ''}
-    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-      <button class="btn brass" id="btnAddWorker">+ Add New Worker</button>
-      <button class="btn ghost" id="btnManageColumns">⚙️ Manage Columns</button>
-      <select id="workerCategoryFilterSelect" style="width:auto;min-width:150px;max-width:210px;height:38px;padding:7px 10px;">
-        <option value="">Worker Filter — All</option>
-        ${workerCategoryOptions().map(name=>`<option value="${esc(name)}" ${workerCategoryCompareKey(workerCategoryFilter)===workerCategoryCompareKey(name)?'selected':''}>${esc(name)}</option>`).join('')}
-      </select>
-      <button type="button" class="btn ghost small" id="btnAddWorkerCategory">+ Add Worker Filter / Category</button>
-      <button type="button" class="btn ghost small" id="btnRenameWorkerCategory">Rename Category</button>
-      <input type="text" id="workerSearchInput" value="${esc(workerSearchQuery||'')}" placeholder="Search Worker..." autocomplete="off" style="width:180px;max-width:100%;height:38px;padding:7px 10px;">
-      <button type="button" class="btn ghost" data-worker-summary="baqi" style="min-height:38px;">Total BAQI <strong style="margin-left:4px;">Rs. ${getFilteredWorkerSummaryList().reduce((s,w)=>s+getWorkerSummaryAmount(w,'baqi'),0).toLocaleString('en-PK')}</strong></button>
-      <button type="button" class="btn ghost" data-worker-summary="additionalAdvance" style="min-height:38px;">Total Additional Advance <strong style="margin-left:4px;">Rs. ${getFilteredWorkerSummaryList().reduce((s,w)=>s+getWorkerSummaryAmount(w,'additionalAdvance'),0).toLocaleString('en-PK')}</strong></button>
-      <button type="button" class="btn brass" id="btnDistributeUpper" style="min-height:38px;">📦 Distribute Upper</button>
-      <button type="button" class="btn brass" id="btnBatamMansProduction" style="min-height:38px;">👞 Batam Mans Production</button>
+  const summaryWorkers = getFilteredWorkerSummaryList();
+  const totalBaqi = summaryWorkers.reduce((s,w)=>s+getWorkerSummaryAmount(w,'baqi'),0);
+  const totalExtra = summaryWorkers.reduce((s,w)=>s+getWorkerSummaryAmount(w,'additionalAdvance'),0);
+  const fmtIN = v => Math.round(Number(v)||0).toLocaleString('en-IN');
+  const urduWords = v => {
+    const n = Math.round(Math.max(0, Number(v)||0));
+    if(!n) return 'صفر روپے';
+    return typeof tfsNumberToUrduWords==='function' ? tfsNumberToUrduWords(n).replace(/\s*صرف\s*$/,'') : '';
+  };
+  const urduName = name => typeof weeklySalaryUrduName==='function' ? weeklySalaryUrduName(name||'') : String(name||'');
+  const urduCategory = cat => {
+    const raw = String(cat||'').trim();
+    if(!raw) return '—';
+    const key = workerCategoryCompareKey(raw);
+    const map = {
+      'upper mans':'اپر مین','upper man':'اپر مین',
+      'batam mans':'باٹم مین','batam man':'باٹم مین','bottom mans':'باٹم مین','bottom man':'باٹم مین',
+      'finished mans':'فنشڈ مین','finished man':'فنشڈ مین','finish mans':'فنشڈ مین','finish man':'فنشڈ مین',
+      'designer':'ڈیزائنر','designers':'ڈیزائنر',
+      'shoes press man':'پریس مین','press man':'پریس مین','press mans':'پریس مین',
+      'shoes laser man':'لیزر مین','laser man':'لیزر مین',
+      'shoes label man':'لیبل مین','label man':'لیبل مین',
+      'shoes lamination shops':'لیمینیشن','shoe lamination':'لیمینیشن','shoes laminations':'لیمینیشن',
+      'home laser and stitch man':'ہوم لیزر اور سلائی مین',
+      'shoes, magzi dori & batawa suppliers':'مغزی ڈوری و بتاوا',
+      'stitch man':'سلائی مین','stitch mans':'سلائی مین','all rounder':'آل راؤنڈر','helper':'ہیلپر','packing':'پیکنگ','cutting':'کٹنگ','cutter':'کٹر'
+    };
+    return map[key] || urduName(raw);
+  };
+  const branchCol = (Array.isArray(settings.customWorkerColumns)?settings.customWorkerColumns:[])
+    .find(c=>c && /factory\s*branch|branch|برانچ/i.test(String(c.label||c.name||'')));
+  const urduBranch = val => {
+    const raw = String(val||'').trim();
+    if(!raw) return '';
+    const key = raw.toLowerCase().replace(/\s+/g,' ');
+    const exact = {
+      'home work':'ہوم ورک','homework':'ہوم ورک',
+      'home branch':'ہوم برانچ','home':'ہوم',
+      'all rounder':'آل راؤنڈر','allrounder':'آل راؤنڈر',
+      'main branch':'مین برانچ','main factory':'مین فیکٹری','factory':'فیکٹری'
+    };
+    if(exact[key]) return exact[key];
+    const bm = /^branch\s*(\d+)$/i.exec(raw);
+    if(bm) return `برانچ ${bm[1]}`;
+    return raw.replace(/\bbranch\b/gi,'برانچ').replace(/\bhome\b/gi,'ہوم').replace(/\bwork\b/gi,'ورک').replace(/\bfactory\b/gi,'فیکٹری');
+  };
+  return `<div class="workers-rtl-page" data-workers-layout="true" dir="rtl">
+    <div class="wk-top-bar">
+      <div class="wk-top-right">
+        <button type="button" class="wk-nav-btn" id="workersDrawerToggle" aria-label="Open menu" aria-expanded="false"><span class="wk-menu-icon" aria-hidden="true">☰</span><span>مینو</span></button>
+        <button type="button" class="wk-nav-btn" id="btnBackDashboard"><span>ڈیش بورڈ پر واپس</span></button>
+      </div>
+      <h2 class="page-title wk-page-title">ورکرز</h2>
+      <div class="wk-top-left">
+        <button type="button" class="btn brass wk-add-btn" id="btnAddWorker"><span>+ نیا ورکر</span></button>
+      </div>
     </div>
-    <div class="card worker-table-wrap">
+
+    <div class="wk-summary-row">
+      <div class="wk-summary-card wk-sum-count">
+        <span class="wk-sum-label">کل ورکرز</span>
+        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(shown.length))}</bdi></strong>
+      </div>
+      <button type="button" class="wk-summary-card wk-sum-baqi" data-worker-summary="baqi">
+        <span class="wk-sum-label">کل باقی</span>
+        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalBaqi))}</bdi></strong>
+        <span class="wk-sum-words">${esc(urduWords(totalBaqi))}</span>
+      </button>
+      <button type="button" class="wk-summary-card wk-sum-extra" data-worker-summary="additionalAdvance">
+        <span class="wk-sum-label">کل اضافی ایڈوانس</span>
+        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalExtra))}</bdi></strong>
+        <span class="wk-sum-words">${esc(urduWords(totalExtra))}</span>
+      </button>
+    </div>
+
+    <div class="wk-filter-row">
+      <input type="text" id="workerSearchInput" value="${esc(workerSearchQuery||'')}" placeholder="ورکر ڈھونڈیں" autocomplete="off">
+      <select id="workerCategoryFilterSelect" aria-label="ورکر فلٹر">
+        <option value="">ورکر فلٹر: سب</option>
+        ${workerCategoryOptions().map(name=>`<option value="${esc(name)}" ${workerCategoryCompareKey(workerCategoryFilter)===workerCategoryCompareKey(name)?'selected':''}>ورکر فلٹر: ${esc(urduCategory(name))}</option>`).join('')}
+      </select>
+    </div>
+
+    <div class="card worker-table-wrap wk-table-wrap">
       ${shown.length? `
-      <table class="worker-table">
+      <table class="worker-table wk-table">
         <thead>
           <tr>
-            <th class="worker-photo-cell"></th>
-            ${order.map(id=>`<th>${esc(defs[id]?defs[id].label:'')}</th>`).join('')}
-            <th data-i18n=ui_Actions>Actions</th>
+            <th class="wk-col-idx">نمبر</th>
+            <th class="wk-col-name">ورکر کا نام</th>
+            <th class="wk-col-cat">کیٹیگری</th>
+            <th class="wk-col-branch">فیکٹری برانچ</th>
+            <th class="wk-col-baqi">باقی</th>
+            <th class="wk-col-extra">اضافی ایڈوانس</th>
+            <th class="wk-col-wa">واٹس ایپ نمبر</th>
+            <th class="wk-col-act">ایکشن</th>
           </tr>
         </thead>
         <tbody>
-          ${shown.map(w=>{
-            return `<tr class="tx-row" data-viewwk="${w.id}">
-              <td class="worker-photo-cell"><div class="entity-photo ${w.photo?'zoomable':''}" data-lightboxphoto="${w.id}" style="width:34px;height:34px;font-size:12px;">${w.photo? `<img src="${w.photo}">` : `<span>${initials(w.name)}</span>`}</div></td>
-              ${order.map(id=>{
-                const val = workerFieldValue(w,id);
-                const display = val? esc(val) : '<span style="color:#b9b09a;">—</span>';
-                let cls='worker-value-cell';
-                let content=display;
-                if(id==='name') cls+=' worker-name-cell';
-                if(id==='category' && val) content=`<span class="worker-category-badge">${display}</span>`;
-                if(['phone','whatsapp'].includes(id) && val) cls+=' worker-number-value';
-                const defLabel=String(defs[id]?.label||'').toLowerCase();
-                if(/date|time/.test(id+' '+defLabel) && val) cls+=' worker-date-value';
-                if(/amount|advance|balance|qty|quantity|number|count|total/.test(id+' '+defLabel) && val) cls+=' worker-number-value';
-                return `<td class="${cls}">${content}</td>`;
-              }).join('')}
-              <td class="actions-cell"><button class="btn blue small" data-editwk="${w.id}">✏️</button> <button class="btn orange small" data-delwk="${w.id}">🗄️</button></td>
+          ${shown.map((w,idx)=>{
+            const branchRaw = branchCol ? workerFieldValue(w,branchCol.id) : (w.factoryBranch||w.branch||'');
+            const branchDisplay = urduBranch(branchRaw);
+            const baqiVal = Number(getWorkerSummaryAmount(w,'baqi'))||0;
+            const extraVal = Number(getWorkerSummaryAmount(w,'additionalAdvance'))||0;
+            const waVal = String(w.whatsapp||w.phone||'').trim();
+            return `<tr class="tx-row" data-viewwk="${esc(w.id)}">
+              <td class="wk-col-idx"><bdi dir="ltr">${idx+1}</bdi></td>
+              <td class="wk-col-name"><div class="wk-name-wrap"><div class="entity-photo wk-avatar ${w.photo?'zoomable':''}" data-lightboxphoto="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${esc(initials(w.name||''))}</span>`}</div><span class="wk-name-text" title="${esc(w.name||'')}">${esc(urduName(w.name||''))}</span></div></td>
+              <td class="wk-col-cat">${w.category?`<span class="worker-category-badge">${esc(urduCategory(w.category))}</span>`:'<span class="wk-dash">—</span>'}</td>
+              <td class="wk-col-branch">${branchDisplay?esc(branchDisplay):'<span class="wk-dash">—</span>'}</td>
+              <td class="wk-col-baqi">${baqiVal>0?`<strong><bdi dir="ltr">${esc(fmtIN(baqiVal))}</bdi></strong>`:'<span class="wk-dash">—</span>'}</td>
+              <td class="wk-col-extra">${extraVal>0?`<strong><bdi dir="ltr">${esc(fmtIN(extraVal))}</bdi></strong>`:'<span class="wk-dash">—</span>'}</td>
+              <td class="wk-col-wa">${waVal?`<bdi dir="ltr">${esc(waVal)}</bdi>`:'<span class="wk-dash">—</span>'}</td>
+              <td class="actions-cell wk-col-act"><div class="wk-act-wrap"><button type="button" class="wk-act-edit" data-editwk="${esc(w.id)}">ترمیم</button><button type="button" class="wk-act-del" data-delwk="${esc(w.id)}">حذف</button></div></td>
             </tr>`;
           }).join('')}
         </tbody>
-      </table>` : `<div class="empty">${workerCategoryFilter? 'No workers in this category yet.' : 'No workers added yet.'}</div>`}
+      </table>` : `<div class="empty">${workerCategoryFilter?'اس کیٹیگری میں کوئی ورکر موجود نہیں۔':'ابھی کوئی ورکر شامل نہیں کیا گیا۔'}</div>`}
     </div>
-  `;
+  </div>`;
 }
 
 /* ============ DISTRIBUTE UPPER ============ */
