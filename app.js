@@ -18717,6 +18717,27 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
   const upperManUrduPendingHtml=upperMan?upperManUrduQtyHtml(upperManPendingAccounts().flatMap(a=>upperManPendingState(a.workerId,settings.upperDistributions||[],null,nextLocalDayStart).groups)):'';
   const upperManUrduBaqi=upperMan?`${Math.round(Number(totalBaqi)||0).toLocaleString('en-US')} روپے`:'';
   const upperUrduName=name=>typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(name||''):String(name||'');
+  const upperFmtNum=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2});
+  const upperFmtInt=v=>Math.round(Number(v)||0).toLocaleString('en-US');
+  let upperSelItems=0,upperSelGross=0,upperSelKharcha=0,upperSelNet=0,upperSelBaqi=0,upperSelExtraKharcha=0;
+  if(upperMan&&selectedWorker){
+    const s=upperWorkerWeekSummary(selectedWorker.id,upperNow),teamRecs=upperManKhurramWeekRecords(selectedWorker.id,upperNow);
+    const recs=teamRecs||(s.records||[]).filter(r=>r&&!r.deletedAt&&r.deleted!==true&&upperManRecord(r));
+    const groups=upperManQuantityGroups(recs,'received').filter(g=>g.qty>0);
+    upperSelItems=groups.reduce((n,g)=>n+(Number(g.qty)||0),0);
+    upperSelGross=groups.reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(selectedWorker,'upper',g.articleId)??0),0);
+    upperSelKharcha=Number(s.kharcha)||0;
+    upperSelNet=upperSelGross-upperSelKharcha;
+    upperSelBaqi=Number(getWorkerSummaryAmount(selectedWorker,'baqi'))||0;
+    upperSelExtraKharcha=Number(getWorkerSummaryAmount(selectedWorker,'additionalAdvance'))||0;
+  }
+  const upperSelPhone=upperMan&&selectedWorker?String(selectedWorker.phone||selectedWorker.whatsapp||'').trim():'';
+  const upperSelBaqiText=selectedWorker?upperFmtInt(upperSelBaqi):'—';
+  const upperSelExtraText=selectedWorker?upperFmtInt(upperSelExtraKharcha):'—';
+  const upperSelItemsText=selectedWorker?upperFmtNum(upperSelItems):'—';
+  const upperSelGrossText=selectedWorker?upperFmtNum(upperSelGross):'—';
+  const upperSelKharchaText=selectedWorker?upperFmtNum(upperSelKharcha):'—';
+  const upperSelNetText=selectedWorker?upperFmtNum(upperSelNet):'—';
   return `${upperManCardStyle}${supplierLayout}${upperMan?'<button type="button" class="btn ghost small upper-drawer-toggle-btn" id="upperDrawerToggle" aria-label="Open menu" aria-expanded="false">☰</button>':''}${supplierProduction?'':`<label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 14px 6px;font-size:12px;max-width:100%;">Worker Filter:<select id="upperCategoryFilter" style="width:150px;max-width:55vw;padding:5px;font-size:12px;">${workerCategoryOptions(upperProductionCategory,true).filter(category=>workerCategoryCompareKey(category)!=='shoes, magzi dori & batawa suppliers').map(category=>`<option value="${esc(category)}" ${workerCategoryCompareKey(category)===workerCategoryCompareKey(upperProductionCategory)?'selected':''}>${esc(category)}</option>`).join('')}</select></label>`}<div class="bm-compact-page upper-compact-v15"${upperMan?' data-upper-man-layout="true"':''}${supplierProduction?' data-supplier-production-layout="true"':''}${shoeLamination?' data-shoe-lamination="true"':''}>
     <div class="card bm-main-compact-row upper-main-compact-row"${upperMan?' data-upper-man-cards':''}>
       ${shoeLamination?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${supplierProduction?'Today Article Issued':'Today Articles Issued'}</span><strong>${esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords)))} </strong></button>
@@ -18750,7 +18771,7 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
     </div>
 
     <div class="card bm-entry-card upper-entry-card"${upperMan?' dir="rtl"':''}>
-      <div class="bm-entry-head">${upperMan?`<div class="upper-entry-avatar">${selectedWorker?.photo?`<img src="${selectedWorker.photo}" alt="${esc(selectedWorker.name||'')}">`:`<span>${selectedWorker?esc(initials(selectedWorker.name||'')):'👤'}</span>`}</div><div class="upper-entry-title-wrap"><h3>${selectedWorker?esc(upperUrduName(selectedWorker.name||'')):'اپر مین منتخب کریں'}</h3><span>اپر مین &middot; پروڈکشن کی تفصیل</span></div>`:`<h3>Enter ${esc(categoryLabel)} Production Details</h3>${selectedWorker?`<span>Worker: <strong>${esc(selectedWorker.name||'')}</strong> • Created time automatic</span>`:'<span>Select '+esc(categoryLabel)+' above first</span>'}`}</div>
+      <div class="bm-entry-head">${upperMan?`<div class="upper-profile-top"><div class="upper-profile-identity"><div class="upper-entry-avatar">${selectedWorker?.photo?`<img src="${selectedWorker.photo}" alt="${esc(selectedWorker.name||'')}">`:`<span>${selectedWorker?esc(initials(selectedWorker.name||'')):'👤'}</span>`}</div><div class="upper-entry-title-wrap"><h3>${selectedWorker?esc(upperUrduName(selectedWorker.name||'')):'اپر مین منتخب کریں'}</h3><span class="upper-entry-phone" dir="ltr">${esc(upperSelPhone||'—')}</span><span class="upper-entry-role">اپر مین</span></div></div><div class="upper-profile-badges"><div class="upper-profile-badge"><span>باقی</span><strong><bdi dir="ltr">${esc(upperSelBaqiText)}</bdi></strong></div><div class="upper-profile-badge"><span>اضافی خرچہ</span><strong><bdi dir="ltr">${esc(upperSelExtraText)}</bdi></strong></div></div></div><div class="upper-profile-stats"><div class="upper-profile-stat upper-stat-items"><span>ٹوٹل آئٹمز</span><strong><bdi dir="ltr">${esc(upperSelItemsText)}</bdi></strong></div><div class="upper-profile-stat upper-stat-gross"><span>ٹوٹل رقم</span><strong><bdi dir="ltr">${esc(upperSelGrossText)}</bdi></strong></div><div class="upper-profile-stat upper-stat-kharcha"><span>ہفتہ وار خرچہ</span><strong><bdi dir="ltr">${esc(upperSelKharchaText)}</bdi></strong></div><div class="upper-profile-stat upper-stat-total${selectedWorker&&upperSelNet<0?' is-negative':''}"><span>باقی رقم</span><strong><bdi dir="ltr">${esc(upperSelNetText)}</bdi></strong></div></div>`:`<h3>Enter ${esc(categoryLabel)} Production Details</h3>${selectedWorker?`<span>Worker: <strong>${esc(selectedWorker.name||'')}</strong> • Created time automatic</span>`:'<span>Select '+esc(categoryLabel)+' above first</span>'}`}</div>
       <!-- Upper pending is displayed in the entry row. -->
       ${supplierProduction?supplierProductionEntryControls(selectedWorker):productionWorkerControls(selectedWorker,'upper')}
       <div id="upperDistributionRows" class="upper-compact-rows"${supplierProduction?' style="min-width:0;overflow:visible;"':''}>${articles.length||materials.length?`<div class="upper-distribution-row upper-one-row" data-upper-row${upperMan?' data-production-entry-cleanup="upper"':''}>
@@ -29314,7 +29335,7 @@ function pageBatamMansProduction(){
    <button type="button" class="btn ghost small bm-top-card" id="bmLatestCombinedProduction"><span>ہفتہ وار پروڈکشن</span></button>
    <button type="button" class="btn blue small bm-top-card" id="bmOpenProductionList"><span>آج کی پروڈکشن</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
    <button type="button" class="btn brass small bm-top-card" id="bmArticleComparison"><span>آرٹیکل موازنہ</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
-   <div class="bm-top-stat bm-total-gas-card" id="bmTotalGasCard"><span>کل گیس</span><strong><bdi dir="rtl">${esc(batamTotalGasText)}</bdi></strong></div>
+   <button type="button" class="bm-top-stat bm-total-gas-card" id="bmTotalGasCard"><span>کل گیس</span><strong><bdi dir="rtl">${esc(batamTotalGasText)}</bdi></strong></button>
    <div class="bm-top-stat bm-total-baqi-card" id="bmTotalBaqiCard"><span>کل باقی</span><strong><bdi dir="ltr">${esc(batamTotalBaqiText)}</bdi></strong></div>
    <button type="button" class="bm-top-stat" id="bmAllProduction" style="cursor:pointer;"><span>All Production</span></button>
  </div>
@@ -30520,6 +30541,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('bmAllProduction')?.addEventListener('click',()=>goto('batamMansAllProduction'));
   document.getElementById('bmWeeklySalaryKharchaCard')?.addEventListener('click',()=>openBfWeeklySalaryKharchaVoucher('batam'));
   document.getElementById('bmArticleComparison')?.addEventListener('click',()=>{window.__bfCmpMonth='all';window.__bfCmpWeek='';goto('batamMansArticleComparison');});
+  document.getElementById('bmTotalGasCard')?.addEventListener('click',openGasWeeklyTotalSummaryModal);
   document.getElementById('upperLatestCombinedProduction')?.addEventListener('click',()=>printUpperManAllProduction(true));
   document.getElementById('bmLatestCombinedProduction')?.addEventListener('click',()=>printBfAllProduction('batam',true));
   document.getElementById('fmLatestCombinedProduction')?.addEventListener('click',()=>printBfAllProduction('finished',true));
