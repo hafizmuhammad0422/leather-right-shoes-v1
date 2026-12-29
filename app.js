@@ -14052,7 +14052,7 @@ function dashboardLiveCardHtml(kind){
   press:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="3" rx="1" fill="#14233c"/><rect x="5" y="7" width="2.2" height="12" fill="#14233c"/><rect x="16.8" y="7" width="2.2" height="12" fill="#14233c"/><rect x="8.5" y="9" width="7" height="4.2" rx=".8" fill="#c99a42"/><rect x="4" y="17.5" width="16" height="2.5" rx="1" fill="#14233c"/></svg>'
  };
  if(kind==='workers'){
-  const activeWorkers=(workers||[]).filter(w=>!w.archived);
+  const activeWorkers=(workers||[]).filter(w=>w&&!w.archived&&!(typeof isSupplierWorkerCategory==='function'&&isSupplierWorkerCategory(w.category)));
   const totalBaqi=activeWorkers.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
   const totalExtra=activeWorkers.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'additionalAdvance'))||0),0);
   return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeWorkers.length))}</bdi></span><span class="dlc-title">کل ورکرز</span><span class="dlc-icon">${icons.workers}</span></div><div class="dlc-body dlc-workers-body"><div class="dlc-tile dlc-tile-rose"><span class="dlc-lbl">کل باقی</span><strong class="dlc-val dlc-c-red"><bdi dir="ltr">${esc(fmtNum(totalBaqi))}</bdi></strong><span class="dlc-words">${esc(shortWords(totalBaqi))}</span></div><div class="dlc-tile dlc-tile-amber"><span class="dlc-lbl">اضافی ایڈوانس</span><strong class="dlc-val dlc-c-amber"><bdi dir="ltr">${esc(fmtNum(totalExtra))}</bdi></strong><span class="dlc-words">${esc(shortWords(totalExtra))}</span></div></div>`;
@@ -14096,17 +14096,145 @@ function dashboardLiveCardHtml(kind){
  if(kind==='gas'){
   const allSups=(typeof getGasSuppliers==='function'?getGasSuppliers():[settings.gasSupplier].filter(Boolean)).filter(s=>s&&String(s.status||'Active').toLowerCase()!=='inactive');
   const sups=allSups.length?allSups:[getActiveGasSupplier()||settings.gasSupplier||{}];
-  let totalKg=0,totalPayable=0,missingRate=false;
-  sups.forEach(sup=>{
-   const data=gasCurrentWeekFillingData(now,gasVouchers,settings.gasExtraBalances||[],sup,settings.gasSupplierBills||[],false);
-   const fin=gasVoucherFinancialSummary(data);
-   totalKg+=Number(data.total)||0;
-   const wkPayable=fin&&fin.weekly!=null?Number(fin.weekly):(data.gasAmount!=null?(Number(data.gasAmount)+(Number(data.extraTotal)||0)):null);
-   if((Number(data.total)||0)>0&&wkPayable==null)missingRate=true;
-   else if(wkPayable!=null)totalPayable+=wkPayable;
+  const activeSupId=String(settings.gasSupplier?.activeSupplierId||settings.gasSupplier?.id||'');
+  const billAccounts=(settings.gasSupplier&&typeof settings.gasSupplier.billAccounts==='object'&&settings.gasSupplier.billAccounts)?settings.gasSupplier.billAccounts:{};
+  const billedExtrasMap=(settings.gasSupplier&&typeof settings.gasSupplier.billedExtraIdsBySupplier==='object'&&settings.gasSupplier.billedExtraIdsBySupplier)?settings.gasSupplier.billedExtraIdsBySupplier:{};
+  const savedBills=Array.isArray(settings.gasSupplierBills)?settings.gasSupplierBills:[];
+  const allPayments=Array.isArray(settings.gasPayments)?settings.gasPayments:[];
+  const allWeeks=Array.isArray(settings.gasSupplierWeeks)?settings.gasSupplierWeeks:[];
+  const allExtras=Array.isArray(settings.gasExtraBalances)?settings.gasExtraBalances:[];
+  const supUrduLabel=(sup,idx)=>{
+   const explicit=String(sup?.urduName||'').trim();
+   if(explicit)return explicit;
+   const raw=String(sup?.name||'').trim();
+   if(!raw)return idx>0?`گیس سپلائر ${idx+1}`:'گیس سپلائر';
+   if(typeof tfsWeeklyMaterialNameUrdu==='function'){
+    const u=String(tfsWeeklyMaterialNameUrdu(raw,true)||'').trim();
+    if(u)return u;
+   }
+   if(typeof weeklySalaryUrduName==='function'){
+    const u=String(weeklySalaryUrduName(raw)||'').trim();
+    if(u)return u;
+   }
+   return raw;
+  };
+  const summaries=sups.map((sup,idx)=>{
+   const supId=String(sup?.id||('gas_'+idx));
+   const isActiveSup=!sup?.id||(activeSupId&&String(sup.id)===activeSupId);
+   const account=(isActiveSup&&settings.gasSupplierBillAccount&&typeof settings.gasSupplierBillAccount==='object')
+    ?settings.gasSupplierBillAccount
+    :(sup?.id&&billAccounts[String(sup.id)]&&typeof billAccounts[String(sup.id)]==='object'?billAccounts[String(sup.id)]:null);
+   const billedExtraList=(isActiveSup&&Array.isArray(settings.gasSupplierBilledExtraBalanceIds))
+    ?settings.gasSupplierBilledExtraBalanceIds
+    :(sup?.id&&Array.isArray(billedExtrasMap[String(sup.id)])?billedExtrasMap[String(sup.id)]:[]);
+   const billedExtraIds=new Set(billedExtraList.map(String));
+   const owned=r=>gasRecordBelongsToSupplier(r,sup);
+   const supPrev=Math.round(((account&&Number.isFinite(Number(account.currentBalance))?Number(account.currentBalance):0)+Number.EPSILON)*100)/100;
+
+   const supBills=savedBills.filter(b=>owned(b)&&String(b.id)!==String(typeof gasReceivingBillCommitId!=='undefined'?gasReceivingBillCommitId:''));
+   const keeps=b=>!b.billingDeleted||b.billingDeleted.receivedPolicy!=='release';
+   const legacy=supBills.filter(b=>b.gasReceivingSourceVersion!==1&&keeps(b));
+   let checkpoint=null;
+   for(const bill of legacy){
+    const p=bill.gasBillReversal,a=(p?.afterState?.gasSupplierWeeks?.value||[]).filter(owned).at(-1),b=(p?.beforeState?.gasSupplierWeeks?.value||[]).filter(owned).at(-1),rel=Number(p?.beforeState?.gasSupplierBillAccount?.value?.billReleasedGasKg||0);
+    if(p?.version===1&&typeof p.activityFingerprint==='string'&&a&&b&&Number(a.openingKg)===0&&Number(a.newGasKg)===0&&Number(a.remainingKg)===0&&Number.isFinite(+new Date(bill.date))&&Number(bill.totalGasKg)===Number(b.remainingKg)+rel&&(!checkpoint||new Date(bill.date)>new Date(checkpoint.date)))checkpoint=bill;
+   }
+   const supWeeks=allWeeks.filter(owned);
+   const legacyUnverified=(legacy.length>0&&(!checkpoint||legacy.some(b=>new Date(b.date)>new Date(checkpoint.date))));
+   const closed=new Set();
+   let missingSourceIds=false;
+   for(const bill of supBills.filter(b=>b.gasReceivingSourceVersion===1&&keeps(b))){
+    if(!Array.isArray(bill.gasReceivingSourceIds)){missingSourceIds=true;break;}
+    bill.gasReceivingSourceIds.forEach(id=>closed.add(String(id)));
+   }
+
+   const rateBill=supBills.filter(bill=>!bill.billingDeleted&&new Date(bill.date)<=now&&Number(bill.totalGasKg)>0&&bill.pricePerKg!=null&&String(bill.pricePerKg).trim()!==''&&Number.isFinite(Number(bill.pricePerKg))&&Number(bill.pricePerKg)>=0).slice().sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+   const fallbackRate=rateBill?Number(rateBill.pricePerKg):null;
+
+   let supUnpaidKg=0,supGasAmount=0;
+   if(legacyUnverified||missingSourceIds){
+    supUnpaidKg=Math.max(0,Math.round(((Number(supWeeks.at(-1)?.remainingKg)||0)+Number.EPSILON)*100)/100);
+    if(supUnpaidKg>0){
+     if(fallbackRate==null)supGasAmount=null;
+     else supGasAmount=Math.round((supUnpaidKg*fallbackRate+Number.EPSILON)*100)/100;
+    }
+   }else{
+    const seen=new Set(),records=[];
+    for(const r of gasVouchers||[]){
+     if(!owned(r)||r.voided||r.deletedAt||r.deleted===true||r.status==='Deleted')continue;
+     const d=new Date(r.gasBalanceSnapshot?.capturedAt||r.date);
+     if(!Number.isFinite(+d)||d>now)continue;
+     if(checkpoint&&d<=new Date(checkpoint.date))continue;
+     if(!r.id||seen.has(String(r.id)))continue;
+     seen.add(String(r.id));
+     if(closed.has(String(r.id)))continue;
+     const qty=Number(r.qtyKg);
+     if(!Number.isFinite(qty)||qty<=0)continue;
+     records.push(r);
+    }
+    records.sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const kept=supBills.filter(keeps).filter(b=>Number.isFinite(+new Date(b.date))).slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const cutoff=kept[0]?new Date(kept[0].date):null;
+    let rawBillable=0;
+    const recordQtys=records.map(r=>{
+     const v=r.gasBalanceEffect?.newGasKgAdded??r.qtyKg,q=Number(v);
+     const safeQ=Number.isFinite(q)&&q>=0&&q<=Number(r.qtyKg)?q:Number(r.qtyKg);
+     rawBillable+=safeQ;
+     return {r,q:safeQ};
+    });
+    let paidKgTotal=0;
+    const paidWeeks=new Set();
+    for(const p of allPayments){
+     if(!owned(p)||p.status==='Deleted'||p.deletedAt||(cutoff&&new Date(p.date)<=cutoff))continue;
+     const amt=Number(p.amountKg),bef=Number(p.previousRemainingKg);
+     if(Number.isFinite(amt)&&amt>=0&&Number.isFinite(bef)&&bef>=0)paidKgTotal+=Math.min(amt,bef);
+     if(p.oldWeekId)paidWeeks.add(String(p.oldWeekId));
+    }
+    for(const w of supWeeks){
+     if(!w.closedAt||!w.paymentDate||(cutoff&&new Date(w.paymentDate)<=cutoff)||paidWeeks.has(String(w.weekId))||w.paidKg==null)continue;
+     const amt=Number(w.paidKg),avail=Number(w.openingKg)+Number(w.newGasKg);
+     if(Number.isFinite(amt)&&amt>=0&&Number.isFinite(avail)&&avail>=0)paidKgTotal+=Math.min(amt,avail);
+    }
+    supUnpaidKg=Math.max(0,Math.round(((rawBillable-paidKgTotal)+Number.EPSILON)*100)/100);
+    if(supUnpaidKg>0){
+     let toDeduct=Math.max(0,rawBillable-supUnpaidKg);
+     let cents=0,hasNullRate=false;
+     for(const item of recordQtys){
+      let remQ=item.q;
+      if(toDeduct>0){const used=Math.min(remQ,toDeduct);remQ-=used;toDeduct-=used;}
+      if(remQ<=0.000001)continue;
+      const snap=item.r.pricePerKg;
+      const rate=(snap!=null&&String(snap).trim()!==''&&Number.isFinite(Number(snap))&&Number(snap)>=0)?Number(snap):fallbackRate;
+      if(rate==null){hasNullRate=true;break;}
+      cents+=Math.round((remQ*rate+Number.EPSILON)*100);
+     }
+     supGasAmount=hasNullRate?null:cents/100;
+    }
+   }
+
+   const supUnbilledExtra=Math.max(0,Math.round(
+    allExtras
+     .filter(entry=>owned(entry)&&!entry.voided&&!entry.deletedAt&&entry.deleted!==true&&entry.status!=='Deleted'&&!billedExtraIds.has(String(entry.id)))
+     .reduce((sum,x)=>sum+(Number(x.amount)||0),0)*100
+   )/100);
+   const supMissingRate=supUnpaidKg>0&&supGasAmount==null;
+   const supTotal=supMissingRate?null:Math.round(((supPrev+(supGasAmount||0)+supUnbilledExtra)+Number.EPSILON)*100)/100;
+   const hasHistory=(gasVouchers||[]).some(r=>owned(r)&&!r.voided&&!r.deletedAt&&r.deleted!==true&&r.status!=='Deleted')||supBills.some(b=>!b.billingDeleted)||allExtras.some(e=>owned(e)&&!e.voided&&!e.deletedAt&&e.deleted!==true&&e.status!=='Deleted');
+   const hasData=supPrev!==0||supUnpaidKg>0||supUnbilledExtra>0||hasHistory;
+   return {supId,label:supUrduLabel(sup,idx),prev:supPrev,unpaidKg:supUnpaidKg,gasAmount:supGasAmount,extra:supUnbilledExtra,total:supTotal,missingRate:supMissingRate,hasData};
   });
-  const payableText=missingRate?'—':fmtNum(totalPayable);
-  return `<div class="dlc-gas-wrap"><div class="dlc-gas-cyl" aria-hidden="true"><svg viewBox="0 0 64 96"><path fill="#475569" d="M22 6h20a6 6 0 0 1 6 6v10h-5v-9a2 2 0 0 0-2-2H23a2 2 0 0 0-2 2v9h-5V12a6 6 0 0 1 6-6Z"/><rect x="27" y="13" width="10" height="8" rx="2" fill="#334155"/><rect x="10" y="21" width="44" height="64" rx="14" fill="#c82838"/><rect x="10" y="45" width="44" height="15" fill="#ffffff"/><rect x="16" y="84" width="32" height="6" rx="2" fill="#8f1d28"/></svg></div><div class="dlc-gas-info"><div class="dlc-gas-title">اس ہفتے کی گیس</div><div class="dlc-gas-kg"><strong class="dlc-gas-num"><bdi dir="ltr">${esc(fmtDec(totalKg))}</bdi></strong><span class="dlc-gas-unit">کلوگرام</span></div><div class="dlc-gas-pay"><span class="dlc-gas-pay-lbl">دینے والی رقم</span><strong class="dlc-gas-pay-val"><bdi dir="ltr">${esc(payableText)}</bdi></strong></div></div></div>`;
+  const withData=summaries.filter(x=>x.hasData);
+  const tabSups=summaries.length<=1?summaries:(withData.length>=1?withData:summaries);
+  const chosenId=typeof window!=='undefined'?String(window.__dashGasCardSupplierId||''):'';
+  const selected=tabSups.find(x=>x.supId===chosenId)||tabSups.find(x=>x.supId===activeSupId)||tabSups[0];
+  const prevText=fmtNum(selected.prev);
+  const newGasText=selected.missingRate?'—':fmtNum(selected.gasAmount||0);
+  const extraText=fmtNum(selected.extra);
+  const totalText=selected.missingRate?'—':fmtNum(selected.total||0);
+  const tabsHtml=tabSups.length>1
+   ?`<div class="dlc-gas-tabs" role="tablist" aria-label="گیس سپلائرز">${tabSups.map(item=>`<span role="tab" tabindex="0" class="dlc-gas-tab${item.supId===selected.supId?' is-active':''}" data-gas-card-tab="${esc(item.supId)}" aria-selected="${item.supId===selected.supId?'true':'false'}">${esc(item.label)}</span>`).join('')}</div>`
+   :`<div class="dlc-gas-tabs dlc-gas-tabs-single"><span class="dlc-gas-tab is-active">${esc(selected.label)}</span></div>`;
+  return `${tabsHtml}<div class="dlc-gas-body"><div class="dlc-gas-rows"><div class="dlc-gas-row"><span class="dlc-gas-lbl">پچھلی رقم</span><strong class="dlc-gas-val"><bdi dir="ltr">${esc(prevText)}</bdi></strong></div><div class="dlc-gas-row"><span class="dlc-gas-lbl">نئی رقم (<bdi dir="ltr">${esc(fmtDec(selected.unpaidKg))}</bdi> کلو)</span><strong class="dlc-gas-val"><bdi dir="ltr">${esc(newGasText)}</bdi></strong></div><div class="dlc-gas-row"><span class="dlc-gas-lbl">سامان خرچہ</span><strong class="dlc-gas-val"><bdi dir="ltr">${esc(extraText)}</bdi></strong></div><div class="dlc-gas-row dlc-gas-total-row"><span class="dlc-gas-lbl">ٹوٹل رقم</span><strong class="dlc-gas-val"><bdi dir="ltr">${esc(totalText)}</bdi></strong></div></div><div class="dlc-gas-cyl" aria-hidden="true"><svg viewBox="0 0 64 96"><path fill="#162447" d="M20 8h24a7 7 0 0 1 7 7v11h-6V16a3 3 0 0 0-3-3H22a3 3 0 0 0-3 3v10h-6V15a7 7 0 0 1 7-7Z"/><rect x="26" y="16" width="12" height="9" rx="2" fill="#162447"/><rect x="8" y="25" width="48" height="63" rx="15" fill="#d92044"/><rect x="8" y="47" width="48" height="17" fill="#ffffff"/></svg></div></div>`;
  }
  if(kind==='press'){
   const labor=tfsLaborWeeklyData(now);
@@ -31449,7 +31577,25 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     openBoxImageModal(key,label);
   }));
   document.querySelectorAll('[data-editmidbox]').forEach(el=>el.addEventListener('click', (e)=>{ e.stopPropagation(); openMiddleBoxModal(parseInt(el.dataset.editmidbox)); }));
-  document.querySelectorAll('[data-midbox]').forEach(el=>el.addEventListener('click', ()=>{
+  document.querySelectorAll('[data-dashboard-live-card="gas"]').forEach(card=>{
+    const switchGasTab=(e)=>{
+      const tab=e.target.closest('[data-gas-card-tab]');
+      if(!tab) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const nextId=tab.dataset.gasCardTab||'';
+      if(window.__dashGasCardSupplierId===nextId) return;
+      window.__dashGasCardSupplierId=nextId;
+      card.innerHTML=dashboardLiveCardHtml('gas');
+      if(e.type==='keydown'){
+        card.querySelector(`[data-gas-card-tab="${CSS.escape(nextId)}"]`)?.focus();
+      }
+    };
+    card.addEventListener('click', switchGasTab);
+    card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchGasTab(e); });
+  });
+  document.querySelectorAll('[data-midbox]').forEach(el=>el.addEventListener('click', (e)=>{
+    if(e.target.closest('[data-gas-card-tab]')) return;
     const i = parseInt(el.dataset.midbox);
     const mb = settings.dashboardMiddleBoxes[i];
     if(mb && mb.name){
@@ -31458,7 +31604,10 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     }
     else openMiddleBoxModal(i);
   }));
-  document.querySelectorAll('.stat[data-page]').forEach(el=>el.addEventListener('click', ()=> goto(el.dataset.page)));
+  document.querySelectorAll('.stat[data-page]').forEach(el=>el.addEventListener('click', (e)=>{
+    if(e.target.closest('[data-gas-card-tab]')) return;
+    goto(el.dataset.page);
+  }));
 
   // Materials
   document.getElementById('btnAddMaterial')?.addEventListener('click', ()=>openMaterialModal());

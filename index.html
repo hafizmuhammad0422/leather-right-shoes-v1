@@ -6018,22 +6018,110 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     text-overflow:ellipsis!important;
   }
 
-  /* Gas weekly card with red/white cylinder */
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-wrap{
+  /* Gas live card with switchable supplier tabs, 4 split rows, and red/white cylinder */
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs{
+    display:flex!important;
+    flex-direction:row!important;
+    align-items:stretch!important;
+    width:100%!important;
+    direction:rtl!important;
+    background:#eceef3!important;
+    border-bottom:1px solid #e2e8f0!important;
+    flex-shrink:0!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tab{
+    flex:1 1 0!important;
+    min-width:0!important;
+    padding:3px 6px!important;
+    font-size:10px!important;
+    font-weight:800!important;
+    line-height:1.55!important;
+    letter-spacing:0!important;
+    color:#1e293b!important;
+    background:#eceef3!important;
+    text-align:center!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    cursor:pointer!important;
+    user-select:none!important;
+    transition:background .12s ease,color .12s ease!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tab:hover:not(.is-active){
+    background:#e2e6ee!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tab.is-active{
+    background:#162447!important;
+    color:#ffffff!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs-single .dlc-gas-tab{
+    cursor:default!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-body{
     flex:1 1 auto!important;
     display:flex!important;
     flex-direction:row!important;
     align-items:center!important;
     justify-content:space-between!important;
-    gap:6px!important;
-    padding:7px 8px!important;
+    gap:7px!important;
+    padding:5px 8px 6px!important;
     direction:rtl!important;
     min-width:0!important;
   }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-rows{
+    flex:1 1 auto!important;
+    min-width:0!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:center!important;
+    gap:1px!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-row{
+    display:flex!important;
+    align-items:baseline!important;
+    justify-content:space-between!important;
+    gap:4px!important;
+    direction:rtl!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-lbl{
+    font-size:9.5px!important;
+    font-weight:700!important;
+    color:#0f172a!important;
+    line-height:1.45!important;
+    letter-spacing:0!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-val{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:11px!important;
+    font-weight:800!important;
+    color:#0f172a!important;
+    line-height:1.2!important;
+    font-variant-numeric:tabular-nums!important;
+    white-space:nowrap!important;
+    flex-shrink:0!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-total-row{
+    border-top:1.5px solid #0f172a!important;
+    margin-top:2px!important;
+    padding-top:2px!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-total-row .dlc-gas-lbl{
+    color:#8b182c!important;
+    font-weight:800!important;
+  }
+  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-total-row .dlc-gas-val{
+    color:#8b182c!important;
+    font-size:12px!important;
+    font-weight:900!important;
+  }
   #mainArea [data-dashboard-live-card="gas"] .dlc-gas-cyl{
-    width:38px!important;
-    height:58px!important;
-    min-width:34px!important;
+    width:30px!important;
+    height:48px!important;
+    min-width:28px!important;
     flex:0 0 auto!important;
     display:flex!important;
     align-items:center!important;
@@ -6043,72 +6131,6 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     width:100%!important;
     height:100%!important;
     display:block!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-info{
-    flex:1 1 auto!important;
-    min-width:0!important;
-    display:flex!important;
-    flex-direction:column!important;
-    align-items:stretch!important;
-    justify-content:center!important;
-    gap:4px!important;
-    text-align:center!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-title{
-    font-size:11px!important;
-    font-weight:700!important;
-    color:#334155!important;
-    line-height:1.65!important;
-    letter-spacing:0!important;
-    white-space:nowrap!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-kg{
-    display:inline-flex!important;
-    align-items:baseline!important;
-    justify-content:center!important;
-    gap:4px!important;
-    direction:rtl!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-num{
-    font-family:'Segoe UI',Arial,sans-serif!important;
-    font-size:18px!important;
-    font-weight:900!important;
-    color:#0f172a!important;
-    line-height:1.1!important;
-    font-variant-numeric:tabular-nums!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-unit{
-    font-size:10px!important;
-    font-weight:700!important;
-    color:#475569!important;
-    line-height:1.65!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-pay{
-    display:flex!important;
-    align-items:center!important;
-    justify-content:space-between!important;
-    gap:4px!important;
-    padding:3px 6px!important;
-    border-radius:7px!important;
-    background:#fdf2f4!important;
-    direction:rtl!important;
-    min-width:0!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-pay-lbl{
-    font-size:8.5px!important;
-    font-weight:700!important;
-    color:#64748b!important;
-    line-height:1.65!important;
-    white-space:nowrap!important;
-  }
-  #mainArea [data-dashboard-live-card="gas"] .dlc-gas-pay-val{
-    font-family:'Segoe UI',Arial,sans-serif!important;
-    font-size:11.5px!important;
-    font-weight:800!important;
-    color:#9f1239!important;
-    line-height:1.2!important;
-    font-variant-numeric:tabular-nums!important;
-    white-space:nowrap!important;
   }
 }
 </style>
