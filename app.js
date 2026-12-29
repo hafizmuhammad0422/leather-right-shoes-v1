@@ -31146,13 +31146,27 @@ function printFinishedMansHtml(html,title='Finished Mans Production'){
  w.document.close();applyVoucherBillTypography(w.document.body);w.focus();w.print();
 }
 function openFinishedVoucher(id,printNow=false,latestWeekly=false){openBfVoucherModal('finished',id,printNow,latestWeekly);}
+function refreshFinishedEntryUnits(){
+ bfRefreshEntryUnits('finished');
+ const primary=document.getElementById('fmArticle')?.closest('.bm-entry-row');
+ const rows=[primary,...document.querySelectorAll('#fmExtraItemRows .fm-extra-item-row')].filter(Boolean);
+ rows.forEach(row=>{
+  if(!row.closest('[data-finished-man-layout="true"]'))return;
+  const select=row.querySelector('#fmArticle,[data-fm-extra-article]'),input=row.querySelector('#fmReported,[data-fm-extra-qty]');
+  if(!select||!input)return;
+  const snapshot=bfUnitSnapshot('finished',select.value),label=input.parentElement.querySelector('label');
+  input.placeholder='0';
+  if(label)label.textContent=snapshot.unit==='SET'?'تعداد (سیٹ)':'تعداد (آئٹمز)';
+ });
+}
 function addFinishedDraftItem(){
  if(!finishedMansSelectedWorker){toast('Select Finished Man first.');return;}
  const host=document.getElementById('fmExtraItemRows');if(!host)return;
+ const finishedUrdu=!!host.closest('[data-finished-man-layout="true"]');
  const row=document.createElement('div');row.className='fm-extra-item-row';
- row.innerHTML=`<div class="bm-field"><label>Production Article</label><select data-fm-extra-article><option value="">Select Article</option>${(settings.finishedMansProductionArticles||[]).map(a=>`<option value="${esc(a.id)}">${esc(a.name||'')}</option>`).join('')}</select></div><div class="bm-field"><label>Quantity / ATOMS</label><input data-fm-extra-qty type="number" min="1" step="1" placeholder="ATOMS"><small data-bf-pairs>0 PAIR</small></div><div class="bm-entry-action"><label>&nbsp;</label><button type="button" class="btn red small" data-fm-extra-remove>✕ Remove</button></div>`;
+ row.innerHTML=`<div class="bm-field"><label>${finishedUrdu?'آرٹیکل':'Production Article'}</label><select data-fm-extra-article><option value="">${finishedUrdu?'آرٹیکل منتخب کریں':'Select Article'}</option>${(settings.finishedMansProductionArticles||[]).map(a=>`<option value="${esc(a.id)}">${esc(a.name||'')}</option>`).join('')}</select></div><div class="bm-field"><label>${finishedUrdu?'تعداد (آئٹمز)':'Quantity / ATOMS'}</label><input data-fm-extra-qty type="number" min="1" step="1" placeholder="${finishedUrdu?'0':'ATOMS'}"><small data-bf-pairs>0 PAIR</small></div><div class="bm-entry-action"><label>&nbsp;</label><button type="button" class="btn red small" data-fm-extra-remove aria-label="Remove">${finishedUrdu?'&times;':'✕ Remove'}</button></div>`;
  row.querySelector('[data-fm-extra-remove]')?.addEventListener('click',()=>row.remove());
- host.appendChild(row);queueMicrotask(()=>bfRefreshEntryUnits('finished'));
+ host.appendChild(row);queueMicrotask(()=>refreshFinishedEntryUnits());
 }
 function removeFinishedDraftItem(id){finishedMansDraftItems=finishedMansDraftItems.filter(i=>String(i.id)!==String(id));render();}
 
@@ -31505,14 +31519,14 @@ async function deleteFinishedPendingEntry(id){
  const rec=finishedPendingRecords().find(p=>String(p.id)===String(id));if(!rec)return;const d=Number.isFinite(Number(rec.delta))?Number(rec.delta):(Number(rec.qty)||0);if(!confirm(`Delete this Pending entry (${d>=0?'+':''}${d} Atoms)?\n\nOnly Pending balance will change.`))return;const before=JSON.stringify(settings),beforeAudit=JSON.stringify(auditLog);settings.finishedMansPendingRecords=settings.finishedMansPendingRecords.filter(p=>String(p.id)!==String(id));audit('Finished Pending Deleted',`${rec.workerName}: ${d} ATOMS`);if(!await saveCriticalCloudState('finish')){settings=JSON.parse(before);auditLog=JSON.parse(beforeAudit);await reconcileCloudAfterCriticalRollback();toast('Pending delete was NOT saved.');return;}closeModal();render();toast('Pending entry deleted');
 }
 function pageFinishedMansProduction(){
- normalizeFinishedMansState();queueMicrotask(()=>bfRefreshEntryUnits('finished'));
+ normalizeFinishedMansState();queueMicrotask(()=>refreshFinishedEntryUnits());
  const finishedWorkers=finishedMansProductionWorkers(),
  selected=finishedWorkers.find(w=>String(w.id)===String(finishedMansSelectedWorker))||null;
  if(!selected)finishedMansSelectedWorker=null;
  const workDates=bfWeeklyWorkDateRange();
  const prodArticles=settings.finishedMansProductionArticles||[];
  const todayKey=finishedLocalDateKey(new Date()),todayVouchers=finishedMansVouchers().filter(v=>!v.deletedAt&&(v.workDate||finishedLocalDateKey(v.createdAt||v.date))===todayKey);
- const completedWorkerIds=new Set(finishedMansVouchers().filter(v=>!v.deletedAt&&v.workDate===todayKey).map(v=>String(v.workerId)));
+ const completedWorkerIds=new Set(finishedMansVouchers().filter(v=>!v.deletedAt&&v.workDate===todayKey&&(v.items||[]).length>0).map(v=>String(v.workerId)));
  const completedWorkers=finishedWorkers.filter(w=>completedWorkerIds.has(String(w.id))).length;
  const pendingWorkers=finishedWorkers.length-completedWorkers;
  const todayKharcha=todayVouchers.reduce((s,v)=>s+(Number(v.expenseAmount)||0),0);
@@ -31520,41 +31534,127 @@ function pageFinishedMansProduction(){
  const backDisabled=navHistory.length?'':'disabled';
 
  const productionTotalBaqi=(finishedWorkers||[]).reduce((n,w)=>n+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
-  return `<div class="bm-compact-page">
- <h2 class="page-title bm-page-title">Finished Mans Production</h2>
+ const finishedCompletionPct=finishedWorkers.length?Math.round((completedWorkers/finishedWorkers.length)*100):0;
+ const finishedStatusFilter=['all','pending','done'].includes(window.__finishedManStatusFilter)?window.__finishedManStatusFilter:'all';
+ const finishedUrduName=name=>typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(name||''):String(name||'');
+ const fmtNum=v=>(Math.round((Number(v)||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2});
+ const fmtInt=v=>Math.round(Number(v)||0).toLocaleString('en-US');
 
- <div class="card bm-main-compact-row">
-   <button type="button" class="btn ghost small bm-top-card" id="btnBackPage" ${backDisabled}>← Back</button>
-   <button type="button" class="btn ghost small bm-top-card" id="btnBackDashboard">← Back to Dashboard</button>
-   <button type="button" class="btn brass small bm-top-card" id="fmOpenArticlesHub">👞 Production Articles</button>
-   <button type="button" class="btn brass small bm-top-card" id="fmOpenMaterialsHub">📦 Production Materials</button>
-   <button type="button" class="btn blue small bm-top-card" id="fmOpenProductionList">📋 Production List</button>
-   <button type="button" class="btn brass small bm-top-card" id="fmArticleComparison">📊 Article Comparison</button>
-   <button type="button" class="bm-top-stat" id="fmWeeklySalaryKharchaCard" style="cursor:pointer;"><span>Weekly Salary and Kharcha</span></button>
+ const gasWeekRange=getUpperWorkWeekRange(new Date());
+ const activeWeekGas=(typeof gasVouchers!=='undefined'&&Array.isArray(gasVouchers)?gasVouchers:[]).filter(gv=>{
+   if(!gv||gv.voided||gv.deletedAt||gv.deleted===true||gv.status==='Deleted')return false;
+   const d=new Date(gv.date||0);
+   return Number.isFinite(d.getTime())&&d>=gasWeekRange.start&&d<gasWeekRange.end&&d.getDay()!==5&&(Number(gv.qtyKg)||0)>0;
+ });
+ const finishedWorkerIds=new Set(finishedWorkers.map(w=>String(w.id)));
+ const finishedWorkerNames=new Set(finishedWorkers.map(w=>String(w.name||'').trim().toLowerCase()).filter(Boolean));
+ const finishedTotalGasKg=Math.round((activeWeekGas.filter(gv=>{
+   const gWid=String(gv.workerRecordId||'').trim();
+   if(gWid)return finishedWorkerIds.has(gWid);
+   return finishedWorkerNames.has(String(gv.workerName||'').trim().toLowerCase());
+ }).reduce((s,gv)=>s+(Number(gv.qtyKg)||0),0)+Number.EPSILON)*100)/100;
+ const finishedTotalGasText=finishedTotalGasKg>0?`${fmtNum(finishedTotalGasKg)} کلو`:'— کلو';
+ const finishedTotalBaqiText=fmtInt(productionTotalBaqi);
+
+ let selectedGasKg=0,selectedWeeklyItems=0,selectedWeeklyGross=0,selectedWeeklyKharcha=0,selectedWeeklyNet=0,selectedBaqi=0,selectedExtraKharcha=0;
+ if(selected){
+   const sWid=String(selected.id),sName=String(selected.name||'').trim().toLowerCase();
+   selectedGasKg=Math.round((activeWeekGas.filter(gv=>{
+     const gWid=String(gv.workerRecordId||'').trim();
+     if(gWid)return gWid===sWid;
+     return Boolean(sName&&String(gv.workerName||'').trim().toLowerCase()===sName);
+   }).reduce((s,gv)=>s+(Number(gv.qtyKg)||0),0)+Number.EPSILON)*100)/100;
+   const weekSum=finishedWorkerWeekSummary(selected.id);
+   const weekRows=(bfAllProductionData('finished').rows||[]).filter(r=>String(r.workerId)===sWid);
+   const grossEarned=weekRows.reduce((n,r)=>n+(Number(r.amount)||0),0);
+   selectedWeeklyItems=weekRows.reduce((n,r)=>n+(Number(r.qty)||0),0)||(Number(weekSum?.totalAtoms)||0);
+   selectedWeeklyGross=grossEarned;
+   selectedWeeklyKharcha=Number(weekSum?.kharcha)||0;
+   selectedWeeklyNet=grossEarned-selectedWeeklyKharcha;
+   selectedBaqi=Number(getWorkerSummaryAmount(selected,'baqi'))||0;
+   selectedExtraKharcha=Number(getWorkerSummaryAmount(selected,'additionalAdvance'))||0;
+ }
+ const selectedPhone=selected?String(selected.phone||selected.whatsapp||'').trim():'';
+ const selectedBaqiText=selected?fmtInt(selectedBaqi):'—';
+ const selectedExtraKharchaText=selected?fmtInt(selectedExtraKharcha):'—';
+ const selectedGasText=selected?fmtNum(selectedGasKg):'—';
+ const selectedItemsText=selected?fmtNum(selectedWeeklyItems):'—';
+ const selectedGrossText=selected?fmtNum(selectedWeeklyGross):'—';
+ const selectedKharchaText=selected?fmtNum(selectedWeeklyKharcha):'—';
+ const selectedNetText=selected?fmtNum(selectedWeeklyNet):'—';
+
+  return `<div class="bm-compact-page" data-finished-man-layout="true">
+ <button type="button" class="btn ghost small bm-top-card" id="btnBackPage" ${backDisabled}>واپس &larr;</button>
+ <button type="button" class="btn ghost small bm-top-card" id="btnBackDashboard">ڈیش بورڈ پر واپس</button>
+ <button type="button" class="btn ghost small bm-drawer-toggle-btn" id="finishedDrawerToggle" aria-label="Open menu" aria-expanded="false">☰</button>
+ <h2 class="page-title bm-page-title">فنش مین پروڈکشن</h2>
+
+ <div class="card bm-main-compact-row" data-finished-man-cards>
+   <button type="button" class="btn brass small bm-top-card" id="fmOpenArticlesHub"><span>آرٹیکلز</span></button>
+   <button type="button" class="btn brass small bm-top-card" id="fmOpenMaterialsHub"><span>مٹیریل</span></button>
+   <button type="button" class="bm-top-stat" id="fmWeeklySalaryKharchaCard" style="cursor:pointer;"><span>مزدوری اور خرچہ</span></button>
+   <button type="button" class="btn ghost small bm-top-card" id="fmLatestCombinedProduction"><span>ہفتہ وار پروڈکشن</span></button>
+   <button type="button" class="btn blue small bm-top-card" id="fmOpenProductionList"><span>آج کی پروڈکشن</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
+   <button type="button" class="btn brass small bm-top-card" id="fmArticleComparison"><span>آرٹیکل موازنہ</span><strong class="bm-card-chevron" aria-hidden="true">&#8249;</strong></button>
+   <button type="button" class="bm-top-stat bm-total-gas-card" id="fmTotalGasCard"><span>کل گیس</span><strong><bdi dir="rtl">${esc(finishedTotalGasText)}</bdi></strong></button>
+   <div class="bm-top-stat bm-total-baqi-card" id="fmTotalBaqiCard"><span>کل باقی</span><strong><bdi dir="ltr">${esc(finishedTotalBaqiText)}</bdi></strong></div>
    <button type="button" class="bm-top-stat" id="fmAllProduction" style="cursor:pointer;"><span>All Production</span></button>
  </div>
 
  <div class="card bm-worker-card">
    <div class="bm-worker-heading upper-worker-heading-v16"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><h3>Select Finished Man</h3><input id="finishedWorkerSearch" type="search" aria-label="Search Finished Man" placeholder="Search worker" autocomplete="off" style="width:130px;max-width:100%;padding:4px 6px;font-size:12px;"></div><div class="production-total-baqi-v18">Total BAQI: <strong>${workerMoneyDisplay(productionTotalBaqi)}</strong></div><span>Total Finished Mans: <strong>${finishedWorkers.length}</strong><small style="display:block;font-size:11px;color:var(--muted);">Completed: ${completedWorkers} &bull; Pending: ${pendingWorkers}</small></span></div>
-   <div class="bm-worker-grid" id="finishedWorkerCards">${finishedWorkers.length?sortCardsByUserOrder(finishedWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'finished',(a,b)=>Number(b.completed)-Number(a.completed)||a.originalIndex-b.originalIndex).map(({w,completed})=>{return `<button type="button" class="pick-box bm-worker-box ${String(finishedMansSelectedWorker)===String(w.id)?'selected':''}" data-finished-pickworker="${esc(w.id)}" style="position:relative;"><div class="entity-photo ${w.photo?'zoomable':''}" data-finished-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(w.name||'')}</div>${workerDefaultArticleCard(w,'finished')}${bfDefaultMaterialCard(w,'finished')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Finished/Bottom Man worker found.</div>'}</div>
+   <div class="bm-status-bar" data-finished-status-bar>
+     <div class="bm-status-pills" role="tablist" aria-label="Worker status filter">
+       <button type="button" class="bm-status-pill ${finishedStatusFilter==='all'?'active':''}" data-finished-status-filter="all">سب ${finishedWorkers.length}</button>
+       <button type="button" class="bm-status-pill ${finishedStatusFilter==='pending'?'active':''}" data-finished-status-filter="pending">پینڈنگ ${pendingWorkers}</button>
+       <button type="button" class="bm-status-pill ${finishedStatusFilter==='done'?'active':''}" data-finished-status-filter="done">مکمل ${completedWorkers}</button>
+     </div>
+     <div class="bm-progress-wrap">
+       <div class="bm-progress-track"><div class="bm-progress-fill" style="width:${finishedCompletionPct}%;"></div></div>
+       <span class="bm-progress-label">${finishedWorkers.length} میں سے ${completedWorkers} مکمل</span>
+     </div>
+   </div>
+   <div class="bm-worker-grid" id="finishedWorkerCards">${finishedWorkers.length?sortCardsByUserOrder(finishedWorkers.map((w,originalIndex)=>{const completed=completedWorkerIds.has(String(w.id));return{w,originalIndex,completed}}),c=>c.w.id,'finished',(a,b)=>a.originalIndex-b.originalIndex).map(({w,completed})=>{const statusHidden=(finishedStatusFilter==='done'&&!completed)||(finishedStatusFilter==='pending'&&completed);const displayWorkerName=finishedUrduName(w.name||'');return `<button type="button" class="pick-box bm-worker-box ${String(finishedMansSelectedWorker)===String(w.id)?'selected':''}${statusHidden?' fm-status-hidden':''}" data-finished-pickworker="${esc(w.id)}" data-finished-worker-name="${esc(String(w.name||''))}" data-finished-completed="${completed?'1':'0'}" title="${esc(w.name||'')}" style="position:relative;"><div class="entity-photo" data-finished-photo="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${initials(w.name||'')}</span>`}</div>${w.photo?`<span class="fm-photo-preview-btn" role="button" tabindex="0" data-finished-photo-preview="${esc(w.id)}" title="Preview photo" aria-label="Preview photo">&#128065;</span>`:''}${completed?`<span class="production-completed-tick" aria-label="Completed" title="Completed">&#10003;</span>`:''}<div class="bm-worker-name">${esc(displayWorkerName)}</div>${workerDefaultArticleCard(w,'finished')}${bfDefaultMaterialCard(w,'finished')}<div class="bm-worker-baqi">BAQI: ${workerMoneyDisplay(getWorkerSummaryAmount(w,'baqi'))}</div></button>`;}).join(''):'<div class="empty">No active Finished/Bottom Man worker found.</div>'}</div>
    ${selected?`<div class="bm-selected-line">Selected: <strong>${esc(selected.name||'')}</strong></div>`:''}
  </div>
 
- <div class="card bm-entry-card" onchange="bfRefreshEntryUnits('finished')" oninput="bfRefreshEntryUnits('finished')">
-   <div class="bm-entry-head"><h3 data-i18n=ui_Enter_20_Production_20_Details>Enter Production Details</h3>${selected?`<span>Worker: <strong>${esc(selected.name||'')}</strong> • Created time automatic</span>`:'<span>Select Finished Man above first</span>'}</div>
-   ${productionWorkerControls(selected,'finished')}
-   <div class="bm-entry-row bf-worker-entry-row" data-production-entry-cleanup="finished">
-     <div class="bm-field"><label data-i18n=ui_Work_20_Date>Work Date</label><input id="fmWorkDate" type="date" value="${workDates.today}" min="${workDates.min}" max="${workDates.today}"></div>
-     <div class="bm-field bm-article-field"><label>Production Article</label><select id="fmArticle"><option value="">Select Article</option>${prodArticles.map(a=>`<option value="${esc(a.id)}" ${String(productionArticleChoice(selected,'finished')?.id||'')===String(a.id)?'selected':''}>${esc(a.name||'')}</option>`).join('')}</select></div>
-     <div class="bm-field bm-qty-field"><label>Quantity / ATOMS</label><input id="fmReported" type="number" min="1" step="1" placeholder="ATOMS"><small data-bf-pairs>0 PAIR</small></div>
-     <div class="bm-field bm-expense-field"><label>Kharcha / Expense</label><input id="fmExpenseAmount" type="number" min="0" step="0.01" placeholder="Rs. 0"></div>
-     <div class="bm-field production-latest-field"><label data-i18n=ui_Latest_20_Production>Latest Production</label><button type="button" class="btn ghost" id="fmLatestCombinedProduction" data-i18n=ui_Latest_20_Production>Latest Production</button></div>
-     <div class="bm-entry-action"><label>&nbsp;</label><button class="btn ghost" id="fmAddDraft">+ Add Item</button></div>
-     <div class="bm-entry-action"><label>&nbsp;</label><button class="btn brass" id="fmCreateVoucher" ${selected?'':'disabled'}>🧾 Create Voucher</button></div>
+ <div class="card bm-entry-card" dir="rtl" onchange="refreshFinishedEntryUnits()" oninput="refreshFinishedEntryUnits()">
+   <div class="bm-entry-head">
+     <div class="bm-profile-top">
+       <div class="bm-profile-identity">
+         <div class="bm-entry-avatar">${selected?.photo?`<img src="${selected.photo}" alt="${esc(selected.name||'')}">`:`<span>${selected?esc(initials(selected.name||'')):'👤'}</span>`}</div>
+         <div class="bm-entry-title-wrap">
+           <h3>${selected?esc(finishedUrduName(selected.name||'')):'فنش مین منتخب کریں'}</h3>
+           <span class="bm-entry-phone" dir="ltr">${esc(selectedPhone||'—')}</span>
+           <span class="bm-entry-role">فنش مین</span>
+         </div>
+       </div>
+       <div class="bm-profile-badges">
+         <div class="bm-profile-badge"><span>باقی</span><strong><bdi dir="ltr">${esc(selectedBaqiText)}</bdi></strong></div>
+         <div class="bm-profile-badge"><span>اضافی خرچہ</span><strong><bdi dir="ltr">${esc(selectedExtraKharchaText)}</bdi></strong></div>
+       </div>
+     </div>
+     <div class="bm-profile-stats">
+       <div class="bm-profile-stat bm-stat-gas"><span>گیس (کلو)</span><strong><bdi dir="ltr">${esc(selectedGasText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-items"><span>ٹوٹل آئٹمز</span><strong><bdi dir="ltr">${esc(selectedItemsText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-gross"><span>ٹوٹل رقم</span><strong><bdi dir="ltr">${esc(selectedGrossText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-kharcha"><span>ہفتہ وار خرچہ</span><strong><bdi dir="ltr">${esc(selectedKharchaText)}</bdi></strong></div>
+       <div class="bm-profile-stat bm-stat-total${selected&&selectedWeeklyNet<0?' is-negative':''}"><span>باقی رقم</span><strong><bdi dir="ltr">${esc(selectedNetText)}</bdi></strong></div>
+     </div>
    </div>
-   <div id="fmExtraItemRows" class="bm-extra-item-rows"></div>
-
-   ${finishedMansDraftItems.length?`<div class="bm-added-items">${finishedMansDraftItems.map((i,n)=>`<div class="bm-added-item"><span>${n+1}. <strong>${esc(finishedMansArticleName(i.articleId))}</strong></span><span>${bfQuantityText(i.reportedQty,i.unit?i:bfUnitSnapshot('finished',i.articleId))}</span><button class="btn red small" data-fm-remove-draft="${esc(i.id)}">✕</button></div>`).join('')}</div>`:''}
+   ${productionWorkerControls(selected,'finished')}
+   <div class="bm-entry-body">
+     <div class="bm-entry-row bf-worker-entry-row" data-production-entry-cleanup="finished">
+       <div class="bm-field bm-date-field"><label>تاریخ منتخب کریں</label><input id="fmWorkDate" type="date" value="${workDates.today}" min="${workDates.min}" max="${workDates.today}"></div>
+       <div class="bm-field bm-article-field"><label>آرٹیکل</label><select id="fmArticle"><option value="">آرٹیکل منتخب کریں</option>${prodArticles.map(a=>`<option value="${esc(a.id)}" ${String(productionArticleChoice(selected,'finished')?.id||'')===String(a.id)?'selected':''}>${esc(a.name||'')}</option>`).join('')}</select></div>
+       <div class="bm-field bm-qty-field"><label>تعداد (آئٹمز)</label><input id="fmReported" type="number" min="1" step="1" placeholder="0"><small data-bf-pairs>0 PAIR</small></div>
+       <div class="bm-field bm-expense-field"><label>ہفتہ وار خرچہ</label><input id="fmExpenseAmount" type="number" min="0" step="0.01" placeholder="روپے"></div>
+       <div class="bm-entry-action bm-add-action"><label>&nbsp;</label><button type="button" class="btn ghost" id="fmAddDraft">+ آرٹیکل شامل کریں</button></div>
+       <div class="bm-entry-action bm-create-action"><label>&nbsp;</label><button type="button" class="btn brass" id="fmCreateVoucher" ${selected?'':'disabled'}>واؤچر بنائیں</button></div>
+     </div>
+     <div id="fmExtraItemRows" class="bm-extra-item-rows"></div>
+     ${finishedMansDraftItems.length?`<div class="bm-added-items">${finishedMansDraftItems.map((i,n)=>`<div class="bm-added-item"><span>${n+1}. <strong>${esc(finishedMansArticleName(i.articleId))}</strong></span><span>${bfQuantityText(i.reportedQty,i.unit?i:bfUnitSnapshot('finished',i.articleId))}</span><button type="button" class="btn red small" data-fm-remove-draft="${esc(i.id)}">✕</button></div>`).join('')}</div>`:''}
+   </div>
  </div>
  </div>`;
 }
@@ -31691,7 +31791,7 @@ function openCurrentWeekBfWorkerCardVoucher(module,workerId){
 function bindCurrentWeekWorkerVoucherDoubleClick(){
  if(document.__currentWeekWorkerVoucherDoubleClickBound)return;document.__currentWeekWorkerVoucherDoubleClickBound=true;let previous=null;
  document.addEventListener('click',event=>{
-  if(event.target?.closest?.('[data-upper-photo-preview],[data-batam-photo-preview]')){previous=null;return;}
+  if(event.target?.closest?.('[data-upper-photo-preview],[data-batam-photo-preview],[data-finished-photo-preview]')){previous=null;return;}
   if(!event.detail||isModuleCardDragSuppressed(event)){previous=null;return;}const card=event.target?.closest?.('[data-upper-pickworker],[data-batam-pickworker],[data-finished-pickworker]');if(!card){previous=null;return;}
   let module='',workerId='';if(card.hasAttribute('data-upper-pickworker')){if(shoesPressManRoute(currentPage)){module='press';workerId=card.dataset.upperPickworker;}else if(homeLaserAndStitchManRoute(currentPage)||shoesLaserManRoute(currentPage)||shoesLabelManRoute(currentPage)||shoesLaminationShopsRoute(currentPage)||workerCategoryCompareKey(workerProductionRoute(currentPage)?.category||upperProductionCategory)!=='upper mans'){previous=null;return;}else{module='upper';workerId=card.dataset.upperPickworker;}}else if(card.hasAttribute('data-batam-pickworker')){module='batam';workerId=card.dataset.batamPickworker;}else{module='finished';workerId=card.dataset.finishedPickworker;}
   const now=Date.now(),isDouble=previous&&previous.module===module&&previous.workerId===String(workerId)&&now-previous.time<=650;
@@ -31979,6 +32079,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('fmAllProduction')?.addEventListener('click',()=>goto('finishedMansAllProduction'));
   document.getElementById('fmWeeklySalaryKharchaCard')?.addEventListener('click',()=>openBfWeeklySalaryKharchaVoucher('finished'));
   document.getElementById('fmArticleComparison')?.addEventListener('click',()=>{window.__bfCmpMonth='all';window.__bfCmpWeek='';goto('finishedMansArticleComparison');});
+  document.getElementById('fmTotalGasCard')?.addEventListener('click',openGasWeeklyTotalSummaryModal);
   document.querySelectorAll('[data-bf-cmp-back]').forEach(button=>button.addEventListener('click',()=>goto(button.dataset.bfCmpBack==='batam'?'batamMansProduction':'finishedMansProduction')));
   if(currentPage==='batamMansArticleComparison'||currentPage==='finishedMansArticleComparison')bindBfArticleComparisonHandlers(currentPage==='batamMansArticleComparison'?'batam':'finished');
   document.querySelectorAll('[data-bf-all-back]').forEach(button=>button.addEventListener('click',()=>goto(button.dataset.bfAllBack==='batam'?'batamMansProduction':'finishedMansProduction')));
@@ -32076,10 +32177,25 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('fmPendingSearch')?.addEventListener('input',e=>{finishedPendingSearch=e.target.value||'';renderFinishedPendingPageList();});
   if(currentPage==='finishedMansPending')renderFinishedPendingPageList();
   document.querySelectorAll('[data-finished-pickworker]').forEach(card=>card.addEventListener('click',e=>{
-    if(isModuleCardDragSuppressed(e))return;
-    const photo=e.target.closest('[data-finished-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.finishedPickworker));
+    if(isModuleCardDragSuppressed(e)||e.target.closest('[data-finished-photo-preview]'))return;
+    const photo=e.target.closest('[data-finished-photo]'),worker=(workers||[]).find(w=>String(w.id)===String(card.dataset.finishedPickworker)),inFinishedLayout=!!card.closest('[data-finished-man-layout="true"]');
     finishedMansSelectedWorker=card.dataset.finishedPickworker;productionArticleChoices.delete(productionArticleChoiceKey({id:finishedMansSelectedWorker},'finished'));productionDefaultSelections.delete(productionArticleChoiceKey({id:finishedMansSelectedWorker},'finished'));render();
-    if(photo&&worker?.photo)openImageLightbox(worker.photo);
+    if(!inFinishedLayout&&photo&&worker?.photo)openImageLightbox(worker.photo);
+  }));
+  document.querySelectorAll('[data-finished-photo-preview]').forEach(btn=>{
+    const openPreview=e=>{e.stopPropagation();e.preventDefault();const w=(workers||[]).find(x=>String(x.id)===String(btn.dataset.finishedPhotoPreview));if(w?.photo)openImageLightbox(w.photo);};
+    btn.addEventListener('pointerdown',e=>e.stopPropagation());
+    btn.addEventListener('click',openPreview);
+    btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')openPreview(e);});
+  });
+  document.querySelectorAll('[data-finished-status-filter]').forEach(btn=>btn.addEventListener('click',()=>{
+    const mode=btn.dataset.finishedStatusFilter||'all';
+    window.__finishedManStatusFilter=mode;
+    document.querySelectorAll('[data-finished-status-filter]').forEach(b=>b.classList.toggle('active',b.dataset.finishedStatusFilter===mode));
+    document.querySelectorAll('#finishedWorkerCards [data-finished-pickworker][data-finished-completed]').forEach(card=>{
+      const done=card.dataset.finishedCompleted==='1';
+      card.classList.toggle('fm-status-hidden',(mode==='done'&&!done)||(mode==='pending'&&done));
+    });
   }));
   bindModuleCardDragDrop(document.getElementById('finishedWorkerCards'),'[data-finished-pickworker]',el=>el.dataset.finishedPickworker,'finished',()=>render());
   bindProductionWorkerSearch('finished');
