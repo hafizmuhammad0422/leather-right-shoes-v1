@@ -14257,10 +14257,9 @@ function dashboardLiveCardHtml(kind){
    return isShabbirName(w?.name||r.workerName);
   };
   const {start,end}=getUpperWorkWeekRange(now);
-  const through=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
   const activeRec=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
   const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
-  const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d<through&&d.getDay()!==5;};
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d.getDay()!==5;};
   const unitUrdu=u=>{
    const mapped=typeof tfsWeeklyMaterialUnitUrdu==='function'?tfsWeeklyMaterialUnitUrdu(u):String(u||'آئٹم');
    return mapped==='آئٹم'?'آئٹمز':mapped;
@@ -14312,42 +14311,17 @@ function dashboardLiveCardHtml(kind){
   const headerUnitParts=[...weekUnitTotals.entries()].filter(([,q])=>q>0).sort((a,b)=>unitOrder(a[0])-unitOrder(b[0])).map(([u,q])=>`<bdi dir="ltr">${esc(fmtDec(q))}</bdi> ${esc(u)}`);
   const headerTotalHtml=headerUnitParts.length?headerUnitParts.join(' '):'<bdi dir="ltr">0</bdi> آئٹمز';
 
-  const billing=lblSettings.supplierProductionBilling||{},accounts=billing.accounts||{},bills=Array.isArray(billing.bills)?billing.bills:[];
+  const billing=lblSettings.supplierProductionBilling||{},accounts=billing.accounts||{};
   const matchedIds=shabbirIds.size?[...shabbirIds]:[...new Set(allDist.map(r=>String(r.workerId)).filter(Boolean))];
   let prevAmount=0;
-  matchedIds.forEach(wid=>{const acc=accounts[String(wid)];if(acc)prevAmount+=Number(acc.currentBalance??acc.openingAmount??0)||0;});
+  matchedIds.forEach(wid=>{const acc=accounts[String(wid)];if(acc)prevAmount+=Number(acc.openingAmount??acc.currentBalance??0)||0;});
   prevAmount=Math.round((prevAmount+Number.EPSILON)*100)/100;
 
-  const closedIds=new Set(),releasedIds=new Set(),legacyCutoff=new Map();
-  matchedIds.forEach(wid=>{
-   const hist=bills.filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(wid));
-   hist.forEach(b=>{
-    if(Array.isArray(b.sourceRecordIds))b.sourceRecordIds.forEach(id=>closedIds.add(String(id)));
-    else{const t=new Date(b.createdAt||b.date).getTime();if(Number.isFinite(t))legacyCutoff.set(String(wid),Math.max(legacyCutoff.get(String(wid))??-Infinity,t));}
-   });
-   billAccountReleasedIds(bills,wid,'supplierId').forEach(id=>releasedIds.add(String(id)));
-  });
   let newAmountCents=0;
-  const seenUnbilled=new Set();
-  allDist.forEach(r=>{
-   const rid=String(r.id||'');
-   if(rid&&seenUnbilled.has(rid))return;
-   if(rid)seenUnbilled.add(rid);
-   if(rid&&closedIds.has(rid))return;
-   const wid=String(r.workerId||''),cut=legacyCutoff.get(wid);
-   if(cut!==undefined&&!(rid&&releasedIds.has(rid))){
-    const ts=new Date(r.createdAt||r.date).getTime(),rTs=Number.isFinite(ts)?ts:recDate(r).getTime();
-    if(rTs<=cut)return;
-   }
+  weekRecs.forEach(r=>{
    (r.lines||[]).forEach(l=>{
-    const d=upperLineDisplay(l),qty=Number(d.received)||0;
-    if(qty<=0)return;
-    const artObj=lblArticles.find(a=>String(a.id)===String(l.articleId));
-    const savedRate=(l.laminationUnit===true||l.unit==='ATOMS'||l.unit==='SET')?l.rateSnapshot:l.rate;
-    const rate=(artObj&&artObj.rate!=null&&String(artObj.rate).trim()!==''&&Number.isFinite(Number(artObj.rate)))
-     ?Number(artObj.rate)
-     :(savedRate!=null&&String(savedRate).trim()!==''&&Number.isFinite(Number(savedRate))?Number(d.rate):0);
-    if(rate>=0)newAmountCents+=Math.round((qty*rate+Number.EPSILON)*100);
+    const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
+    if(qty>0&&rate>0)newAmountCents+=Math.round((qty*rate+Number.EPSILON)*100);
    });
   });
   const newAmount=newAmountCents/100;
