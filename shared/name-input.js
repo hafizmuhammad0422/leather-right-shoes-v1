@@ -1,8 +1,8 @@
 /* Optional Unicode name entry. No stored names or language preferences are rewritten. */
 (() => {
   'use strict';
-  const ids = new Set(['slroleWorkerName','supplierProfileName','upperArticleName','wName',
-    'rollStockEntrySupplier','rollStockEntryMaterial','rollStockName','hlm-worker-name',
+  const ids = new Set(['upperArticleName',
+    'rollStockEntrySupplier','rollStockEntryMaterial','rollStockName',
     'hlm-article-name','wfm_sssName','wfm_sspName','fmk_sssName','fmk_sspName','pressMeterMaterialName','upperMaterialName',
     'mName','aName','sbsName','sbpName','lmProfileName','sssName','sspName','gsName','gsOwner',
     'bmpaName','bmpmName','fmpaName','fmpmName','mb20ProductName','mb20ShopName','mb20OwnerName','fsGlobalArticleName','fs_sssName','fs_sspName','fsManualName','fsDeliveryShopName','fsDeliveryAddaName']);

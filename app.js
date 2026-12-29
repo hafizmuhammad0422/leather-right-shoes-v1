@@ -18341,6 +18341,286 @@ async function shareHistoryOnWhatsApp(materialId){
 }
 
 let workerSearchQuery = '';
+let workersActiveTab = 'workers';
+
+const WORKER_CORE_CATEGORY_SPECS = [
+  { bucket:'upper', canonical:'UPPER MANS', label:'اپر مین', test:k=>/^upper(?: mans?)?$/.test(k) },
+  { bucket:'batam', canonical:'BATAM MANS', label:'باٹم مین', test:k=>/^(?:batam|battam|bottom)(?: mans?)?$/.test(k) },
+  { bucket:'finish', canonical:'FINISHED MANS', label:'فنش مین', test:k=>/^(?:finished|finish)(?: mans?)?$|^finishing$/.test(k) },
+  { bucket:'designer', canonical:'Designer', label:'ڈیزائنر مین', test:k=>/^designers?(?: mans?)?$/.test(k) },
+  { bucket:'press', canonical:'Shoes Press Man', label:'شوز پریس مین', test:k=>/^(?:shoes )?press(?: mans?)?$/.test(k) },
+  { bucket:'laser', canonical:'Shoes Laser Man', label:'شوز لیزر مین', test:k=>/^(?:shoes )?laser(?: mans?)?$/.test(k) }
+];
+function workerCoreCategoryBucket(value){
+  const key = workerCategoryCompareKey(value);
+  if(!key) return null;
+  const hit = WORKER_CORE_CATEGORY_SPECS.find(spec=>spec.test(key));
+  return hit ? hit.bucket : null;
+}
+function workerIsExtraCategoryKey(value){
+  const key = workerCategoryCompareKey(value);
+  return !key || /^(?:extra|izafi)\s*workers?$|^اضافی ورکرز$/i.test(key);
+}
+function workerArchivedCategoryEntries(){
+  const raw = Array.isArray(settings.archivedWorkerCategories) ? settings.archivedWorkerCategories : [];
+  return raw.map(item=>{
+    if(typeof item==='string') return { name:item.trim(), archivedAt:'', workerIds:null };
+    if(item && typeof item==='object' && typeof item.name==='string' && item.name.trim()){
+      return { name:item.name.trim(), archivedAt:String(item.archivedAt||''), workerIds:Array.isArray(item.workerIds)?item.workerIds.map(String):null };
+    }
+    return null;
+  }).filter(x=>x && x.name);
+}
+function isArchivedWorkerCategory(name){
+  const key = workerCategoryCompareKey(name);
+  if(!key) return false;
+  return workerArchivedCategoryEntries().some(e=>workerCategoryCompareKey(e.name)===key);
+}
+function isSupplierWorkerCategory(name){
+  const key = workerCategoryCompareKey(name);
+  if(!key) return false;
+  const list = Array.isArray(settings.supplierWorkerCategories) ? settings.supplierWorkerCategories : [];
+  const bucket = workerCoreCategoryBucket(name);
+  return list.some(item=>{
+    const ik = workerCategoryCompareKey(item);
+    return ik===key || (bucket && workerCoreCategoryBucket(item)===bucket);
+  });
+}
+function workerMatchesCategoryFilter(worker, filterValue){
+  if(!filterValue) return true;
+  if(filterValue==='__extra__') return workerIsExtraCategoryKey(worker?.category);
+  const filterBucket = workerCoreCategoryBucket(filterValue);
+  if(filterBucket) return workerCoreCategoryBucket(worker?.category) === filterBucket;
+  return workerCategoryCompareKey(worker?.category) === workerCategoryCompareKey(filterValue);
+}
+function workerUrduCategoryLabel(cat){
+  const raw = String(cat||'').trim();
+  if(!raw) return '—';
+  const key = workerCategoryCompareKey(raw);
+  const labels = settings && typeof settings.workerCategoryLabels==='object' && !Array.isArray(settings.workerCategoryLabels) ? settings.workerCategoryLabels : null;
+  if(labels){
+    if(typeof labels[key]==='string' && labels[key].trim()) return labels[key].trim();
+    const bucket = workerCoreCategoryBucket(raw);
+    if(bucket){
+      const spec = WORKER_CORE_CATEGORY_SPECS.find(s=>s.bucket===bucket);
+      const canonKey = spec ? workerCategoryCompareKey(spec.canonical) : '';
+      if(canonKey && typeof labels[canonKey]==='string' && labels[canonKey].trim()) return labels[canonKey].trim();
+      for(const [lk, lv] of Object.entries(labels)){
+        if(typeof lv==='string' && lv.trim() && workerCoreCategoryBucket(lk)===bucket) return lv.trim();
+      }
+    }
+  }
+  const map = {
+    'upper mans':'اپر مین','upper man':'اپر مین','upper':'اپر مین',
+    'batam mans':'باٹم مین','batam man':'باٹم مین','battam mans':'باٹم مین','battam man':'باٹم مین','bottom mans':'باٹم مین','bottom man':'باٹم مین','batam':'باٹم مین',
+    'finished mans':'فنش مین','finished man':'فنش مین','finish mans':'فنش مین','finish man':'فنش مین','finishing':'فنش مین','finished':'فنش مین','finish':'فنش مین',
+    'designer':'ڈیزائنر مین','designers':'ڈیزائنر مین','designer man':'ڈیزائنر مین','designer mans':'ڈیزائنر مین',
+    'shoes press man':'شوز پریس مین','shoes press mans':'شوز پریس مین','press man':'شوز پریس مین','press mans':'شوز پریس مین',
+    'shoes laser man':'شوز لیزر مین','shoes laser mans':'شوز لیزر مین','laser man':'شوز لیزر مین','laser mans':'شوز لیزر مین',
+    'extra workers':'اضافی ورکرز','izafi workers':'اضافی ورکرز','اضافی ورکرز':'اضافی ورکرز',
+    'shoes label man':'لیبل مین','label man':'لیبل مین','label mans':'لیبل مین',
+    'shoes lamination shops':'لیمینیشن','shoe lamination':'لیمینیشن','shoes laminations':'لیمینیشن',
+    'home laser and stitch man':'ہوم لیزر اور سلائی مین',
+    'shoes, magzi dori & batawa suppliers':'مغزی ڈوری و بتاوا',
+    'stitch man':'سٹیچ مین','stitch mans':'سٹیچ مین',
+    'all rounder':'آل راؤنڈر','helper':'ہیلپر','packing':'پیکنگ','cutting':'کٹنگ','cutter':'کٹر'
+  };
+  if(map[key]) return map[key];
+  return typeof weeklySalaryUrduName==='function' ? weeklySalaryUrduName(raw) : raw;
+}
+function workerFoldUrduPhonetic(text){
+  return String(text||'')
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200C\u200D]/g,'')
+    .replace(/[آأإٱعء]/g,'ا')
+    .replace(/[ٹط]/g,'ت')
+    .replace(/ڈ/g,'د')
+    .replace(/[صث]/g,'س')
+    .replace(/[ذضظ]/g,'ز')
+    .replace(/[حھہۃة]/g,'ہ')
+    .replace(/ق/g,'ک')
+    .replace(/[ئىے]/g,'ی')
+    .replace(/ؤ/g,'و')
+    .replace(/ں/g,'ن')
+    .replace(/ڑ/g,'ر')
+    .replace(/(.)\1+/g,'$1');
+}
+function workerUrduWordSkeleton(urduWord){
+  const f = workerFoldUrduPhonetic(urduWord).replace(/[^\u0600-\u06FF0-9]/g,'');
+  if(!f) return '';
+  const chars = Array.from(f);
+  const head = chars[0];
+  const tail = chars.slice(1).filter(c=>c!=='ا' && c!=='و' && c!=='ی');
+  return (head + tail.join('')).replace(/(.)\1+/g,'$1');
+}
+function workerRomanWordSkeleton(romanWord, phAsPe=false){
+  const w = String(romanWord||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!w) return '';
+  if(/^\d+$/.test(w)) return w;
+  const digs = { sh:'ش', ch:'چ', kh:'خ', gh:'غ', zh:'ژ', ph:phAsPe?'پہ':'ف', th:'تہ', dh:'دہ', bh:'بہ', ck:'ک', ng:'نگ', qu:'ک' };
+  const sing = { b:'ب', c:'ک', d:'د', f:'ف', g:'گ', h:'ہ', j:'ج', k:'ک', l:'ل', m:'م', n:'ن', p:'پ', q:'ک', r:'ر', s:'س', t:'ت', v:'و', w:'و', x:'کس', y:'ی', z:'ز' };
+  let out = '', i = 0;
+  while(i < w.length){
+    if(/[0-9]/.test(w[i])){ out += w[i]; i++; continue; }
+    const two = w.slice(i, i+2);
+    if(digs[two]){ out += digs[two]; i += 2; continue; }
+    const ch = w[i];
+    if(i===0 && 'aeiou'.includes(ch)){ out += 'ا'; i++; continue; }
+    if('aeiou'.includes(ch)){ i++; continue; }
+    if(ch==='c' && /^[eiy]/.test(w[i+1]||'')){ out += 'س'; i++; continue; }
+    if(ch==='y' && i>0){ i++; continue; }
+    out += sing[ch] || '';
+    i++;
+  }
+  return out.replace(/(.)\1+/g,'$1');
+}
+function workerMatchesSearchQuery(w, rawQuery){
+  const q = String(rawQuery||'').trim().toLowerCase();
+  if(!q) return true;
+  if(!w) return false;
+  const urduName = typeof weeklySalaryUrduName==='function' ? weeklySalaryUrduName(w.name||'') : String(w.name||'');
+  const urduCat = w.category ? workerUrduCategoryLabel(w.category) : '';
+  const custom = Object.values(w.customFields||{}).join(' ');
+  const rawParts = [w.name, urduName, w.category, urduCat, w.phone, w.whatsapp, w.factoryBranch, w.branch, custom].filter(Boolean);
+  const directHay = rawParts.join(' ').toLowerCase();
+  if(directHay.includes(q)) return true;
+
+  const foldedHay = workerFoldUrduPhonetic(directHay);
+  const urduWords = foldedHay.split(/[^a-z0-9\u0600-\u06FF]+/).filter(Boolean);
+  const haySkeletons = urduWords.map(word=>/[\u0600-\u06FF]/.test(word) ? workerUrduWordSkeleton(word) : workerRomanWordSkeleton(word)).filter(Boolean);
+  const stripMedialH = s => { const cs = Array.from(s); return cs.length>2 ? (cs[0] + cs.slice(1).filter(c=>c!=='ہ').join('')).replace(/(.)\1+/g,'$1') : s; };
+  const hayNoH = haySkeletons.map(stripMedialH);
+  const joinedHaySkel = haySkeletons.join(' ');
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every(tok=>{
+    if(directHay.includes(tok)) return true;
+    const foldedTok = workerFoldUrduPhonetic(tok);
+    if(foldedTok && foldedHay.includes(foldedTok)) return true;
+    const cands = new Set();
+    if(/[\u0600-\u06FF]/.test(tok)){
+      const s = workerUrduWordSkeleton(tok);
+      if(s) cands.add(s);
+    }else if(/[a-z]/.test(tok)){
+      const s1 = workerRomanWordSkeleton(tok, false);
+      if(s1) cands.add(s1);
+      if(tok.includes('ph')){ const s2 = workerRomanWordSkeleton(tok, true); if(s2) cands.add(s2); }
+      if(typeof weeklySalaryUrduName==='function'){
+        const mapped = weeklySalaryUrduName(tok);
+        if(mapped && /[\u0600-\u06FF]/.test(mapped)){
+          const sm = workerUrduWordSkeleton(mapped);
+          if(sm) cands.add(sm);
+        }
+      }
+      if(typeof tfsLatinWordToUrdu==='function'){
+        const lat = tfsLatinWordToUrdu(tok);
+        if(lat && /[\u0600-\u06FF]/.test(lat)){
+          const sl = workerUrduWordSkeleton(lat);
+          if(sl) cands.add(sl);
+        }
+      }
+    }
+    for(const cand of cands){
+      if(!cand) continue;
+      if(cand.length===1){
+        if(haySkeletons.some(hs=>hs.startsWith(cand)) || urduWords.some(uw=>uw.startsWith(cand))) return true;
+      }else{
+        if(haySkeletons.some(hs=>hs.includes(cand)) || joinedHaySkel.includes(cand)) return true;
+        const candNoH = stripMedialH(cand);
+        if(candNoH.length>=3 && hayNoH.some(hs=>hs.includes(candNoH))) return true;
+      }
+    }
+    return false;
+  });
+}
+async function archiveWorkerCategory(name){
+  const key = workerCategoryCompareKey(name);
+  if(!key){ toast('کیٹیگری درست نہیں'); return false; }
+  if(isArchivedWorkerCategory(name)){ toast('یہ کیٹیگری پہلے سے آرکائیو ہے'); return false; }
+  const matches = value => workerCategoryCompareKey(value) === key;
+  const before = captureCloudState(), oldFilter = workerCategoryFilter;
+  try{
+    settings = JSON.parse(JSON.stringify(before.settings));
+    workers = JSON.parse(JSON.stringify(before.workers));
+    auditLog = JSON.parse(JSON.stringify(before.auditLog));
+    const toArchive = workers.filter(w=>w && !w.archived && matches(w.category));
+    const workerIds = toArchive.map(w=>String(w.id));
+    toArchive.forEach(w=>{ w.archived = true; });
+    const existingArchived = workerArchivedCategoryEntries().filter(e=>workerCategoryCompareKey(e.name)!==key);
+    settings.archivedWorkerCategories = [...existingArchived, { name:String(name).trim(), archivedAt:new Date().toISOString(), workerIds }];
+    if(matches(workerCategoryFilter)) workerCategoryFilter = null;
+    auditLog.push({ id:uid(), date:new Date().toISOString(), action:'Worker Category Archived', details:`${String(name).trim()} (${workerIds.length} workers)` });
+    if(auditLog.length>500) auditLog = auditLog.slice(-500);
+    if(!await saveCriticalCloudState()) throw new Error('Category archive was not saved');
+    return true;
+  }catch(error){
+    settings = before.settings; workers = before.workers; auditLog = before.auditLog; workerCategoryFilter = oldFilter;
+    await reconcileCloudAfterCriticalRollback();
+    toast('کیٹیگری آرکائیو نہیں ہو سکی۔ دوبارہ کوشش کریں۔');
+    return false;
+  }
+}
+async function restoreWorkerCategory(name){
+  const key = workerCategoryCompareKey(name);
+  if(!key) return false;
+  const entries = workerArchivedCategoryEntries();
+  const entry = entries.find(e=>workerCategoryCompareKey(e.name)===key);
+  if(!entry){ toast('آرکائیو کیٹیگری موجود نہیں'); return false; }
+  const matches = value => workerCategoryCompareKey(value) === key;
+  const before = captureCloudState();
+  try{
+    settings = JSON.parse(JSON.stringify(before.settings));
+    workers = JSON.parse(JSON.stringify(before.workers));
+    auditLog = JSON.parse(JSON.stringify(before.auditLog));
+    settings.archivedWorkerCategories = workerArchivedCategoryEntries().filter(e=>workerCategoryCompareKey(e.name)!==key);
+    const idSet = Array.isArray(entry.workerIds) ? new Set(entry.workerIds.map(String)) : null;
+    let restoredCount = 0;
+    workers.forEach(w=>{
+      if(!w || !w.archived) return;
+      const shouldRestore = idSet ? idSet.has(String(w.id)) : matches(w.category);
+      if(shouldRestore){ w.archived = false; restoredCount++; }
+    });
+    const savedCats = Array.isArray(settings.workerCategories) ? settings.workerCategories : [];
+    if(!savedCats.some(matches) && !workers.some(w=>w && !w.archived && matches(w.category))){
+      settings.workerCategories = [...savedCats, entry.name];
+    }
+    auditLog.push({ id:uid(), date:new Date().toISOString(), action:'Worker Category Restored', details:`${entry.name} (${restoredCount} workers)` });
+    if(auditLog.length>500) auditLog = auditLog.slice(-500);
+    if(!await saveCriticalCloudState()) throw new Error('Category restore was not saved');
+    return true;
+  }catch(error){
+    settings = before.settings; workers = before.workers; auditLog = before.auditLog;
+    await reconcileCloudAfterCriticalRollback();
+    toast('کیٹیگری بحال نہیں ہو سکی۔ دوبارہ کوشش کریں۔');
+    return false;
+  }
+}
+async function toggleWorkerCategorySupplier(name, moveToSuppliers){
+  const key = workerCategoryCompareKey(name);
+  if(!key) return false;
+  const bucket = workerCoreCategoryBucket(name);
+  const matches = value => {
+    const vk = workerCategoryCompareKey(value);
+    return vk===key || (bucket && workerCoreCategoryBucket(value)===bucket);
+  };
+  const before = captureCloudState(), oldFilter = workerCategoryFilter;
+  try{
+    settings = JSON.parse(JSON.stringify(before.settings));
+    const currentList = Array.isArray(settings.supplierWorkerCategories) ? settings.supplierWorkerCategories.filter(v=>typeof v==='string' && v.trim()) : [];
+    if(moveToSuppliers){
+      if(!currentList.some(matches)) currentList.push(String(name).trim());
+      settings.supplierWorkerCategories = currentList;
+    }else{
+      settings.supplierWorkerCategories = currentList.filter(v=>!matches(v));
+    }
+    if(workerCategoryFilter && matches(workerCategoryFilter)) workerCategoryFilter = null;
+    if(!await saveCriticalCloudState()) throw new Error('Supplier category move was not saved');
+    return true;
+  }catch(error){
+    settings = before.settings; workerCategoryFilter = oldFilter;
+    await reconcileCloudAfterCriticalRollback();
+    toast('کیٹیگری منتقل نہیں ہو سکی۔ دوبارہ کوشش کریں۔');
+    return false;
+  }
+}
 
 function getWorkerSummaryAmount(worker, kind){
   if(!worker) return 0;
@@ -18409,12 +18689,11 @@ function getWorkerSummaryAmount(worker, kind){
 }
 function getFilteredWorkerSummaryList(){
   const activeWorkers=workers.filter(w=>!w.archived);
-  const q=String(workerSearchQuery||'').trim().toLowerCase();
-  const searched=q ? activeWorkers.filter(w=>{
-    const custom=Object.values(w.customFields||{}).join(' ');
-    return [w.name,w.category,w.phone,w.whatsapp,custom].join(' ').toLowerCase().includes(q);
-  }) : activeWorkers;
-  return workerCategoryFilter ? searched.filter(w=>w.category===workerCategoryFilter) : searched;
+  const tabWorkers = workersActiveTab==='suppliers'
+    ? activeWorkers.filter(w=>isSupplierWorkerCategory(w.category))
+    : activeWorkers.filter(w=>!isSupplierWorkerCategory(w.category));
+  const searched = workerSearchQuery ? tabWorkers.filter(w=>workerMatchesSearchQuery(w,workerSearchQuery)) : tabWorkers;
+  return workerCategoryFilter ? searched.filter(w=>workerMatchesCategoryFilter(w,workerCategoryFilter)) : searched;
 }
 function workerMoneyDisplay(amount){
   return 'Rs. '+(Math.round((Number(amount)||0)*100)/100).toLocaleString('en-PK');
@@ -18462,7 +18741,8 @@ function pageWorkerSummaryDetail(type){
   const total=list.reduce((s,x)=>s+x.amount,0);
   const title=type==='baqi'?'باقی (BAQI) Details':'Additional Advance Details';
   const amountLabel=type==='baqi'?'BAQI Amount':'Additional Advance Amount';
-  const filterText=workerCategoryFilter||workerSearchQuery ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;background:#fdf5e8;border-color:#e0b877;">Current Workers Filter/Search is applied: <strong>${esc(workerCategoryFilter||'')}</strong>${workerSearchQuery?` ${workerCategoryFilter?' + ':''} Search: <strong>${esc(workerSearchQuery)}</strong>`:''}</div>` : '';
+  const filterLabel=workerCategoryFilter==='__extra__'?'اضافی ورکرز':(workerCategoryFilter||'');
+  const filterText=workerCategoryFilter||workerSearchQuery ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;background:#fdf5e8;border-color:#e0b877;">Current Workers Filter/Search is applied: <strong>${esc(filterLabel)}</strong>${workerSearchQuery?` ${workerCategoryFilter?' + ':''} Search: <strong>${esc(workerSearchQuery)}</strong>`:''}</div>` : '';
   return `<button type="button" class="btn ghost small" id="btnBackWorkerSummary" style="margin-bottom:14px;">← Back to Workers</button>
     <div class="card"><div class="wh-section-title">${esc(title)}</div>${filterText}
       <div style="overflow-x:auto;"><table><thead><tr><th data-i18n=ui_Worker_20_Name>Worker Name</th><th>${esc(amountLabel)}</th></tr></thead><tbody>
@@ -18481,8 +18761,9 @@ function openWorkerSummaryDetail(type){
 
 function workerCategoryCompareKey(value){return String(value||'').trim().replace(/\s+/g,' ').toLowerCase();}
 function workerCategoryOptions(current='',includeLaminationDuplicate=false){
-  const names=[current,...(includeLaminationDuplicate?['Shoes, Magzi Dori & Batawa Suppliers']:[]),...(workers||[]).map(w=>w.category),...(Array.isArray(settings.workerCategories)?settings.workerCategories:[]),...(settings.customStats||[]).filter(c=>c&&c.name).map(c=>c.name)],seen=new Set();
-  return names.filter(name=>{if(typeof name!=='string')return false;const key=workerCategoryCompareKey(name);if(!key||seen.has(key))return false;seen.add(key);return true;});
+  const curKey = workerCategoryCompareKey(current);
+  const names=[current,...(includeLaminationDuplicate?['Shoes, Magzi Dori & Batawa Suppliers']:[]),...(workers||[]).filter(w=>w&&!w.archived).map(w=>w.category),...(Array.isArray(settings.workerCategories)?settings.workerCategories:[]),...(Array.isArray(settings.supplierWorkerCategories)?settings.supplierWorkerCategories:[]),...(settings.customStats||[]).filter(c=>c&&c.name).map(c=>c.name)],seen=new Set();
+  return names.filter(name=>{if(typeof name!=='string')return false;const key=workerCategoryCompareKey(name);if(!key||seen.has(key))return false;if(key!==curKey && isArchivedWorkerCategory(name))return false;seen.add(key);return true;});
 }
 function workerEditorDefaultModules(worker){
   const keys=[worker?.category,...(Array.isArray(worker?.tags)?worker.tags:[])].map(workerCategoryCompareKey),modules=[];
@@ -18511,15 +18792,43 @@ function workerCategoryRenameProtected(name){
 }
 async function renameWorkerCategory(oldName,newName){
   const key=workerCategoryCompareKey(oldName),name=String(newName||'').trim(),matches=value=>workerCategoryCompareKey(value)===key;
-  if(!name){toast('Enter a category name');return false;}
-  if(workerCategoryRenameProtected(oldName)||workerCategoryRenameProtected(name)){toast('System production categories cannot be renamed or used as a rename target');return false;}
+  if(!name){toast('کیٹیگری کا نام درج کریں');return false;}
+  if(workerCategoryRenameProtected(oldName)){
+    // System production categories (Upper / Batam / Finished): store display alias in settings.workerCategoryLabels
+    // without mutating stored w.category so production module filters stay 100% intact.
+    const dupOther=workerCategoryOptions().some(value=>!matches(value)&&(workerCategoryCompareKey(value)===workerCategoryCompareKey(name)||workerCategoryCompareKey(workerUrduCategoryLabel(value))===workerCategoryCompareKey(name)));
+    if(dupOther){toast('یہ کیٹیگری پہلے سے موجود ہے');return false;}
+    const before=captureCloudState();
+    try{
+      settings=JSON.parse(JSON.stringify(before.settings));
+      settings.workerCategoryLabels=(settings.workerCategoryLabels&&typeof settings.workerCategoryLabels==='object'&&!Array.isArray(settings.workerCategoryLabels))?settings.workerCategoryLabels:{};
+      settings.workerCategoryLabels[key]=name;
+      const bucket=workerCoreCategoryBucket(oldName);
+      if(bucket){
+        const spec=WORKER_CORE_CATEGORY_SPECS.find(s=>s.bucket===bucket);
+        if(spec) settings.workerCategoryLabels[workerCategoryCompareKey(spec.canonical)]=name;
+      }
+      if(!await saveCriticalCloudState())throw new Error('Category label rename was not saved');
+      return true;
+    }catch(error){
+      settings=before.settings;
+      await reconcileCloudAfterCriticalRollback();toast('کیٹیگری کا نام محفوظ نہیں ہو سکا۔');return false;
+    }
+  }
+  if(workerCategoryRenameProtected(name)){toast('سسٹم کیٹیگری کا نام استعمال نہیں کیا جا سکتا');return false;}
   if(!workerCategoryOptions().some(matches)){toast('Category no longer exists');return false;}
-  if(workerCategoryOptions().some(value=>!matches(value)&&workerCategoryCompareKey(value)===workerCategoryCompareKey(name))){toast('This Worker category already exists');return false;}
+  if(workerCategoryOptions().some(value=>!matches(value)&&(workerCategoryCompareKey(value)===workerCategoryCompareKey(name)||workerCategoryCompareKey(workerUrduCategoryLabel(value))===workerCategoryCompareKey(name)))){toast('یہ کیٹیگری پہلے سے موجود ہے');return false;}
   const before=captureCloudState(),oldFilter=workerCategoryFilter,oldUpper=upperProductionCategory,oldPage=currentPage,oldHistory=navHistory.slice();
   try{
     settings=JSON.parse(JSON.stringify(before.settings));workers=JSON.parse(JSON.stringify(before.workers));
     settings.workerCategories=(Array.isArray(settings.workerCategories)?settings.workerCategories:[]).map(value=>matches(value)?name:value);
     if(!settings.workerCategories.some(value=>workerCategoryCompareKey(value)===workerCategoryCompareKey(name)))settings.workerCategories.push(name);
+    if(Array.isArray(settings.supplierWorkerCategories)){
+      settings.supplierWorkerCategories=settings.supplierWorkerCategories.map(value=>matches(value)?name:value);
+    }
+    if(settings.workerCategoryLabels&&typeof settings.workerCategoryLabels==='object'&&Object.prototype.hasOwnProperty.call(settings.workerCategoryLabels,key)){
+      delete settings.workerCategoryLabels[key];
+    }
     workers.forEach(w=>{if(matches(w.category))w.category=name;});
     (settings.customStats||[]).forEach(c=>{if(c&&matches(c.name))c.name=name;});
     (settings.upperArticles||[]).forEach(a=>{if(matches(a.workerCategory))a.workerCategory=name;});
@@ -18561,41 +18870,37 @@ function openWorkerCategoryRenameModal(){
 }
 function pageWorkers(){
   const activeWorkers = workers.filter(w=>!w.archived);
-  const q = String(workerSearchQuery||'').trim().toLowerCase();
-  const searched = q ? activeWorkers.filter(w=>{
-    const custom = Object.values(w.customFields||{}).join(' ');
-    return [w.name,w.category,w.phone,w.whatsapp,custom].join(' ').toLowerCase().includes(q);
-  }) : activeWorkers;
-  const shown = workerCategoryFilter ? searched.filter(w=>workerCategoryCompareKey(w.category)===workerCategoryCompareKey(workerCategoryFilter)) : searched;
+  const workerBucket = activeWorkers.filter(w=>!isSupplierWorkerCategory(w.category));
+  const supplierBucket = activeWorkers.filter(w=>isSupplierWorkerCategory(w.category));
+  const isSuppliersTab = workersActiveTab === 'suppliers';
+  const tabBase = isSuppliersTab ? supplierBucket : workerBucket;
+  const searched = workerSearchQuery ? tabBase.filter(w=>workerMatchesSearchQuery(w, workerSearchQuery)) : tabBase;
+  const shown = workerCategoryFilter ? searched.filter(w=>workerMatchesCategoryFilter(w,workerCategoryFilter)) : searched;
   normalizeWorkerColumnOrder();
   const summaryWorkers = getFilteredWorkerSummaryList();
   const totalBaqi = summaryWorkers.reduce((s,w)=>s+getWorkerSummaryAmount(w,'baqi'),0);
   const totalExtra = summaryWorkers.reduce((s,w)=>s+getWorkerSummaryAmount(w,'additionalAdvance'),0);
   const fmtIN = v => Math.round(Number(v)||0).toLocaleString('en-IN');
-  const urduWords = v => {
-    const n = Math.round(Math.max(0, Number(v)||0));
+  const urduDigitWords = v => {
+    let n = Math.round(Math.max(0, Number(v)||0));
     if(!n) return 'صفر روپے';
-    return typeof tfsNumberToUrduWords==='function' ? tfsNumberToUrduWords(n).replace(/\s*صرف\s*$/,'') : '';
+    const parts = [];
+    const crore = Math.floor(n / 10000000); n %= 10000000;
+    const lakh = Math.floor(n / 100000); n %= 100000;
+    const thousand = Math.floor(n / 1000); n %= 1000;
+    const hundred = Math.floor(n / 100); n %= 100;
+    if(crore) parts.push(`${crore} کروڑ`);
+    if(lakh) parts.push(`${lakh} لاکھ`);
+    if(thousand) parts.push(`${thousand} ہزار`);
+    if(hundred) parts.push(`${hundred} سو`);
+    if(n) parts.push(String(n));
+    return parts.join(' ') + ' روپے';
   };
   const urduName = name => typeof weeklySalaryUrduName==='function' ? weeklySalaryUrduName(name||'') : String(name||'');
-  const urduCategory = cat => {
-    const raw = String(cat||'').trim();
-    if(!raw) return '—';
-    const key = workerCategoryCompareKey(raw);
-    const map = {
-      'upper mans':'اپر مین','upper man':'اپر مین',
-      'batam mans':'باٹم مین','batam man':'باٹم مین','bottom mans':'باٹم مین','bottom man':'باٹم مین',
-      'finished mans':'فنشڈ مین','finished man':'فنشڈ مین','finish mans':'فنشڈ مین','finish man':'فنشڈ مین',
-      'designer':'ڈیزائنر','designers':'ڈیزائنر',
-      'shoes press man':'پریس مین','press man':'پریس مین','press mans':'پریس مین',
-      'shoes laser man':'لیزر مین','laser man':'لیزر مین',
-      'shoes label man':'لیبل مین','label man':'لیبل مین',
-      'shoes lamination shops':'لیمینیشن','shoe lamination':'لیمینیشن','shoes laminations':'لیمینیشن',
-      'home laser and stitch man':'ہوم لیزر اور سلائی مین',
-      'shoes, magzi dori & batawa suppliers':'مغزی ڈوری و بتاوا',
-      'stitch man':'سلائی مین','stitch mans':'سلائی مین','all rounder':'آل راؤنڈر','helper':'ہیلپر','packing':'پیکنگ','cutting':'کٹنگ','cutter':'کٹر'
-    };
-    return map[key] || urduName(raw);
+  const urduAvatarChar = name => {
+    const u = String(urduName(name||'')||'').trim();
+    const ch = Array.from(u)[0];
+    return ch || initials(name||'') || '؟';
   };
   const branchCol = (Array.isArray(settings.customWorkerColumns)?settings.customWorkerColumns:[])
     .find(c=>c && /factory\s*branch|branch|برانچ/i.test(String(c.label||c.name||'')));
@@ -18614,50 +18919,89 @@ function pageWorkers(){
     if(bm) return `برانچ ${bm[1]}`;
     return raw.replace(/\bbranch\b/gi,'برانچ').replace(/\bhome\b/gi,'ہوم').replace(/\bwork\b/gi,'ورک').replace(/\bfactory\b/gi,'فیکٹری');
   };
+  const allOptions = workerCategoryOptions();
+  const filterPills = [];
+  if(isSuppliersTab){
+    const supplierOpts = allOptions.filter(name=>isSupplierWorkerCategory(name));
+    if(supplierOpts.length || supplierBucket.length){
+      filterPills.push({ key:'', label:'کل سپلائرز', count:searched.length, alwaysShowZero:true, active:!workerCategoryFilter });
+      supplierOpts.forEach(name=>{
+        const count = searched.filter(w=>workerMatchesCategoryFilter(w, name)).length;
+        const active = !!workerCategoryFilter && workerMatchesCategoryFilter({category:name}, workerCategoryFilter);
+        filterPills.push({ key:name, label:workerUrduCategoryLabel(name), count, active });
+      });
+    }
+  }else{
+    filterPills.push({ key:'', label:'کل ورکرز', count:searched.length, alwaysShowZero:true, active:!workerCategoryFilter });
+    WORKER_CORE_CATEGORY_SPECS.forEach(spec=>{
+      const matchedOpt = allOptions.find(name=>workerCoreCategoryBucket(name)===spec.bucket);
+      const pillKey = matchedOpt || spec.canonical;
+      if(isArchivedWorkerCategory(pillKey) || isSupplierWorkerCategory(pillKey)) return;
+      const count = searched.filter(w=>workerCoreCategoryBucket(w.category)===spec.bucket).length;
+      const active = !!workerCategoryFilter && workerCoreCategoryBucket(workerCategoryFilter)===spec.bucket;
+      filterPills.push({ key:pillKey, label:workerUrduCategoryLabel(pillKey), count, active });
+    });
+    const extraCount = searched.filter(w=>workerIsExtraCategoryKey(w.category)).length;
+    filterPills.push({ key:'__extra__', label:'اضافی ورکرز', count:extraCount, active:workerCategoryFilter==='__extra__' });
+    allOptions.forEach(name=>{
+      if(workerCoreCategoryBucket(name) || workerIsExtraCategoryKey(name) || isSupplierWorkerCategory(name)) return;
+      const count = searched.filter(w=>workerCategoryCompareKey(w.category)===workerCategoryCompareKey(name)).length;
+      const active = !!workerCategoryFilter && workerCategoryCompareKey(workerCategoryFilter)===workerCategoryCompareKey(name);
+      filterPills.push({ key:name, label:workerUrduCategoryLabel(name), count, active });
+    });
+  }
+  const hasTabData = tabBase.length > 0;
+
   return `<div class="workers-rtl-page" data-workers-layout="true" dir="rtl">
     <div class="wk-top-bar">
       <div class="wk-top-right">
-        <button type="button" class="wk-nav-btn" id="workersDrawerToggle" aria-label="Open menu" aria-expanded="false"><span class="wk-menu-icon" aria-hidden="true">☰</span><span>مینو</span></button>
+        <button type="button" class="wk-nav-btn" id="workersDrawerToggle" aria-label="مینو کھولیں" aria-expanded="false"><span class="wk-menu-icon" aria-hidden="true">☰</span><span>مینو</span></button>
         <button type="button" class="wk-nav-btn" id="btnBackDashboard"><span>ڈیش بورڈ پر واپس</span></button>
       </div>
-      <h2 class="page-title wk-page-title">ورکرز</h2>
+      <div class="wk-tabs" role="tablist" aria-label="ورکرز اور سپلائرز">
+        <button type="button" role="tab" class="wk-tab-btn ${!isSuppliersTab?'is-active':''}" data-workers-tab="workers" aria-selected="${!isSuppliersTab?'true':'false'}"><span>ورکرز</span><span class="wk-tab-count">(<bdi dir="ltr">${esc(fmtIN(workerBucket.length))}</bdi>)</span></button>
+        <button type="button" role="tab" class="wk-tab-btn ${isSuppliersTab?'is-active':''}" data-workers-tab="suppliers" aria-selected="${isSuppliersTab?'true':'false'}"><span>سپلائرز</span><span class="wk-tab-count">(<bdi dir="ltr">${esc(fmtIN(supplierBucket.length))}</bdi>)</span></button>
+      </div>
       <div class="wk-top-left">
-        <button type="button" class="btn brass wk-add-btn" id="btnAddWorker"><span>+ نیا ورکر</span></button>
+        <button type="button" class="wk-add-btn" id="btnAddWorker"><span>+ نیا ورکر</span></button>
       </div>
     </div>
 
-    <div class="wk-summary-row">
-      <div class="wk-summary-card wk-sum-count">
-        <span class="wk-sum-label">کل ورکرز</span>
-        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(shown.length))}</bdi></strong>
-      </div>
-      <button type="button" class="wk-summary-card wk-sum-baqi" data-worker-summary="baqi">
+    <div class="wk-summary-search-row">
+      <button type="button" class="wk-summary-card wk-sum-baqi" ${!hasTabData?'disabled':'data-worker-summary="baqi"'}>
         <span class="wk-sum-label">کل باقی</span>
-        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalBaqi))}</bdi></strong>
-        <span class="wk-sum-words">${esc(urduWords(totalBaqi))}</span>
+        <div class="wk-sum-val-wrap">
+          <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalBaqi))}</bdi></strong>
+          <span class="wk-sum-words">${esc(urduDigitWords(totalBaqi))}</span>
+        </div>
       </button>
-      <button type="button" class="wk-summary-card wk-sum-extra" data-worker-summary="additionalAdvance">
+      <button type="button" class="wk-summary-card wk-sum-extra" ${!hasTabData?'disabled':'data-worker-summary="additionalAdvance"'}>
         <span class="wk-sum-label">کل اضافی ایڈوانس</span>
-        <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalExtra))}</bdi></strong>
-        <span class="wk-sum-words">${esc(urduWords(totalExtra))}</span>
+        <div class="wk-sum-val-wrap">
+          <strong class="wk-sum-num"><bdi dir="ltr">${esc(fmtIN(totalExtra))}</bdi></strong>
+          <span class="wk-sum-words">${esc(urduDigitWords(totalExtra))}</span>
+        </div>
       </button>
+      <div class="wk-search-box">
+        <input type="text" id="workerSearchInput" value="${esc(workerSearchQuery||'')}" placeholder="${isSuppliersTab?'سپلائر ڈھونڈیں':'ورکر ڈھونڈیں'}" autocomplete="off" ${isSuppliersTab&&!hasTabData?'disabled':''}>
+      </div>
     </div>
 
-    <div class="wk-filter-row">
-      <input type="text" id="workerSearchInput" value="${esc(workerSearchQuery||'')}" placeholder="ورکر ڈھونڈیں" autocomplete="off">
-      <select id="workerCategoryFilterSelect" aria-label="ورکر فلٹر">
-        <option value="">ورکر فلٹر: سب</option>
-        ${workerCategoryOptions().map(name=>`<option value="${esc(name)}" ${workerCategoryCompareKey(workerCategoryFilter)===workerCategoryCompareKey(name)?'selected':''}>ورکر فلٹر: ${esc(urduCategory(name))}</option>`).join('')}
-      </select>
-    </div>
+    ${filterPills.length ? `
+    <div class="wk-cat-bar" role="region" aria-label="کیٹیگری فلٹر">
+      ${filterPills.map(p=>`<button type="button" class="wk-cat-pill ${p.active?'is-active':''}" data-worker-cat-pill="${esc(p.key)}">
+        <span class="wk-cat-pill-label">${esc(p.label)}</span>
+        <strong class="wk-cat-pill-count">${(p.count>0 || p.alwaysShowZero)?`<bdi dir="ltr">${esc(fmtIN(p.count))}</bdi>`:'<span class="wk-pill-dash">—</span>'}</strong>
+      </button>`).join('')}
+    </div>` : ''}
 
     <div class="card worker-table-wrap wk-table-wrap">
-      ${shown.length? `
+      ${shown.length ? `
       <table class="worker-table wk-table">
         <thead>
           <tr>
             <th class="wk-col-idx">نمبر</th>
-            <th class="wk-col-name">ورکر کا نام</th>
+            <th class="wk-col-name">${isSuppliersTab?'سپلائر کا نام':'ورکر کا نام'}</th>
             <th class="wk-col-cat">کیٹیگری</th>
             <th class="wk-col-branch">فیکٹری برانچ</th>
             <th class="wk-col-baqi">باقی</th>
@@ -18675,8 +19019,8 @@ function pageWorkers(){
             const waVal = String(w.whatsapp||w.phone||'').trim();
             return `<tr class="tx-row" data-viewwk="${esc(w.id)}">
               <td class="wk-col-idx"><bdi dir="ltr">${idx+1}</bdi></td>
-              <td class="wk-col-name"><div class="wk-name-wrap"><div class="entity-photo wk-avatar ${w.photo?'zoomable':''}" data-lightboxphoto="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${esc(initials(w.name||''))}</span>`}</div><span class="wk-name-text" title="${esc(w.name||'')}">${esc(urduName(w.name||''))}</span></div></td>
-              <td class="wk-col-cat">${w.category?`<span class="worker-category-badge">${esc(urduCategory(w.category))}</span>`:'<span class="wk-dash">—</span>'}</td>
+              <td class="wk-col-name"><div class="wk-name-wrap"><div class="entity-photo wk-avatar ${w.photo?'zoomable':''}" data-lightboxphoto="${esc(w.id)}">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:`<span>${esc(urduAvatarChar(w.name||''))}</span>`}</div><span class="wk-name-text" title="${esc(w.name||'')}">${esc(urduName(w.name||''))}</span></div></td>
+              <td class="wk-col-cat">${w.category?`<span class="worker-category-badge">${esc(workerUrduCategoryLabel(w.category))}</span>`:'<span class="wk-dash">—</span>'}</td>
               <td class="wk-col-branch">${branchDisplay?esc(branchDisplay):'<span class="wk-dash">—</span>'}</td>
               <td class="wk-col-baqi">${baqiVal>0?`<strong><bdi dir="ltr">${esc(fmtIN(baqiVal))}</bdi></strong>`:'<span class="wk-dash">—</span>'}</td>
               <td class="wk-col-extra">${extraVal>0?`<strong><bdi dir="ltr">${esc(fmtIN(extraVal))}</bdi></strong>`:'<span class="wk-dash">—</span>'}</td>
@@ -18685,7 +19029,7 @@ function pageWorkers(){
             </tr>`;
           }).join('')}
         </tbody>
-      </table>` : `<div class="empty">${workerCategoryFilter?'اس کیٹیگری میں کوئی ورکر موجود نہیں۔':'ابھی کوئی ورکر شامل نہیں کیا گیا۔'}</div>`}
+      </table>` : `<div class="empty wk-empty-state">${isSuppliersTab?(workerCategoryFilter||workerSearchQuery?'کوئی سپلائر نہیں ملا۔':'ابھی کوئی سپلائر شامل نہیں کیا گیا۔'):(workerCategoryFilter||workerSearchQuery?'اس فلٹر/تلاش میں کوئی ورکر موجود نہیں۔':'ابھی کوئی ورکر شامل نہیں کیا گیا۔')}</div>`}
     </div>
   </div>`;
 }
@@ -21515,61 +21859,423 @@ function openWorkerModal(id,initialCategory=''){
   const w = id? workers.find(x=>x.id===id): null;
   let pendingPhoto = w? (w.photo||'') : '';
   normalizeWorkerColumnOrder();
-  const fieldBlockFor = (fid)=>{
-    if(fid==='name') return `<div style="position:relative;"><label data-i18n=ui_Worker_20_Name>Worker Name</label><input id="wName" value="${w?esc(w.name):''}" placeholder="e.g. Ali Hamza" autocomplete="off"><div id="wNameSearchResults" style="position:absolute;z-index:60;left:0;right:0;top:100%;background:var(--card,#fff);border:1px solid var(--border,#ddd);border-radius:8px;max-height:190px;overflow:auto;display:none;box-shadow:0 8px 20px rgba(0,0,0,.12);"></div></div>`;
-    if(fid==='category') return `<div><label data-i18n=ui_Category>Category</label>
-      <select id="wCategory">
-        <option value="">— Uncategorized —</option>
-        ${workerCategoryOptions(w?.category||initialCategory).map(name=>`<option value="${esc(name)}" ${(w?.category||initialCategory)===name?'selected':''}>${esc(name)}</option>`).join('')}
-      </select>
-    </div>`;
-    if(fid==='phone') return `<div><label data-i18n=ui_Phone_20_Number>Phone Number</label><input id="wPhone" value="${w?esc(w.phone||''):''}" placeholder="e.g. 0300-1234567"></div>`;
-    if(fid==='whatsapp') return `<div><label>WhatsApp Number</label><input id="wWhatsapp" value="${w?esc(w.whatsapp||w.phone||''):''}" placeholder="e.g. 0300-1234567"></div>`;
-    const c = (settings.customWorkerColumns||[]).find(x=>x.id===fid);
-    if(!c) return '';
-    return `<div><label>${esc(c.label)}</label><input class="wCustomField" data-colid="${c.id}" value="${w&&w.customFields&&w.customFields[c.id]? esc(w.customFields[c.id]):''}" placeholder="${esc(c.label)}"></div>`;
+  const customCols = Array.isArray(settings.customWorkerColumns) ? settings.customWorkerColumns : [];
+  const branchCol = customCols.find(c=>c && /factory\s*branch|branch|برانچ/i.test(String(c.label||c.name||'')));
+  const baqiCol = customCols.find(c=>String(c?.label??'').trim().toLowerCase()==='baqi');
+  const extraCol = customCols.find(c=>/(additional\s*advance|total\s*additional\s*advance|additional\s*advance\s*amount|extra\s*advance)/i.test(String(c?.label||c?.name||'')));
+  const directExtraKeys = ['additionalAdvance','totalAdditionalAdvance','additionalAdvanceAmount','extraAdvance'];
+  const nestedExtraParents = ['account','workerAccount','balanceAccount','financialAccount'];
+  const hasNumericVal = val => {
+    if(val===null || val===undefined || String(val).trim()==='') return false;
+    return Number.isFinite(Number(String(val).replace(/,/g,'').replace(/[^0-9.\-]/g,'')));
   };
-  const fieldBlocks = settings.workerColumnOrder.map(fieldBlockFor).filter(Boolean);
+  const isSupplierContext = Boolean(
+    (w && isSupplierWorkerCategory(w.category)) ||
+    (initialCategory && isSupplierWorkerCategory(initialCategory)) ||
+    (!w && !initialCategory && workersActiveTab === 'suppliers')
+  );
+  const modalCategoryOptions = (sel)=>{
+    const curKey = workerCategoryCompareKey(sel);
+    return workerCategoryOptions(sel).filter(name=>{
+      if(curKey && workerCategoryCompareKey(name)===curKey) return true;
+      return isSupplierContext ? isSupplierWorkerCategory(name) : !isSupplierWorkerCategory(name);
+    });
+  };
+  const allInitialCats = modalCategoryOptions(w?.category||initialCategory);
+  let selectedCategory = w ? String(w.category||'') : String(initialCategory||'');
+  if(!w && !selectedCategory){
+    if(workerCategoryFilter && workerCategoryFilter!=='__extra__'){
+      const matched = allInitialCats.find(c=>workerMatchesCategoryFilter({category:c}, workerCategoryFilter));
+      selectedCategory = matched || '';
+    }
+    if(!selectedCategory){
+      selectedCategory = allInitialCats.find(c=>workerCoreCategoryBucket(c)==='upper') || allInitialCats[0] || '';
+    }
+  }
+  const initialBranch = w ? (branchCol ? workerFieldValue(w, branchCol.id) : (w.factoryBranch||w.branch||'')) : '';
+  const initialWhatsapp = w ? (w.whatsapp || w.phone || '') : '';
+  const initialBaqi = w ? getWorkerSummaryAmount(w,'baqi') : 0;
+  const initialExtra = w ? getWorkerSummaryAmount(w,'additionalAdvance') : 0;
+  const buildCategoryOptionsHtml = (sel)=>{
+    const opts = modalCategoryOptions(sel);
+    return `<option value="">— بغیر کیٹیگری —</option>` + opts.map(name=>`<option value="${esc(name)}" ${workerCategoryCompareKey(sel)===workerCategoryCompareKey(name)?'selected':''}>${esc(workerUrduCategoryLabel(name))}</option>`).join('');
+  };
+  const cameraIconSvg = `<svg class="wk-photo-cam-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.4 4.5 7.9 6.5H5A2.5 2.5 0 0 0 2.5 9v9A2.5 2.5 0 0 0 5 20.5h14a2.5 2.5 0 0 0 2.5-2.5V9A2.5 2.5 0 0 0 19 6.5h-2.9l-1.5-2h-5.2ZM12 17a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-2.1a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8Z"/></svg>`;
+  const pencilSvg = `<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M14.7 2.8a1.75 1.75 0 0 1 2.48 2.48l-8.9 8.9-3.65.9.9-3.65 9.17-8.63Zm-7.6 9.5-.42 1.7 1.7-.42 7.56-7.56-1.28-1.28-7.56 7.56Z"/></svg>`;
+  const supplierSvg = `<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 5.5A1.5 1.5 0 0 1 4.5 4h7A1.5 1.5 0 0 1 13 5.5V7h2.2c.48 0 .93.23 1.21.62l1.3 1.8c.19.26.29.57.29.88V13.5a1.5 1.5 0 0 1-1.5 1.5h-.6a2.25 2.25 0 0 1-4.3 0H8.4a2.25 2.25 0 0 1-4.3 0H3.5A1.5 1.5 0 0 1 2 13.5v-8ZM4.5 5.5v8h.12a2.25 2.25 0 0 1 3.26 0h3.62v-8h-7Zm8.5 3v5h.12a2.25 2.25 0 0 1 3.26 0h.12v-3.1l-1.1-1.52a.25.25 0 0 0-.2-.1H13v-.28Zm-6.75 6.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm7.5 0a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z"/></svg>`;
+  const archiveSvg = `<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 4.25A1.25 1.25 0 0 1 4.25 3h11.5A1.25 1.25 0 0 1 17 4.25v2.5A1.25 1.25 0 0 1 16 7.98v7.77A1.75 1.75 0 0 1 14.25 17.5h-8.5A1.75 1.75 0 0 1 4 15.75V7.98A1.25 1.25 0 0 1 3 6.75v-2.5Zm1.5.25v2h11v-2h-11Zm1 3.5v7.75c0 .14.11.25.25.25h8.5c.14 0 .25-.11.25-.25V8h-9Zm2.75 2.25h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1 0-1.5Z"/></svg>`;
+  const gearSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.9 7.9 0 0 0 .06-.94c0-.32-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.49.49 0 0 0 .12.64l2.03 1.58c-.05.3-.08.63-.08.94s.03.64.08.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.01-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>`;
+
   modal(`
-    <h3>${w?'Edit Worker':'Add New Worker'}</h3>
-    ${chunkArray(fieldBlocks, 3).map(group=>`<div class="row">${group.join('')}</div>`).join('')}
-    <div id="workerDefaultArticles"></div>
-    <div id="workerDefaultMaterial"></div>
-    <div id="workerBfDefaultMaterials"></div>
-    <div style="font-size:11px;color:var(--muted);margin:-6px 0 8px;">یہ نمبر اسی Worker کی Receipt WhatsApp پر بھیجنے کے لیے استعمال ہوگا۔</div>
-    <label>Worker Photo</label>
-    <input type="file" id="wPhoto" accept="image/*">
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-      <button type="button" class="btn ghost small" id="wChangePhoto">📷 ${pendingPhoto?'Change Photo':'Upload Photo'}</button>
-      <button type="button" class="btn ghost small" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">✂️ Crop Image</button>
-      <button type="button" class="btn red small" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};" data-i18n=ui_Remove_20_Photo>Remove Photo</button>
-    </div>
-    <div id="wPhotoPreviewWrap">${pendingPhoto? `<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">` : ''}</div>
-    <div class="modal-actions">
-      <button class="btn brass" id="wSave" data-i18n=ui_Save>Save</button>
-      <button class="btn ghost" id="wCancel" data-i18n=ui_Cancel>Cancel</button>
+    <div class="wk-modal-shell" data-worker-modal="true" dir="rtl">
+      <div class="wk-modal-header">
+        <div class="wk-modal-cat-badge" id="wCatHeaderBadge">
+          <span class="wk-modal-cat-count" id="wCatCountBadge"><bdi dir="ltr">0</bdi></span>
+          <span class="wk-modal-cat-name" id="wCatNameBadge">—</span>
+        </div>
+        <h3 class="wk-modal-title">${w?'ورکر میں ترمیم کریں':'نیا ورکر شامل کریں'}</h3>
+        <button type="button" class="wk-modal-x" id="wCloseTop" aria-label="بند کریں">✕</button>
+      </div>
+
+      <div class="wk-modal-body">
+        <div class="wk-modal-photo-pane">
+          <input type="file" id="wPhoto" accept="image/*" hidden>
+          <button type="button" class="wk-photo-circle" id="wPhotoCircle" aria-label="ورکر کی تصویر">
+            <div id="wPhotoPreviewWrap" class="wk-photo-preview-wrap">${pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="wk-photo-img zoomable" alt="${esc(w?.name||'')}">`:cameraIconSvg}</div>
+          </button>
+          <div class="wk-photo-label">ورکر کی تصویر</div>
+          <div class="wk-photo-sub" id="wPhotoSubHint">${pendingPhoto?'دیکھنے کے لیے تصویر دبائیں':'لگانے کے لیے دبائیں'}</div>
+          <div class="wk-photo-actions">
+            <button type="button" class="wk-photo-btn" id="wChangePhoto" style="display:${pendingPhoto?'inline-flex':'none'};">تبدیل کریں</button>
+            <button type="button" class="wk-photo-btn" id="wCropPhoto" style="display:${pendingPhoto?'inline-flex':'none'};">کراپ</button>
+            <button type="button" class="wk-photo-btn wk-photo-btn-del" id="wRemovePhoto" style="display:${pendingPhoto?'inline-flex':'none'};">ہٹائیں</button>
+          </div>
+        </div>
+
+        <div class="wk-modal-form-pane">
+          <div class="wk-sec-heading">ورکر کی معلومات</div>
+          <div class="wk-form-grid">
+            <div class="wk-field-row wk-field-name">
+              <label for="wName">ورکر کا نام</label>
+              <div class="wk-input-rel">
+                <input type="text" id="wName" value="${w?esc(w.name):''}" placeholder="مثلاً علی حمزہ" autocomplete="off">
+                <div id="wNameSearchResults" class="wk-name-results"></div>
+              </div>
+            </div>
+            <div class="wk-field-row wk-field-cat">
+              <label for="wCategory">کیٹیگری</label>
+              <div class="wk-cat-input-group">
+                <select id="wCategory">${buildCategoryOptionsHtml(selectedCategory)}</select>
+                <button type="button" class="wk-cat-gear-btn" id="wCatManageBtn" title="کیٹیگریز کا انتظام" aria-label="کیٹیگریز کا انتظام">${gearSvg}</button>
+              </div>
+            </div>
+            <div class="wk-field-row wk-field-branch">
+              <label for="wBranch">فیکٹری برانچ</label>
+              <input type="text" id="wBranch" value="${esc(initialBranch)}" placeholder="برانچ کا نام" autocomplete="off">
+            </div>
+            <div class="wk-field-row wk-field-wa">
+              <label for="wWhatsapp">واٹس ایپ نمبر</label>
+              <input type="text" id="wWhatsapp" value="${esc(initialWhatsapp)}" placeholder="0300-1234567" dir="ltr" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="wk-sec-heading wk-sec-account">حساب</div>
+          <div class="wk-form-grid wk-account-grid">
+            <div class="wk-field-row wk-field-baqi">
+              <label for="wBaqi">پچھلی باقی</label>
+              <input type="number" id="wBaqi" class="wk-input-baqi" min="0" step="any" dir="ltr" value="${esc(String(initialBaqi))}">
+            </div>
+            <div class="wk-field-row wk-field-extra">
+              <label for="wExtraAdvance">اضافی ایڈوانس</label>
+              <input type="number" id="wExtraAdvance" class="wk-input-extra" min="0" step="any" dir="ltr" value="${esc(String(initialExtra))}">
+            </div>
+          </div>
+
+          <div class="wk-prod-defaults-wrap" id="wProdDefaultsWrap" hidden>
+            <details class="wk-prod-defaults-details">
+              <summary>پروڈکشن ڈیفالٹ آرٹیکلز اور مٹیریل</summary>
+              <div class="wk-prod-defaults-body" dir="ltr">
+                <div id="workerDefaultArticles"></div>
+                <div id="workerDefaultMaterial"></div>
+                <div id="workerBfDefaultMaterials"></div>
+              </div>
+            </details>
+          </div>
+
+          <div class="wk-modal-footer">
+            <button type="button" class="wk-btn-cancel" id="wCancel">منسوخ</button>
+            <button type="button" class="wk-btn-save" id="wSave">محفوظ کریں</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wk-catmgr-overlay" id="wCatMgrOverlay" hidden>
+        <div class="wk-catmgr-dialog" role="dialog" aria-modal="true" aria-label="کیٹیگری">
+          <div class="wk-catmgr-header">
+            <h4>کیٹیگری</h4>
+            <button type="button" class="wk-catmgr-close" id="wCatMgrClose" aria-label="بند کریں">✕</button>
+          </div>
+          <div class="wk-catmgr-body">
+            <div class="wk-catmgr-add-row">
+              <input type="text" id="wCatNewName" placeholder="نئی کیٹیگری کا نام" autocomplete="off">
+              <button type="button" class="wk-catmgr-add-btn" id="wCatAddBtn">+ شامل کریں</button>
+            </div>
+            <div class="wk-catmgr-list" id="wCatMgrList"></div>
+            <div class="wk-catmgr-suppliers" id="wCatMgrSuppliers" hidden></div>
+            <div class="wk-catmgr-archived" id="wCatMgrArchived" hidden></div>
+          </div>
+        </div>
+      </div>
     </div>
   `);
+
+  const syncCategoryBadge = ()=>{
+    const sel = document.getElementById('wCategory')?.value || '';
+    const countEl = document.getElementById('wCatCountBadge');
+    const nameEl = document.getElementById('wCatNameBadge');
+    const active = (workers||[]).filter(x=>x && !x.archived);
+    const count = sel
+      ? active.filter(x=>workerCategoryCompareKey(x.category)===workerCategoryCompareKey(sel)).length
+      : active.filter(x=>!workerCategoryCompareKey(x.category)).length;
+    if(countEl) countEl.innerHTML = `<bdi dir="ltr">${count}</bdi>`;
+    if(nameEl) nameEl.textContent = sel ? workerUrduCategoryLabel(sel) : 'بغیر کیٹیگری';
+  };
+  const syncProdDefaultsVisibility = ()=>{
+    const wrap = document.getElementById('wProdDefaultsWrap');
+    if(!wrap) return;
+    const hasContent = ['workerDefaultArticles','workerDefaultMaterial','workerBfDefaultMaterials']
+      .some(eid=>String(document.getElementById(eid)?.innerHTML||'').trim().length>0);
+    wrap.hidden = !hasContent;
+  };
   const pendingMaterialLists=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultMaterialIds(w,module)]));
   const refreshSelectedMaterials=category=>{document.querySelectorAll('[data-worker-material-module]').forEach(group=>pendingMaterialLists[group.dataset.workerMaterialModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value));const worker={...w,category},modules=workerEditorDefaultModules(worker);if(!modules.length)return false;document.getElementById('workerDefaultMaterial').innerHTML=modules.map(module=>workerMaterialDefaultsMarkup(worker,module,pendingMaterialLists[module])).join('');return true;};
   let pendingMaterial=String(w?.upperDefaultMaterialId||'');
-  const refreshWorkerMaterial=()=>{if(refreshSelectedMaterials(document.getElementById('wCategory')?.value??w?.category??initialCategory))return;const current=document.getElementById('wDefaultMaterial');if(current)pendingMaterial=current.value;const category=document.getElementById('wCategory')?.value??w?.category??'',list=upperCategoryMaterials(category),missing=pendingMaterial&&!list.some(m=>String(m.id)===pendingMaterial);document.getElementById('workerDefaultMaterial').innerHTML=!workerProductionArticleOnly(category)&&upperWorkerEditorModules({...w,category}).includes('upper')?'<label>Default Material</label><select id="wDefaultMaterial"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(pendingMaterial)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===pendingMaterial?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>':'';};
-  refreshWorkerMaterial();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerMaterial);
+  const refreshWorkerMaterial=()=>{if(refreshSelectedMaterials(document.getElementById('wCategory')?.value??w?.category??initialCategory)){syncProdDefaultsVisibility();return;}const current=document.getElementById('wDefaultMaterial');if(current)pendingMaterial=current.value;const category=document.getElementById('wCategory')?.value??w?.category??'',list=upperCategoryMaterials(category),missing=pendingMaterial&&!list.some(m=>String(m.id)===pendingMaterial);document.getElementById('workerDefaultMaterial').innerHTML=!workerProductionArticleOnly(category)&&upperWorkerEditorModules({...w,category}).includes('upper')?'<label>Default Material</label><select id="wDefaultMaterial"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(pendingMaterial)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===pendingMaterial?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>':'';syncProdDefaultsVisibility();};
   const pendingBfMaterials={batam:String(w?.batamDefaultMaterialId||''),finished:String(w?.finishedDefaultMaterialId||'')};
-  const refreshBfMaterials=()=>{if(workerEditorDefaultModules({...w,category:document.getElementById('wCategory')?.value??w?.category??initialCategory}).length){document.getElementById('workerBfDefaultMaterials').innerHTML='';return;}document.querySelectorAll('[data-bf-default-material]').forEach(el=>pendingBfMaterials[el.dataset.bfDefaultMaterial]=el.value);const category=document.getElementById('wCategory')?.value??w?.category??'',modules=workerProductionArticleOnly(category)?[]:workerEditorDefaultModules({...w,category}).filter(m=>m==='batam'||m==='finished');document.getElementById('workerBfDefaultMaterials').innerHTML=modules.map(module=>{const list=bfMaterialList(module),id=pendingBfMaterials[module],missing=id&&!list.some(m=>String(m.id)===id);return '<label>Default Material'+(modules.length>1?' ('+module+')':'')+'</label><select data-bf-default-material="'+module+'"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(id)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===id?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>';}).join('');};
-  refreshBfMaterials();document.getElementById('wCategory')?.addEventListener('change',refreshBfMaterials);
+  const refreshBfMaterials=()=>{if(workerEditorDefaultModules({...w,category:document.getElementById('wCategory')?.value??w?.category??initialCategory}).length){document.getElementById('workerBfDefaultMaterials').innerHTML='';syncProdDefaultsVisibility();return;}document.querySelectorAll('[data-bf-default-material]').forEach(el=>pendingBfMaterials[el.dataset.bfDefaultMaterial]=el.value);const category=document.getElementById('wCategory')?.value??w?.category??'',modules=workerProductionArticleOnly(category)?[]:workerEditorDefaultModules({...w,category}).filter(m=>m==='batam'||m==='finished');document.getElementById('workerBfDefaultMaterials').innerHTML=modules.map(module=>{const list=bfMaterialList(module),id=pendingBfMaterials[module],missing=id&&!list.some(m=>String(m.id)===id);return '<label>Default Material'+(modules.length>1?' ('+module+')':'')+'</label><select data-bf-default-material="'+module+'"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(id)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===id?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>';}).join('');syncProdDefaultsVisibility();};
   const pendingRates=JSON.parse(JSON.stringify(w?.articleLabourRates||{}));
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
-  const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-article-rate]').forEach(el=>{const module=el.dataset.workerRateModule;pendingRates[module]={...(pendingRates[module]||{}),[el.dataset.workerArticleRate]:el.value};});document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>(workerEditorDefaultModules({...w,category}).includes(module)?'<span style="display:inline-flex;align-items:center;flex-wrap:wrap;">':'')+'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" data-worker-article-check style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>'+(workerEditorDefaultModules({...w,category}).includes(module)?'<label data-worker-rate-label="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'':'hidden')+' style="display:'+(ids.includes(String(a.id))?'inline-flex':'none')+';gap:5px;align-items:center;margin-right:10px;">Labour Rate <input data-worker-article-rate="'+esc(a.id)+'" data-worker-rate-module="'+module+'" type="number" min="0" step="0.01" style="width:100px;display:inline-block;" value="'+esc(pendingRates[module]?.[String(a.id)]??workerArticleLabourRate({...w,category},module,a))+'"></label>':'')+(workerEditorDefaultModules({...w,category}).includes(module)?'</span>':'')).join('')+'</fieldset>';}).join('');};
+  const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-article-rate]').forEach(el=>{const module=el.dataset.workerRateModule;pendingRates[module]={...(pendingRates[module]||{}),[el.dataset.workerArticleRate]:el.value};});document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>(workerEditorDefaultModules({...w,category}).includes(module)?'<span style="display:inline-flex;align-items:center;flex-wrap:wrap;">':'')+'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" data-worker-article-check style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>'+(workerEditorDefaultModules({...w,category}).includes(module)?'<label data-worker-rate-label="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'':'hidden')+' style="display:'+(ids.includes(String(a.id))?'inline-flex':'none')+';gap:5px;align-items:center;margin-right:10px;">Labour Rate <input data-worker-article-rate="'+esc(a.id)+'" data-worker-rate-module="'+module+'" type="number" min="0" step="0.01" style="width:100px;display:inline-block;" value="'+esc(pendingRates[module]?.[String(a.id)]??workerArticleLabourRate({...w,category},module,a))+'"></label>':'')+(workerEditorDefaultModules({...w,category}).includes(module)?'</span>':'')).join('')+'</fieldset>';}).join('');syncProdDefaultsVisibility();};
   document.getElementById('workerDefaultArticles').addEventListener('change',event=>{if(!event.target.matches('[data-worker-article-check]'))return;const group=event.target.closest('[data-worker-default-module]');group.querySelectorAll('[data-worker-rate-label]').forEach(label=>{if(label.dataset.workerRateLabel===event.target.value){label.hidden=!event.target.checked;label.style.display=event.target.checked?'inline-flex':'none';}});});
-  refreshWorkerDefaults();document.getElementById('wCategory')?.addEventListener('change',refreshWorkerDefaults);
+  const onCategoryChanged = ()=>{ syncCategoryBadge(); refreshWorkerMaterial(); refreshBfMaterials(); refreshWorkerDefaults(); };
+  onCategoryChanged();
+  document.getElementById('wCategory')?.addEventListener('change', onCategoryChanged);
+
+  // Stacked Category Manager overlay (keeps unsaved Add/Edit Worker form inputs intact)
+  const catOverlay = document.getElementById('wCatMgrOverlay');
+  let editingCatName = null;
+  const refreshCategorySelect = (preferredVal)=>{
+    const selEl = document.getElementById('wCategory');
+    if(!selEl) return;
+    const targetVal = preferredVal !== undefined ? preferredVal : selEl.value;
+    selEl.innerHTML = buildCategoryOptionsHtml(targetVal);
+    onCategoryChanged();
+  };
+  const renderCatManagerList = ()=>{
+    const listEl = document.getElementById('wCatMgrList');
+    const supEl = document.getElementById('wCatMgrSuppliers');
+    const archEl = document.getElementById('wCatMgrArchived');
+    if(!listEl) return;
+    const active = (workers||[]).filter(x=>x && !x.archived);
+    const allActiveCats = workerCategoryOptions(document.getElementById('wCategory')?.value || '').filter(c=>!isArchivedWorkerCategory(c));
+    const workerCats = allActiveCats.filter(c=>!isSupplierWorkerCategory(c));
+    const supplierCats = allActiveCats.filter(c=>isSupplierWorkerCategory(c));
+    const renderCatRow = (cat, inSuppliers)=>{
+      const count = active.filter(x=>workerCategoryCompareKey(x.category)===workerCategoryCompareKey(cat)).length;
+      const isEditing = editingCatName && workerCategoryCompareKey(editingCatName)===workerCategoryCompareKey(cat);
+      const displayLabel = workerUrduCategoryLabel(cat);
+      if(isEditing){
+        return `<div class="wk-catmgr-row is-editing">
+          <div class="wk-catmgr-edit-wrap">
+            <input type="text" class="wk-catmgr-edit-input" data-cat-edit-input value="${esc(workerCategoryRenameProtected(cat)?displayLabel:cat)}" autocomplete="off">
+            <button type="button" class="wk-catmgr-save-inline" data-cat-rename-save="${esc(cat)}">محفوظ</button>
+            <button type="button" class="wk-catmgr-cancel-inline" data-cat-rename-cancel>منسوخ</button>
+          </div>
+        </div>`;
+      }
+      return `<div class="wk-catmgr-row">
+        <div class="wk-catmgr-row-info">
+          <span class="wk-catmgr-count"><bdi dir="ltr">${count}</bdi></span>
+          <span class="wk-catmgr-name" title="${esc(cat)}">${esc(displayLabel)}</span>
+        </div>
+        <div class="wk-catmgr-row-actions">
+          <button type="button" class="wk-catmgr-icon-btn wk-catmgr-edit-btn" data-cat-rename="${esc(cat)}" title="نام تبدیل کریں" aria-label="نام تبدیل کریں">${pencilSvg}</button>
+          <button type="button" class="wk-catmgr-icon-btn wk-catmgr-sup-btn ${inSuppliers?'is-supplier':''}" data-cat-supplier="${esc(cat)}" data-cat-in-suppliers="${inSuppliers?'1':'0'}" title="${inSuppliers?'ورکرز میں واپس لائیں':'سپلائرز میں منتقل کریں'}" aria-label="${inSuppliers?'ورکرز میں واپس لائیں':'سپلائرز میں منتقل کریں'}">${supplierSvg}</button>
+          <button type="button" class="wk-catmgr-icon-btn wk-catmgr-arch-btn" data-cat-archive="${esc(cat)}" title="آرکائیو کریں" aria-label="آرکائیو کریں">${archiveSvg}</button>
+        </div>
+      </div>`;
+    };
+    if(!workerCats.length){
+      listEl.innerHTML = `<div class="wk-catmgr-empty">کوئی ورکر کیٹیگری موجود نہیں۔</div>`;
+    }else{
+      listEl.innerHTML = workerCats.map(cat=>renderCatRow(cat, false)).join('');
+    }
+    if(supEl){
+      if(!supplierCats.length){
+        supEl.hidden = true;
+        supEl.innerHTML = '';
+      }else{
+        supEl.hidden = false;
+        supEl.innerHTML = `<div class="wk-catmgr-sup-title">سپلائر کیٹیگریز (<bdi dir="ltr">${supplierCats.length}</bdi>)</div>` +
+          supplierCats.map(cat=>renderCatRow(cat, true)).join('');
+      }
+    }
+    const bindCategoryRowHandlers = (scopeEl)=>{
+      if(!scopeEl) return;
+      scopeEl.querySelectorAll('[data-cat-rename]').forEach(btn=>btn.onclick=()=>{
+        editingCatName = btn.dataset.catRename;
+        renderCatManagerList();
+        const inp = catOverlay?.querySelector('[data-cat-edit-input]');
+        if(inp){ inp.focus(); inp.select(); }
+      });
+      scopeEl.querySelectorAll('[data-cat-rename-cancel]').forEach(btn=>btn.onclick=()=>{
+        editingCatName = null;
+        renderCatManagerList();
+      });
+      scopeEl.querySelectorAll('[data-cat-rename-save]').forEach(btn=>btn.onclick=async()=>{
+        if(btn.disabled) return;
+        const oldName = btn.dataset.catRenameSave;
+        const inp = scopeEl.querySelector('[data-cat-edit-input]');
+        const newName = String(inp?.value||'').trim();
+        if(!newName){ toast('کیٹیگری کا نام درج کریں'); return; }
+        const isSystem = workerCategoryRenameProtected(oldName);
+        if(!isSystem && workerCategoryCompareKey(oldName)===workerCategoryCompareKey(newName)){ editingCatName=null; renderCatManagerList(); return; }
+        if(isSystem && workerCategoryCompareKey(workerUrduCategoryLabel(oldName))===workerCategoryCompareKey(newName)){ editingCatName=null; renderCatManagerList(); return; }
+        const prevSel = document.getElementById('wCategory')?.value || '';
+        btn.disabled = true;
+        const ok = await renameWorkerCategory(oldName, newName);
+        if(!ok){ btn.disabled = false; return; }
+        editingCatName = null;
+        const nextSel = (!isSystem && workerCategoryCompareKey(prevSel)===workerCategoryCompareKey(oldName)) ? newName : prevSel;
+        refreshCategorySelect(nextSel);
+        renderCatManagerList();
+        render();
+        toast('کیٹیگری کا نام تبدیل ہو گیا');
+      });
+      scopeEl.querySelectorAll('[data-cat-supplier]').forEach(btn=>btn.onclick=async()=>{
+        if(btn.disabled) return;
+        const cat = btn.dataset.catSupplier;
+        const currentlyInSuppliers = btn.dataset.catInSuppliers === '1';
+        const label = workerUrduCategoryLabel(cat);
+        const msg = currentlyInSuppliers
+          ? `کیا آپ "${label}" کو واپس ورکرز میں منتقل کرنا چاہتے ہیں؟`
+          : `کیا آپ "${label}" اور اس کے ورکرز کو سپلائرز ٹیب میں منتقل کرنا چاہتے ہیں؟`;
+        if(!confirm(msg)) return;
+        const prevSel = document.getElementById('wCategory')?.value || '';
+        btn.disabled = true;
+        const ok = await toggleWorkerCategorySupplier(cat, !currentlyInSuppliers);
+        if(!ok){ btn.disabled = false; return; }
+        const nextSel = workerCategoryCompareKey(prevSel)===workerCategoryCompareKey(cat) && ((!currentlyInSuppliers && !isSupplierContext) || (currentlyInSuppliers && isSupplierContext)) ? '' : prevSel;
+        refreshCategorySelect(nextSel);
+        renderCatManagerList();
+        render();
+        toast(currentlyInSuppliers ? 'کیٹیگری ورکرز میں واپس آ گئی' : 'کیٹیگری سپلائرز میں منتقل ہو گئی');
+      });
+      scopeEl.querySelectorAll('[data-cat-archive]').forEach(btn=>btn.onclick=async()=>{
+        if(btn.disabled) return;
+        const cat = btn.dataset.catArchive;
+        const count = active.filter(x=>workerCategoryCompareKey(x.category)===workerCategoryCompareKey(cat)).length;
+        const label = workerUrduCategoryLabel(cat);
+        const msg = count>0
+          ? `کیا آپ "${label}" کیٹیگری آرکائیو کرنا چاہتے ہیں؟ اس کے ${count} ورکرز بھی آرکائیو ہو جائیں گے اور بعد میں بحال کیے جا سکیں گے۔`
+          : `کیا آپ "${label}" کیٹیگری آرکائیو کرنا چاہتے ہیں؟ بعد میں بحال کی جا سکے گی۔`;
+        if(!confirm(msg)) return;
+        const prevSel = document.getElementById('wCategory')?.value || '';
+        btn.disabled = true;
+        const ok = await archiveWorkerCategory(cat);
+        if(!ok){ btn.disabled = false; return; }
+        const nextSel = workerCategoryCompareKey(prevSel)===workerCategoryCompareKey(cat) ? '' : prevSel;
+        refreshCategorySelect(nextSel);
+        renderCatManagerList();
+        render();
+        toast('کیٹیگری آرکائیو ہو گئی');
+      });
+    };
+    bindCategoryRowHandlers(listEl);
+    bindCategoryRowHandlers(supEl);
+    if(archEl){
+      const archivedEntries = workerArchivedCategoryEntries();
+      if(!archivedEntries.length){
+        archEl.hidden = true;
+        archEl.innerHTML = '';
+      }else{
+        archEl.hidden = false;
+        archEl.innerHTML = `<div class="wk-catmgr-arch-title">آرکائیو کیٹیگریز (<bdi dir="ltr">${archivedEntries.length}</bdi>)</div>` +
+          archivedEntries.map(entry=>{
+            const archivedWCount = Array.isArray(entry.workerIds)
+              ? entry.workerIds.filter(wid=>workers.some(x=>x && x.archived && String(x.id)===String(wid))).length
+              : (workers||[]).filter(x=>x && x.archived && workerCategoryCompareKey(x.category)===workerCategoryCompareKey(entry.name)).length;
+            return `<div class="wk-catmgr-arch-row">
+              <div class="wk-catmgr-row-info">
+                <span class="wk-catmgr-count wk-catmgr-count-muted"><bdi dir="ltr">${archivedWCount}</bdi></span>
+                <span class="wk-catmgr-name" title="${esc(entry.name)}">${esc(workerUrduCategoryLabel(entry.name))}</span>
+              </div>
+              <button type="button" class="wk-catmgr-restore-btn" data-cat-restore="${esc(entry.name)}">بحال کریں</button>
+            </div>`;
+          }).join('');
+        archEl.querySelectorAll('[data-cat-restore]').forEach(btn=>btn.onclick=async()=>{
+          if(btn.disabled) return;
+          const cat = btn.dataset.catRestore;
+          btn.disabled = true;
+          const ok = await restoreWorkerCategory(cat);
+          if(!ok){ btn.disabled = false; return; }
+          refreshCategorySelect();
+          renderCatManagerList();
+          render();
+          toast('کیٹیگری اور ورکرز بحال ہو گئے');
+        });
+      }
+    }
+  };
+  const openCatManager = ()=>{
+    if(!catOverlay) return;
+    editingCatName = null;
+    catOverlay.hidden = false;
+    renderCatManagerList();
+    document.getElementById('wCatNewName')?.focus();
+  };
+  const closeCatManager = ()=>{
+    if(!catOverlay) return;
+    editingCatName = null;
+    catOverlay.hidden = true;
+  };
+  document.getElementById('wCatManageBtn')?.addEventListener('click', openCatManager);
+  document.getElementById('wCatMgrClose')?.addEventListener('click', closeCatManager);
+  catOverlay?.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(e.target === catOverlay) closeCatManager();
+  });
+  document.getElementById('wCatAddBtn')?.addEventListener('click', async()=>{
+    const btn = document.getElementById('wCatAddBtn');
+    const inp = document.getElementById('wCatNewName');
+    if(!btn || btn.disabled) return;
+    const name = String(inp?.value||'').trim();
+    if(!name){ toast('نئی کیٹیگری کا نام درج کریں'); inp?.focus(); return; }
+    if(isArchivedWorkerCategory(name)){
+      toast('یہ کیٹیگری آرکائیو میں موجود ہے، نیچے سے بحال کریں'); return;
+    }
+    if(workerCategoryOptions().some(v=>workerCategoryCompareKey(v)===workerCategoryCompareKey(name))){
+      toast('یہ کیٹیگری پہلے سے موجود ہے'); return;
+    }
+    const before = captureCloudState();
+    btn.disabled = true;
+    settings.workerCategories = [...(Array.isArray(settings.workerCategories)?settings.workerCategories:[]), name];
+    if(!await saveCriticalCloudState()){
+      applyCloudState(before);
+      btn.disabled = false;
+      toast('کیٹیگری محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔');
+      return;
+    }
+    btn.disabled = false;
+    if(inp) inp.value = '';
+    const currentSel = document.getElementById('wCategory')?.value || '';
+    refreshCategorySelect(currentSel || name);
+    renderCatManagerList();
+    render();
+    toast('کیٹیگری شامل کر دی گئی');
+  });
+  document.getElementById('wCatNewName')?.addEventListener('keydown', e=>{
+    if(e.key==='Enter'){ e.preventDefault(); document.getElementById('wCatAddBtn')?.click(); }
+  });
+  const onModalEsc = e=>{
+    const ov = document.getElementById('wCatMgrOverlay');
+    if(!ov){ document.removeEventListener('keydown', onModalEsc); return; }
+    if(e.key==='Escape' && !ov.hidden){
+      e.preventDefault();
+      e.stopPropagation();
+      closeCatManager();
+    }
+  };
+  document.addEventListener('keydown', onModalEsc);
+
   let photoUploading=false;
   const syncWorkerPhotoUi=()=>{
     const pv=document.getElementById('wPhotoPreviewWrap');
-    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="settings-logo-preview zoomable" style="margin-top:8px;max-width:140px;max-height:140px;object-fit:cover;">`:'';
+    if(pv)pv.innerHTML=pendingPhoto?`<img src="${pendingPhoto}" id="wPhotoPreviewImg" class="wk-photo-img zoomable" alt="${esc(document.getElementById('wName')?.value||w?.name||'')}">`:cameraIconSvg;
+    const sub=document.getElementById('wPhotoSubHint');if(sub)sub.textContent=pendingPhoto?'دیکھنے کے لیے تصویر دبائیں':'لگانے کے لیے دبائیں';
     const cb=document.getElementById('wCropPhoto');if(cb)cb.style.display=pendingPhoto?'inline-flex':'none';
     const rb=document.getElementById('wRemovePhoto');if(rb)rb.style.display=pendingPhoto?'inline-flex':'none';
-    const ch=document.getElementById('wChangePhoto');if(ch)ch.textContent=pendingPhoto?'📷 Change Photo':'📷 Upload Photo';
+    const ch=document.getElementById('wChangePhoto');if(ch)ch.style.display=pendingPhoto?'inline-flex':'none';
   };
   const applyWorkerCrop=async cropped=>{
     if(!cropped)return;
@@ -21581,29 +22287,28 @@ function openWorkerModal(id,initialCategory=''){
       if(!document.getElementById('wPhotoPreviewWrap'))return;
       pendingPhoto=uploaded;
       syncWorkerPhotoUi();
-      toast('Worker image cropped and uploaded');
+      toast('ورکر کی تصویر اپ لوڈ ہو گئی');
     }catch(err){
       console.error('Worker photo R2 upload failed:',err);
-      toast('Could not upload worker image');
+      toast('تصویر اپ لوڈ نہیں ہو سکی');
     }finally{
       photoUploading=false;
       if(saveBtn&&document.getElementById('wSave')===saveBtn)saveBtn.disabled=false;
     }
   };
   const handleNewWorkerPhoto=()=>{
-    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(photoUploading){toast('تصویر اپ لوڈ ہو رہی ہے، براہ کرم انتظار کریں۔');return;}
     const input=document.getElementById('wPhoto');
     const file=input?.files?.[0];
     if(input)input.value='';
     if(file)openImageCropper(file,applyWorkerCrop);
   };
   const cropWorkerPhoto=()=>{
-    if(photoUploading){toast('Photo is uploading. Please wait.');return;}
+    if(photoUploading){toast('تصویر اپ لوڈ ہو رہی ہے، براہ کرم انتظار کریں۔');return;}
     if(pendingPhoto)openImageCropper(pendingPhoto,applyWorkerCrop);
-    else toast('پہلے Worker کی تصویر منتخب کریں');
+    else toast('پہلے ورکر کی تصویر منتخب کریں');
   };
   // Worker-name autocomplete: search the existing Workers data directly.
-  // This is only a suggestion UI; it does not create a second worker list or database.
   const wNameInput = document.getElementById('wName');
   const wNameResults = document.getElementById('wNameSearchResults');
   const renderExistingWorkerNames = (query)=>{
@@ -21612,11 +22317,11 @@ function openWorkerModal(id,initialCategory=''){
     if(!q){ wNameResults.innerHTML=''; wNameResults.style.display='none'; return; }
     const matches=(workers||[]).filter(x=>x && String(x.name||'').trim() && String(x.name||'').toLowerCase().includes(q));
     if(!matches.length){
-      wNameResults.innerHTML='<div style="padding:9px;color:var(--muted);">No saved worker found.</div>';
+      wNameResults.innerHTML='<div class="wk-name-empty">کوئی محفوظ ورکر نہیں ملا۔</div>';
       wNameResults.style.display='block';
       return;
     }
-    wNameResults.innerHTML=matches.map(x=>`<button type="button" data-existing-worker="${esc(x.id)}" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border,#eee);background:transparent;padding:9px;cursor:pointer;"><strong>${esc(x.name)}</strong>${x.phone?` <span style="color:var(--muted);font-size:11px;">${esc(x.phone)}</span>`:''}</button>`).join('');
+    wNameResults.innerHTML=matches.map(x=>`<button type="button" data-existing-worker="${esc(x.id)}" class="wk-name-opt"><strong>${esc(x.name)}</strong>${(x.whatsapp||x.phone)?` <span><bdi dir="ltr">${esc(x.whatsapp||x.phone)}</bdi></span>`:''}</button>`).join('');
     wNameResults.querySelectorAll('[data-existing-worker]').forEach(btn=>btn.onclick=()=>{
       const found=(workers||[]).find(x=>String(x.id)===String(btn.dataset.existingWorker));
       if(found){ wNameInput.value=found.name; wNameResults.style.display='none'; wNameInput.focus(); }
@@ -21629,29 +22334,64 @@ function openWorkerModal(id,initialCategory=''){
     wNameInput.addEventListener('keydown',e=>{ if(e.key==='Escape' && wNameResults) wNameResults.style.display='none'; });
   }
   document.getElementById('wPhoto').addEventListener('change',handleNewWorkerPhoto);
-  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
+  document.getElementById('wPhotoCircle').onclick=()=>{
+    if(photoUploading){toast('تصویر اپ لوڈ ہو رہی ہے، براہ کرم انتظار کریں۔');return;}
+    if(pendingPhoto){ openImageLightbox(pendingPhoto); return; }
+    const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}
+  };
+  document.getElementById('wChangePhoto').onclick=()=>{if(photoUploading){toast('تصویر اپ لوڈ ہو رہی ہے، براہ کرم انتظار کریں۔');return;}const input=document.getElementById('wPhoto');if(input){input.value='';input.click();}};
   document.getElementById('wCropPhoto').onclick=cropWorkerPhoto;
-  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('Photo is uploading. Please wait.');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('Photo removed. Click Save to apply.');};
+  document.getElementById('wRemovePhoto').onclick=()=>{if(photoUploading){toast('تصویر اپ لوڈ ہو رہی ہے، براہ کرم انتظار کریں۔');return;}pendingPhoto='';const input=document.getElementById('wPhoto');if(input)input.value='';syncWorkerPhotoUi();toast('تصویر ہٹا دی گئی۔ محفوظ کریں پر کلک کریں۔');};
   document.getElementById('wCancel').onclick=closeModal;
-  document.getElementById('wPhotoPreviewWrap').addEventListener('click', ()=>{ if(pendingPhoto) openImageLightbox(pendingPhoto); });
+  document.getElementById('wCloseTop').onclick=closeModal;
   document.getElementById('wSave').onclick=async()=>{
-    if(photoUploading){toast('Please wait for photo upload to finish before saving.');return;}
+    if(photoUploading){toast('تصویر اپ لوڈ مکمل ہونے تک انتظار کریں۔');return;}
     const saveBtn=document.getElementById('wSave');
     const nameEl=document.getElementById('wName');
     if(!nameEl){
-      toast('Worker Name field is required. Please enable Worker Name in Manage Columns.');
+      toast('ورکر کا نام ضروری ہے');
       return;
     }
     const name=factoryReadName('wName');
     const categoryEl=document.getElementById('wCategory');
-    const phoneEl=document.getElementById('wPhone');
+    const branchEl=document.getElementById('wBranch');
     const whatsappEl=document.getElementById('wWhatsapp');
+    const baqiEl=document.getElementById('wBaqi');
+    const extraEl=document.getElementById('wExtraAdvance');
     const category=categoryEl ? categoryEl.value : (w?.category||initialCategory);
-    const phone=phoneEl ? phoneEl.value.trim() : (workerEditorDefaultModules({...w,category}).length?w?.phone||'':'');
-    const whatsapp=whatsappEl ? whatsappEl.value.trim() : (workerEditorDefaultModules({...w,category}).length?w?.whatsapp||'':'');
-    if(!name){ toast('Please enter a name'); return; }
-    const customFields = workerEditorDefaultModules({...w,category}).length?{...(w?.customFields||{})}:{};
-    document.querySelectorAll('.wCustomField').forEach(inp=>{ customFields[inp.dataset.colid] = inp.value.trim(); });
+    const phone=w ? (w.phone||'') : '';
+    const whatsapp=whatsappEl ? whatsappEl.value.trim() : (w?.whatsapp||'');
+    const branchVal=branchEl ? branchEl.value.trim() : '';
+    const baqiRaw=String(baqiEl?.value??'').trim();
+    const extraRaw=String(extraEl?.value??'').trim();
+    const baqiNum=baqiRaw===''?0:Number(baqiRaw.replace(/,/g,''));
+    const extraNum=extraRaw===''?0:Number(extraRaw.replace(/,/g,''));
+    if(!name){ toast('ورکر کا نام درج کریں'); nameEl.focus(); return; }
+    if(!Number.isFinite(baqiNum) || baqiNum<0){ toast('پچھلی باقی درست درج کریں'); baqiEl?.focus(); return; }
+    if(!Number.isFinite(extraNum) || extraNum<0){ toast('اضافی ایڈوانس درست درج کریں'); extraEl?.focus(); return; }
+    if(!baqiCol && baqiNum>0){ toast('BAQI کالم موجود نہیں، پچھلی باقی محفوظ نہیں کی جا سکتی'); return; }
+    const customFields = { ...(w?.customFields||{}) };
+    if(branchCol){ customFields[branchCol.id] = branchVal; }
+    if(baqiCol){
+      const baqiStr = baqiNum>0 ? String(baqiNum) : (baqiRaw==='' ? '' : '0');
+      customFields[baqiCol.id] = baqiStr;
+      if(Object.prototype.hasOwnProperty.call(customFields, baqiCol.label)){
+        customFields[baqiCol.label] = baqiStr;
+      }
+    }
+    const existingDirectExtraKey = w ? directExtraKeys.find(k=>Object.prototype.hasOwnProperty.call(w,k) && hasNumericVal(w[k])) : null;
+    let existingNestedExtra = null;
+    if(!existingDirectExtraKey && w){
+      for(const parentKey of nestedExtraParents){
+        const parent = w[parentKey];
+        if(!parent || typeof parent!=='object') continue;
+        const hitKey = directExtraKeys.find(k=>Object.prototype.hasOwnProperty.call(parent,k) && hasNumericVal(parent[k]));
+        if(hitKey){ existingNestedExtra = { parentKey, key:hitKey }; break; }
+      }
+    }
+    if(!existingDirectExtraKey && !existingNestedExtra && extraCol){
+      customFields[extraCol.id] = extraNum>0 ? String(extraNum) : (extraRaw==='' ? '' : '0');
+    }
     const defaultArticleUpdates={};let invalidDefault=false;document.querySelectorAll('[data-worker-default-module]').forEach(group=>{const module=group.dataset.workerDefaultModule,ids=[...group.querySelectorAll('input:checked')].map(el=>el.value),old=workerDefaultArticleIds(w,module);if(ids.some(id=>!old.includes(id)&&!workerDefaultArticleList(module).some(a=>String(a.id)===id)))invalidDefault=true;if(ids.length!==old.length||ids.some(id=>!old.includes(id)))defaultArticleUpdates[module]=ids;});if(invalidDefault){toast('Select valid Default Articles');return;}
     const materialSelect=document.getElementById('wDefaultMaterial'),materialValue=materialSelect?.value||'',materialChanged=!!materialSelect&&materialValue!==String(w?.upperDefaultMaterialId||'');
     if(materialChanged&&materialValue&&!(settings.upperMaterials||[]).some(m=>String(m.id)===materialValue)){toast('Select a valid Default Material');return;}
@@ -21665,11 +22405,22 @@ function openWorkerModal(id,initialCategory=''){
     if(saveBtn) saveBtn.disabled=true;
     if(w){ w.name=name; w.category=category; w.phone=phone; w.whatsapp=whatsapp; w.photo=pendingPhoto; w.customFields=customFields; }
     else { workers.push({id:uid(), name, category, phone, whatsapp, photo:pendingPhoto, customFields}); }
-    if(Object.keys(defaultArticleUpdates).length){const target=w||workers[workers.length-1];target.defaultArticleLists={...(target.defaultArticleLists||{}),...defaultArticleUpdates};}
-    if(materialChanged)(w||workers[workers.length-1]).upperDefaultMaterialId=materialValue;
-    Object.assign(w||workers[workers.length-1],bfMaterialUpdates);
-    const defaultsTarget=w||workers[workers.length-1];if(document.querySelector('[data-worker-article-rate]'))defaultsTarget.articleLabourRates=rateUpdates;
-    if(Object.keys(materialListUpdates).length){defaultsTarget.defaultMaterialLists={...(defaultsTarget.defaultMaterialLists||{}),...materialListUpdates};Object.entries(materialListUpdates).forEach(([module,ids])=>{defaultsTarget[module+'DefaultMaterialId']=ids[0]||'';});}
+    const savedTarget = w || workers[workers.length-1];
+    if(!branchCol && (branchVal || Object.prototype.hasOwnProperty.call(savedTarget,'factoryBranch'))){
+      savedTarget.factoryBranch = branchVal;
+    }
+    if(existingDirectExtraKey){
+      savedTarget[existingDirectExtraKey] = extraNum;
+    }else if(existingNestedExtra){
+      savedTarget[existingNestedExtra.parentKey][existingNestedExtra.key] = extraNum;
+    }else if(!extraCol && (extraNum>0 || Object.prototype.hasOwnProperty.call(savedTarget,'additionalAdvance'))){
+      savedTarget.additionalAdvance = extraNum;
+    }
+    if(Object.keys(defaultArticleUpdates).length){savedTarget.defaultArticleLists={...(savedTarget.defaultArticleLists||{}),...defaultArticleUpdates};}
+    if(materialChanged)savedTarget.upperDefaultMaterialId=materialValue;
+    Object.assign(savedTarget,bfMaterialUpdates);
+    if(document.querySelector('[data-worker-article-rate]'))savedTarget.articleLabourRates=rateUpdates;
+    if(Object.keys(materialListUpdates).length){savedTarget.defaultMaterialLists={...(savedTarget.defaultMaterialLists||{}),...materialListUpdates};Object.entries(materialListUpdates).forEach(([module,ids])=>{savedTarget[module+'DefaultMaterialId']=ids[0]||'';});}
     // Worker and audit must commit or roll back together, without a second PUT.
     auditLog.push({id:uid(), date:new Date().toISOString(), action:w?'Worker Updated':'Worker Created', details:String(name||'')});
     if(auditLog.length>500) auditLog=auditLog.slice(-500);
@@ -21677,11 +22428,11 @@ function openWorkerModal(id,initialCategory=''){
     if(!workerSaved){
       applyCloudState(beforeWorkerSave);
       if(saveBtn) saveBtn.disabled=false;
-      toast('Worker could not be saved. Please try again.');
+      toast('ورکر محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔');
       return;
     }
-    const savedWorker=w||workers[workers.length-1];Object.keys(materialListUpdates).forEach(module=>{if(module==='upper')upperMaterialChoices.delete(productionArticleChoiceKey(savedWorker,'upper-material'));else bfMaterialChoices.delete(productionArticleChoiceKey(savedWorker,module+'-material'));});Object.keys(defaultArticleUpdates).forEach(module=>{productionDefaultSelections.delete(productionArticleChoiceKey(savedWorker,module));productionArticleChoices.delete(productionArticleChoiceKey(savedWorker,module));});
-    closeModal(); render(); toast('Saved successfully');
+    Object.keys(materialListUpdates).forEach(module=>{if(module==='upper')upperMaterialChoices.delete(productionArticleChoiceKey(savedTarget,'upper-material'));else bfMaterialChoices.delete(productionArticleChoiceKey(savedTarget,module+'-material'));});Object.keys(defaultArticleUpdates).forEach(module=>{productionDefaultSelections.delete(productionArticleChoiceKey(savedTarget,module));productionArticleChoices.delete(productionArticleChoiceKey(savedTarget,module));});
+    closeModal(); render(); toast('محفوظ ہو گیا');
   };
 }
 
@@ -30724,6 +31475,15 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('btnAddWorker')?.addEventListener('click', ()=>openWorkerModal());
   document.getElementById('btnAddWorkerCategory')?.addEventListener('click',openWorkerCategoryModal);
   document.getElementById('btnRenameWorkerCategory')?.addEventListener('click',openWorkerCategoryRenameModal);
+  document.querySelectorAll('[data-workers-tab]').forEach(b=>b.addEventListener('click', ()=>{
+    const tab = b.dataset.workersTab === 'suppliers' ? 'suppliers' : 'workers';
+    if(workersActiveTab !== tab){ workersActiveTab = tab; workerCategoryFilter = null; render(); }
+  }));
+  document.querySelectorAll('[data-worker-cat-pill]').forEach(b=>b.addEventListener('click', ()=>{
+    const val = b.dataset.workerCatPill || '';
+    workerCategoryFilter = val || null;
+    render();
+  }));
   document.getElementById('btnClearWorkerFilter')?.addEventListener('click', ()=>{ workerCategoryFilter=null; render(); });
   document.getElementById('workerCategoryFilterSelect')?.addEventListener('change', e=>{
     workerCategoryFilter = e.target.value || null;
