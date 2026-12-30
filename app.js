@@ -14671,8 +14671,10 @@ function dashboardLiveCardHtml(kind){
 }
 function dashboardCardsRowHtml(row,original,autoLiveQueue=null){
  const config=dashboardCardsLoad(),defaults=dashboardCardsDefault();
- const outsideCaption=(html,id)=>{const caption=html.match(/<span class="dashboard-card-caption">[\s\S]*?<\/span>/)?.[0]||'',card=html.replace(caption,'');return '<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'">'+card+'<div class="dashboard-card-footer">'+caption+'</div></div>';};
- const liveTile=(id,kind,triggerAttr)=>'<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'" data-dashboard-live-tile="'+kind+'"><button type="button" class="stat dashboard-visual-card dashboard-live-card" id="dashBox-'+id+'" '+triggerAttr+' data-dashboard-live-card="'+kind+'">'+dashboardLiveCardHtml(kind)+'</button></div>';
+ const eyeSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+ const eyeBtn=(id,kind='')=>'<button type="button" class="dlc-mobile-eye" data-dash-card-eye="'+esc(id)+'"'+(kind?' data-dash-card-eye-kind="'+esc(kind)+'"':'')+' aria-label="Preview card">'+eyeSvg+'</button>';
+ const outsideCaption=(html,id)=>{const caption=html.match(/<span class="dashboard-card-caption">[\s\S]*?<\/span>/)?.[0]||'',card=html.replace(caption,'');return '<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'">'+card+eyeBtn(id)+'<div class="dashboard-card-footer">'+caption+'</div></div>';};
+ const liveTile=(id,kind,triggerAttr)=>'<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'" data-dashboard-live-tile="'+kind+'"><button type="button" class="stat dashboard-visual-card dashboard-live-card" id="dashBox-'+id+'" '+triggerAttr+' data-dashboard-live-card="'+kind+'">'+dashboardLiveCardHtml(kind)+'</button>'+eyeBtn(id,kind)+'</div>';
  const claimAutoLive=id=>{
   if(!Array.isArray(autoLiveQueue)||!autoLiveQueue.length)return null;
   const item=autoLiveQueue.shift();
@@ -32610,11 +32612,40 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   document.getElementById('btnBackPage')?.addEventListener('click', goBack);
   if(!window.__mobileDashCardReadOnlyGuard){
     window.__mobileDashCardReadOnlyGuard=true;
+    const openMobileDashboardCardPreview=(eyeBtn)=>{
+      const tile=eyeBtn?.closest?.('.dashboard-card-tile');
+      if(!tile) return;
+      const liveCard=tile.querySelector('[data-dashboard-live-card]');
+      if(liveCard){
+        const kind=liveCard.dataset.dashboardLiveCard||'';
+        const clone=liveCard.cloneNode(true);
+        clone.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+        clone.querySelectorAll('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab],[data-page],[data-statclick],[data-midbox],[data-customstat],[data-dashboard-add],[data-boximg],[data-editcustomstat],[data-editmidbox]').forEach(el=>{
+          ['data-gas-card-tab','data-magzi-batava-tab','data-laser-piroi-tab','data-press-worker-tab','data-page','data-statclick','data-midbox','data-customstat','data-dashboard-add','data-boximg','data-editcustomstat','data-editmidbox','tabindex','role'].forEach(a=>el.removeAttribute(a));
+        });
+        modal(`<div class="dlc-ro-modal" dir="rtl"><div class="dlc-ro-card" data-dlc-preview-kind="${esc(kind)}">${clone.innerHTML}</div><div class="dlc-ro-actions"><button type="button" class="btn ghost" id="dlcRoPreviewClose">بند کریں</button></div></div>`);
+      }else{
+        const slotId=eyeBtn.dataset.dashCardEye||tile.dataset.uiDashboardSlot||'';
+        const cap=(tile.querySelector('.dashboard-card-footer .dashboard-card-caption, .dashboard-card-caption')?.textContent||'Card Preview').trim();
+        const numTxt=(tile.querySelector('.stat .num')?.textContent||'').trim();
+        const imgUrl=(slotId&&settings.boxImages&&settings.boxImages[slotId])?settings.boxImages[slotId]:'';
+        modal(`<div class="dlc-ro-modal" dir="rtl"><div class="dlc-ro-photo-card"><div class="dlc-ro-photo-head"><span class="dlc-ro-photo-title">${esc(cap)}</span>${numTxt?`<span class="dlc-ro-photo-badge"><bdi dir="ltr">${esc(numTxt)}</bdi></span>`:''}</div>${imgUrl?`<div class="dlc-ro-photo-media"><img src="${esc(imgUrl)}" alt="${esc(cap)}"></div>`:`<div class="dlc-ro-photo-empty">${esc(cap)}</div>`}</div><div class="dlc-ro-actions"><button type="button" class="btn ghost" id="dlcRoPreviewClose">بند کریں</button></div></div>`);
+      }
+      document.getElementById('dlcRoPreviewClose')?.addEventListener('click', closeModal);
+    };
     window.addEventListener('click', e=>{
       if(currentPage!=='dashboard'||!window.matchMedia('(max-width:768px)').matches) return;
       const targetEl=e.target instanceof Element ? e.target : e.target?.parentElement;
+      const eyeBtn=targetEl?.closest('[data-dash-card-eye]');
+      if(eyeBtn){
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        openMobileDashboardCardPreview(eyeBtn);
+        return;
+      }
       if(!targetEl?.closest('#mainArea .dashboard-stats-grid .dashboard-card-tile, #mainArea .dashboard-stats-grid .stat')) return;
-      if(targetEl.closest('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
+      if(targetEl.closest('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab],[data-dash-card-eye]')) return;
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
