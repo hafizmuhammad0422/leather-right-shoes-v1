@@ -8553,60 +8553,86 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     white-space:nowrap!important;
   }
 
-  /* Slot A: Magzi / Batava Suppliers (Billa Magzi Wala + Amin Thanedar Chakwe Wala) */
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-wrap{
+  /* Slot A: Magzi / Batava Suppliers Switchable Card (Billa Magzi Wala <-> Amin Thanedar Chakwe Wala) */
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-body{
     flex:1 1 auto!important;
     display:flex!important;
     flex-direction:column!important;
     justify-content:space-between!important;
-    width:100%!important;
-    min-width:0!important;
+    gap:4px!important;
+    padding:5px 7px 6px!important;
     direction:rtl!important;
     background:#ffffff!important;
-  }
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-sec{
-    flex:1 1 0!important;
-    display:flex!important;
-    flex-direction:column!important;
     min-width:0!important;
   }
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-head{
-    background:linear-gradient(90deg,#12213b 0%,#1a2e52 100%)!important;
-    color:#ffffff!important;
-    border-bottom:1.5px solid #c99a42!important;
-    text-align:center!important;
-    font-size:9px!important;
-    font-weight:800!important;
-    line-height:1.45!important;
-    padding:1px 6px!important;
-    white-space:nowrap!important;
-    overflow:hidden!important;
-    text-overflow:ellipsis!important;
-  }
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-row{
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qty{
     flex:1 1 auto!important;
-    display:grid!important;
-    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    display:flex!important;
+    flex-direction:row!important;
     align-items:center!important;
-    gap:3px!important;
-    padding:3px 5px!important;
-    direction:rtl!important;
+    justify-content:center!important;
+    gap:8px!important;
     min-width:0!important;
+    direction:rtl!important;
   }
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-col{
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qty-multi{
+    justify-content:space-around!important;
+    gap:6px!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qitem{
+    display:inline-flex!important;
+    align-items:baseline!important;
+    justify-content:center!important;
+    gap:4px!important;
+    min-width:0!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qlbl{
+    font-size:10px!important;
+    font-weight:800!important;
+    color:#0f172a!important;
+    line-height:1.4!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qnum{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:15px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.1!important;
+    font-variant-numeric:tabular-nums!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qty-multi .dlc-mb-qnum{
+    font-size:13px!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qunit{
+    font-size:8.5px!important;
+    font-weight:700!important;
+    color:#334155!important;
+    line-height:1.4!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-money{
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    align-items:center!important;
+    gap:4px!important;
+    padding-top:4px!important;
+    border-top:1px solid #e2e8f0!important;
+    direction:rtl!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-mcol{
     display:flex!important;
     flex-direction:column!important;
     align-items:center!important;
     justify-content:center!important;
     min-width:0!important;
-    padding:1.5px 2px!important;
-    border-radius:6px!important;
+    padding:2px 3px!important;
+    border-radius:7px!important;
   }
   #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-total{
     background:#fcf1d8!important;
   }
   #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-lbl{
-    font-size:7.5px!important;
+    font-size:8px!important;
     font-weight:700!important;
     color:#334155!important;
     line-height:1.35!important;
@@ -8615,9 +8641,9 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     text-overflow:ellipsis!important;
     max-width:100%!important;
   }
-  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-val{
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-mval{
     font-family:'Segoe UI',Arial,sans-serif!important;
-    font-size:10px!important;
+    font-size:11.5px!important;
     font-weight:900!important;
     color:#0f172a!important;
     line-height:1.15!important;
@@ -8627,7 +8653,8 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
   #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-green{color:#157347!important;}
   #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-red{color:#9f1239!important;}
 
-  /* Shared Switchable Navy/Gold Pill Header for Slot B (laserPiroi) & Slot C (pressWorkers) */
+  /* Shared Switchable Navy/Gold Pill Header for Slot A (magziBatava), Slot B (laserPiroi) & Slot C (pressWorkers) */
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-sw-tabs,
   #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tabs,
   #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tabs{
     display:flex!important;
@@ -8641,6 +8668,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     flex-shrink:0!important;
     min-width:0!important;
   }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-sw-tab,
   #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tab,
   #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tab{
     flex:1 1 0!important;
@@ -8664,6 +8692,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     user-select:none!important;
     transition:background .12s ease,color .12s ease!important;
   }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-sw-tab.is-active,
   #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tab.is-active,
   #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tab.is-active{
     background:#ffc636!important;

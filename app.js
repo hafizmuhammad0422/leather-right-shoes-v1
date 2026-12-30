@@ -14525,31 +14525,52 @@ function dashboardLiveCardHtml(kind){
   const activeRec=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
   const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
   const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d.getDay()!==5;};
+  const activeTab=window.__dashMagziBatavaTab==='amin'?'amin':'billa';
   const magziWorkers=(workers||[]).filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes, magzi dori & batawa suppliers');
   const billaWorker=magziWorkers.find(w=>/(billa|bila|magzi|بلا|مغزی)/i.test(String(w.name||''))&&!/(amin|ameen|thanedar|امین|تھانیدار)/i.test(String(w.name||'')))||null;
   const aminWorker=magziWorkers.find(w=>/(amin|ameen|thanedar|chakw|امین|تھانیدار|چکو)/i.test(String(w.name||''))&&!/(billa|bila|magzi|بلا|مغزی)/i.test(String(w.name||'')))||null;
+  const targetSup=activeTab==='amin'?aminWorker:billaWorker;
   const accounts=settings.supplierProductionBilling?.accounts||{};
+  const allArts=Array.isArray(settings.upperArticles)?settings.upperArticles:[];
   const allDists=(settings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&inWeek(r));
-  const statsFor=sup=>{
-   if(!sup)return {items:0,mz:0,prev:0,total:0};
-   let items=0,mzCents=0;
-   allDists.filter(r=>String(r.workerId)===String(sup.id)).forEach(r=>{
+  let items=0,dooriQty=0,batawaQty=0,otherQty=0,mzCents=0;
+  if(targetSup){
+   allDists.filter(r=>String(r.workerId)===String(targetSup.id)).forEach(r=>{
     (r.lines||[]).forEach(l=>{
      const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
      if(qty<=0)return;
      items+=qty;
+     if(activeTab==='billa'){
+      const artObj=allArts.find(a=>String(a.id)===String(l.articleId));
+      const artName=String(artObj?.name||l.articleName||'').trim();
+      if(/doori|dori|ڈوری/i.test(artName))dooriQty+=qty;
+      else if(/batawa|btava|batava|بتاوا/i.test(artName))batawaQty+=qty;
+      else otherQty+=qty;
+     }
      if(rate>0)mzCents+=Math.round((qty*rate+Number.EPSILON)*100);
     });
    });
-   const mz=mzCents/100;
-   const acc=accounts[String(sup.id)];
-   const prev=acc?Math.round(((Number(acc.openingAmount??acc.currentBalance??0)||0)+Number.EPSILON)*100)/100:0;
-   const total=Math.round(((prev+mz)+Number.EPSILON)*100)/100;
-   return {items,mz,prev,total};
-  };
-  const s1=statsFor(billaWorker),s2=statsFor(aminWorker);
-  const sectionHtml=(title,st)=>`<div class="dlc-mb-sec"><div class="dlc-mb-head">${esc(title)}</div><div class="dlc-mb-row"><div class="dlc-mb-col"><span class="dlc-mb-lbl">آئٹمز</span><strong class="dlc-mb-val"><bdi dir="ltr">${esc(fmtDec(st.items))}</bdi></strong></div><div class="dlc-mb-col"><span class="dlc-mb-lbl">مزدوری</span><strong class="dlc-mb-val dlc-mb-green"><bdi dir="ltr">${esc(fmtNum(st.mz))}</bdi></strong></div><div class="dlc-mb-col"><span class="dlc-mb-lbl">پچھلی رقم</span><strong class="dlc-mb-val dlc-mb-red"><bdi dir="ltr">${esc(fmtNum(st.prev))}</bdi></strong></div><div class="dlc-mb-col dlc-mb-total"><span class="dlc-mb-lbl">ٹوٹل رقم</span><strong class="dlc-mb-val"><bdi dir="ltr">${esc(fmtNum(st.total))}</bdi></strong></div></div></div>`;
-  return `<div class="dlc-mb-wrap">${sectionHtml('بلا مغزی والا',s1)}${sectionHtml('امین تھانیدار چکوے والا',s2)}</div>`;
+  }
+  const mz=mzCents/100;
+  const acc=targetSup?accounts[String(targetSup.id)]:null;
+  const prev=acc?Math.round(((Number(acc.openingAmount??acc.currentBalance??0)||0)+Number.EPSILON)*100)/100:0;
+  const total=Math.round(((prev+mz)+Number.EPSILON)*100)/100;
+  let qtyHtml='';
+  if(activeTab==='amin'){
+   qtyHtml=`<div class="dlc-mb-qty"><span class="dlc-mb-qitem"><span class="dlc-mb-qlbl">چکوا</span><strong class="dlc-mb-qnum"><bdi dir="ltr">${esc(fmtDec(items))}</bdi></strong><span class="dlc-mb-qunit">آئٹمز</span></span></div>`;
+  }else{
+   const parts=[];
+   if(dooriQty>0)parts.push({lbl:'ڈوری',qty:dooriQty,unit:'آئٹمز'});
+   if(batawaQty>0)parts.push({lbl:'بتاوا',qty:batawaQty,unit:'آئٹمز'});
+   if(otherQty>0)parts.push({lbl:'',qty:otherQty,unit:'آئٹمز'});
+   if(!parts.length){
+    qtyHtml=`<div class="dlc-mb-qty"><span class="dlc-mb-qitem"><strong class="dlc-mb-qnum"><bdi dir="ltr">0</bdi></strong><span class="dlc-mb-qunit">آئٹمز</span></span></div>`;
+   }else{
+    qtyHtml=`<div class="dlc-mb-qty${parts.length>1?' dlc-mb-qty-multi':''}">${parts.map(p=>`<span class="dlc-mb-qitem">${p.lbl?`<span class="dlc-mb-qlbl">${esc(p.lbl)}</span>`:''}<strong class="dlc-mb-qnum"><bdi dir="ltr">${esc(fmtDec(p.qty))}</bdi></strong><span class="dlc-mb-qunit">${esc(p.unit)}</span></span>`).join('')}</div>`;
+   }
+  }
+  const tabsHtml=`<div class="dlc-sw-tabs dlc-mb-tabs" role="tablist" aria-label="مغزی اور چکوا"><span role="tab" tabindex="0" class="dlc-sw-tab${activeTab==='billa'?' is-active':''}" data-magzi-batava-tab="billa" aria-selected="${activeTab==='billa'?'true':'false'}">بلا مغزی والا</span><span role="tab" tabindex="0" class="dlc-sw-tab${activeTab==='amin'?' is-active':''}" data-magzi-batava-tab="amin" aria-selected="${activeTab==='amin'?'true':'false'}">امین تھانیدار چکوے والا</span></div>`;
+  return `${tabsHtml}<div class="dlc-mb-body">${qtyHtml}<div class="dlc-mb-money"><div class="dlc-mb-mcol"><span class="dlc-mb-lbl">پچھلی رقم</span><strong class="dlc-mb-mval dlc-mb-red"><bdi dir="ltr">${esc(fmtNum(prev))}</bdi></strong></div><div class="dlc-mb-mcol"><span class="dlc-mb-lbl">مزدوری</span><strong class="dlc-mb-mval dlc-mb-green"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></strong></div><div class="dlc-mb-mcol dlc-mb-total"><span class="dlc-mb-lbl">ٹوٹل رقم</span><strong class="dlc-mb-mval"><bdi dir="ltr">${esc(fmtNum(total))}</bdi></strong></div></div></div>`;
  }
  if(kind==='laserPiroi'){
   const {start,end}=getUpperWorkWeekRange(now);
@@ -32627,6 +32648,23 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     card.addEventListener('click', switchGasTab);
     card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchGasTab(e); });
   });
+  document.querySelectorAll('[data-dashboard-live-card="magziBatava"]').forEach(card=>{
+    const switchMbTab=(e)=>{
+      const tab=e.target.closest('[data-magzi-batava-tab]');
+      if(!tab) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const nextTab=tab.dataset.magziBatavaTab==='amin'?'amin':'billa';
+      if((window.__dashMagziBatavaTab||'billa')===nextTab) return;
+      window.__dashMagziBatavaTab=nextTab;
+      card.innerHTML=dashboardLiveCardHtml('magziBatava');
+      if(e.type==='keydown'){
+        card.querySelector(`[data-magzi-batava-tab="${CSS.escape(nextTab)}"]`)?.focus();
+      }
+    };
+    card.addEventListener('click', switchMbTab);
+    card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchMbTab(e); });
+  });
   document.querySelectorAll('[data-dashboard-live-card="laserPiroi"]').forEach(card=>{
     const switchLpTab=(e)=>{
       const tab=e.target.closest('[data-laser-piroi-tab]');
@@ -32663,7 +32701,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchPwTab(e); });
   });
   document.querySelectorAll('[data-midbox]').forEach(el=>el.addEventListener('click', (e)=>{
-    if(e.target.closest('[data-gas-card-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
+    if(e.target.closest('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
     const i = parseInt(el.dataset.midbox);
     const mb = settings.dashboardMiddleBoxes[i];
     if(mb && mb.name){
@@ -32673,7 +32711,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     else openMiddleBoxModal(i);
   }));
   document.querySelectorAll('.stat[data-page]').forEach(el=>el.addEventListener('click', (e)=>{
-    if(e.target.closest('[data-gas-card-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
+    if(e.target.closest('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
     goto(el.dataset.page);
   }));
 
