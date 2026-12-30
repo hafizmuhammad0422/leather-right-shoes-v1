@@ -32608,6 +32608,18 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
   bindProductionWorkerFeatures();
   document.getElementById('btnBackDashboard')?.addEventListener('click', ()=>goto('dashboard'));
   document.getElementById('btnBackPage')?.addEventListener('click', goBack);
+  if(!window.__mobileDashCardReadOnlyGuard){
+    window.__mobileDashCardReadOnlyGuard=true;
+    window.addEventListener('click', e=>{
+      if(currentPage!=='dashboard'||!window.matchMedia('(max-width:768px)').matches) return;
+      const targetEl=e.target instanceof Element ? e.target : e.target?.parentElement;
+      if(!targetEl?.closest('#mainArea .dashboard-stats-grid .dashboard-card-tile, #mainArea .dashboard-stats-grid .stat')) return;
+      if(targetEl.closest('[data-gas-card-tab],[data-magzi-batava-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
+  }
   // Dashboard
   document.querySelectorAll('[data-dashboard-add]').forEach(btn=>btn.addEventListener('click',()=>openDashboardCardsSettings(btn.dataset.dashboardAdd)));
   document.querySelectorAll('[data-statclick]').forEach(el=>el.addEventListener('click', ()=>{
