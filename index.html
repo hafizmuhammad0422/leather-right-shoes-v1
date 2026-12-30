@@ -8936,6 +8936,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #topbar{
       display:flex!important;
       flex-direction:column!important;
+      flex-wrap:nowrap!important;
       align-items:stretch!important;
       width:100%!important;
       max-width:100%!important;
@@ -8949,6 +8950,7 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
       border:0!important;
       border-bottom:1px solid #d5dee8!important;
       box-shadow:0 2px 8px rgba(15,23,42,.08)!important;
+      box-sizing:border-box!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar .topbar-left-spacer,
     body:has(#mainArea .dashboard-stats-grid) #topbar .sub,
@@ -8962,28 +8964,34 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #topbar .topbar-center{
       display:block!important;
       order:1!important;
+      flex:0 0 auto!important;
       width:100%!important;
+      max-width:100%!important;
+      min-width:0!important;
       margin:0!important;
-      padding:9px 12px!important;
+      padding:11px 12px!important;
       background:#13223d!important;
       box-sizing:border-box!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar .factory-title-row{
       display:grid!important;
-      grid-template-columns:40px minmax(0,1fr) 40px!important;
+      grid-template-columns:38px minmax(0,1fr) 38px!important;
       align-items:center!important;
+      min-height:40px!important;
       gap:8px!important;
       width:100%!important;
+      max-width:100%!important;
       margin:0!important;
+      box-sizing:border-box!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar #topLogoClickArea,
     body:has(#mainArea .dashboard-stats-grid) #topbar #topOwnerPhotoClickArea{
       grid-column:auto!important;
       grid-row:auto!important;
-      width:40px!important;
-      height:40px!important;
-      max-width:40px!important;
-      max-height:40px!important;
+      width:38px!important;
+      height:38px!important;
+      max-width:38px!important;
+      max-height:38px!important;
       border-radius:50%!important;
       overflow:hidden!important;
       display:inline-flex!important;
@@ -9016,61 +9024,81 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #topbar #topFactoryName{
       grid-column:auto!important;
       grid-row:auto!important;
-      display:block!important;
+      display:flex!important;
+      align-items:center!important;
+      justify-content:center!important;
+      gap:0!important;
       width:100%!important;
       max-width:100%!important;
+      min-width:0!important;
       margin:0!important;
       padding:0!important;
       border:0!important;
       font-size:0!important;
-      line-height:1.25!important;
+      line-height:0!important;
       letter-spacing:0!important;
       text-align:center!important;
       white-space:nowrap!important;
       overflow:hidden!important;
-      text-overflow:ellipsis!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar #topFactoryName::after{
       content:"LEATHER RIGHT SHOES BY ABID"!important;
+      display:block!important;
+      max-width:100%!important;
+      overflow:hidden!important;
+      text-overflow:ellipsis!important;
+      white-space:nowrap!important;
       font-family:Georgia,'Times New Roman',serif!important;
-      font-size:clamp(11px,3.5vw,15px)!important;
+      font-size:clamp(9.5px,3.05vw,14px)!important;
       font-weight:800!important;
       color:#f8fafc!important;
-      letter-spacing:.35px!important;
-      line-height:1.25!important;
+      letter-spacing:.2px!important;
+      line-height:1.2!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar .topbar-right{
       grid-column:auto!important;
       grid-row:auto!important;
       order:2!important;
+      flex:0 0 auto!important;
       display:flex!important;
       flex-direction:row!important;
       flex-wrap:nowrap!important;
       align-items:center!important;
       justify-content:space-between!important;
       width:100%!important;
+      max-width:100%!important;
+      min-width:0!important;
+      margin:0!important;
       gap:6px!important;
-      padding:6px 12px!important;
+      padding:7px 12px!important;
       background:#ffffff!important;
       border-top:1.5px solid #c99a42!important;
       box-sizing:border-box!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar #liveDate,
     body:has(#mainArea .dashboard-stats-grid) #topbar #liveTime{
+      flex:0 0 auto!important;
       font-family:'Segoe UI',system-ui,sans-serif!important;
-      font-size:11px!important;
+      font-size:clamp(10px,2.85vw,11.5px)!important;
       font-weight:600!important;
       color:#334155!important;
       border:0!important;
       padding:0!important;
       margin:0!important;
+      line-height:1.3!important;
       white-space:nowrap!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar #cloudSafeIndicators{
       display:inline-flex!important;
       align-items:center!important;
+      justify-content:flex-end!important;
+      flex:0 0 auto!important;
+      flex-basis:auto!important;
+      flex-wrap:nowrap!important;
+      width:auto!important;
+      min-width:0!important;
+      margin:0!important;
       gap:4px!important;
-      flex-shrink:0!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar #d1SafeIndicator{
       display:inline-flex!important;
