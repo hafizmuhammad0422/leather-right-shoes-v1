@@ -9168,99 +9168,103 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
       align-items:center!important;
       justify-content:center!important;
       position:absolute!important;
-      top:7px!important;
-      left:8px!important;
+      top:10px!important;
+      left:10px!important;
       z-index:4!important;
-      width:30px!important;
-      height:30px!important;
-      min-width:30px!important;
-      min-height:30px!important;
+      width:34px!important;
+      height:34px!important;
+      min-width:34px!important;
+      min-height:34px!important;
       padding:0!important;
       margin:0!important;
       border-radius:50%!important;
-      border:1.5px solid #d4a64a!important;
-      background:rgba(19,34,61,.92)!important;
-      color:#f8fafc!important;
-      box-shadow:0 2px 6px rgba(15,23,42,.22)!important;
+      border:1.5px solid #e2e8f0!important;
+      background:#ffffff!important;
+      color:#13223d!important;
+      box-shadow:0 2px 6px rgba(15,23,42,.20)!important;
       cursor:pointer!important;
       touch-action:manipulation!important;
       appearance:none!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea .dashboard-card-tile > .dlc-mobile-eye svg{
-      width:16px!important;
-      height:16px!important;
+      width:21px!important;
+      height:21px!important;
       display:block!important;
       pointer-events:none!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea .dashboard-card-tile > .dashboard-card-footer .dashboard-card-caption{
-      font-size:14px!important;
+      font-size:15px!important;
       font-weight:700!important;
       line-height:1.35!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea .dashboard-card-tile:not([data-dashboard-live-tile]) .stat .num{
-      font-size:15px!important;
-      padding:4px 13px!important;
+      font-size:16px!important;
+      padding:4px 14px!important;
     }
 
-    /* Safe equalized card heights & increased mobile readability (min-height 162px, auto growth, zero clipping or overflow) */
+    /* Safe equalized card heights & reference-level mobile readability (min-height 162px, auto growth, zero clipping or overflow) */
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card]{
       min-height:162px!important;
       height:auto!important;
       max-height:none!important;
-      border-radius:13px!important;
+      border-radius:14px!important;
       box-shadow:0 3px 10px rgba(15,23,42,.08)!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-head{
-      padding:9px 11px 9px 44px!important;
+      padding:10px 12px 10px 52px!important;
       gap:8px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-title{
-      font-size:15.5px!important;
-      line-height:1.55!important;
+      font-size:clamp(15px,4.2vw,18px)!important;
+      line-height:1.45!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-badge{
-      width:32px!important;
-      height:32px!important;
-      min-width:32px!important;
-      font-size:14px!important;
+      width:36px!important;
+      height:36px!important;
+      min-width:36px!important;
+      font-size:16px!important;
     }
-    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-icon{
-      width:30px!important;
-      height:30px!important;
-      min-width:30px!important;
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card]:not([data-dashboard-live-card="labelBoota"]) .dlc-head .dlc-icon{
+      display:none!important;
+    }
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-icon{
+      width:34px!important;
+      height:34px!important;
+      min-width:34px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-body{
       flex:1 1 auto!important;
-      padding:11px 12px!important;
-      gap:9px!important;
+      padding:12px 12px 14px!important;
+      gap:10px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-lbl{
-      font-size:13px!important;
+      font-size:15px!important;
       line-height:1.55!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-val,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-money-val{
-      font-size:17.5px!important;
-      line-height:1.25!important;
+      font-size:clamp(17px,5vw,21px)!important;
+      line-height:1.2!important;
+      white-space:nowrap!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-words{
-      font-size:11.5px!important;
-      line-height:1.65!important;
+      font-size:13px!important;
+      line-height:1.8!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card] .dlc-qty-num{
-      font-size:21px!important;
-      line-height:1.2!important;
+      font-size:28px!important;
+      line-height:1.15!important;
     }
 
     /* Switchable Gas card (full-width rows, cylinder hidden, eye slot reserved, zero clipping) */
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs{
-      padding-left:44px!important;
+      padding-left:52px!important;
       background:#eef1f6!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tab{
-      min-height:40px!important;
-      padding:7px 10px!important;
-      font-size:14px!important;
+      min-height:46px!important;
+      padding:8px 10px!important;
+      font-size:14.5px!important;
       display:inline-flex!important;
       align-items:center!important;
       justify-content:center!important;
@@ -9268,36 +9272,36 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-body{
       flex:1 1 auto!important;
-      padding:10px 14px!important;
+      padding:12px 14px!important;
       gap:0!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-rows{
       width:100%!important;
-      gap:5px!important;
+      gap:6px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-lbl{
-      font-size:14px!important;
+      font-size:15.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-val{
-      font-size:16.5px!important;
+      font-size:18.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-total-row .dlc-gas-val{
-      font-size:18.5px!important;
+      font-size:21px!important;
     }
 
     /* Switchable cards (Magzi/Batawa, Laser/Piroi, Press Man) */
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-sw-tabs,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tabs,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tabs{
-      padding:7px 10px 7px 44px!important;
+      padding:8px 10px 8px 52px!important;
       gap:6px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-sw-tab,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tab,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tab{
-      min-height:38px!important;
+      min-height:40px!important;
       padding:6px 8px!important;
-      font-size:clamp(11.5px,3.2vw,13.5px)!important;
+      font-size:clamp(11.5px,3.3vw,14px)!important;
       border-radius:8px!important;
       touch-action:manipulation!important;
     }
@@ -9305,121 +9309,122 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-body,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-body{
       flex:1 1 auto!important;
-      padding:11px 12px 12px!important;
-      gap:9px!important;
+      padding:12px 12px 14px!important;
+      gap:10px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qlbl{
-      font-size:15px!important;
+      font-size:16.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qnum,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-qval{
-      font-size:21px!important;
+      font-size:27px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-qunit,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-lbl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-lbl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-lbl{
-      font-size:12.5px!important;
+      font-size:14px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-mval,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-mval,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-mval{
-      font-size:17px!important;
+      font-size:clamp(16.5px,4.8vw,20px)!important;
+      white-space:nowrap!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-ramzan .dlc-lp-rtile{
-      padding:7px 10px!important;
+      padding:8px 10px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-ramzan .dlc-lp-rlbl{
-      font-size:12px!important;
+      font-size:13px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num-u{
-      font-size:16px!important;
+      font-size:17.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num-u span{
-      font-size:11px!important;
+      font-size:12px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner{
-      padding:8px 12px!important;
+      padding:9px 14px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner-lbl{
-      font-size:14px!important;
+      font-size:15.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner-val{
-      font-size:20px!important;
+      font-size:23px!important;
     }
 
     /* Label Man cards mobile flex stretch & readability */
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-head{
-      padding:8px 10px 8px 44px!important;
+      padding:10px 10px 10px 52px!important;
       gap:6px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-badge{
-      width:28px!important;
-      height:28px!important;
-      min-width:28px!important;
-      font-size:13px!important;
+      width:30px!important;
+      height:30px!important;
+      min-width:30px!important;
+      font-size:14px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-title{
-      font-size:13.5px!important;
+      font-size:14.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-tag,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-total-txt{
-      font-size:11px!important;
+      font-size:11.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-body{
       flex:1 1 auto!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-box-row,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-money-row{
-      padding:5px 10px!important;
+      padding:6px 10px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-box-lbl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-m-lbl{
-      font-size:12.5px!important;
+      font-size:13.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-box-val,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-m-val{
-      font-size:14.5px!important;
+      font-size:clamp(13.5px,3.9vw,16.5px)!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-foot{
-      padding:6px 10px!important;
+      padding:7px 10px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-foot-lbl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelShabbir"] .dlc-shb-foot-words{
-      font-size:12px!important;
+      font-size:13px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-head{
-      padding:9px 11px 9px 44px!important;
+      padding:10px 12px 10px 52px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-head .dlc-title{
-      font-size:15px!important;
+      font-size:16.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-date{
-      font-size:11px!important;
+      font-size:11.5px!important;
       padding:3px 9px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-body{
       flex:1 1 auto!important;
-      padding:12px 14px!important;
+      padding:14px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-ring{
-      width:82px!important;
-      height:82px!important;
-      min-width:82px!important;
+      width:92px!important;
+      height:92px!important;
+      min-width:92px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-ring-num{
-      font-size:20px!important;
+      font-size:24px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-ring-unit{
-      font-size:12px!important;
+      font-size:13.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-lbl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-art{
-      font-size:13px!important;
+      font-size:14.5px!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="labelBoota"] .dlc-boota-amt{
-      font-size:22px!important;
+      font-size:26px!important;
     }
 
     /* Mobile Dashboard read-only card preview modal */
