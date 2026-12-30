@@ -8553,6 +8553,320 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     white-space:nowrap!important;
   }
 
+  /* Slot A: Magzi / Batava Suppliers (Billa Magzi Wala + Amin Thanedar Chakwe Wala) */
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-wrap{
+    flex:1 1 auto!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:space-between!important;
+    width:100%!important;
+    min-width:0!important;
+    direction:rtl!important;
+    background:#ffffff!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-sec{
+    flex:1 1 0!important;
+    display:flex!important;
+    flex-direction:column!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-head{
+    background:linear-gradient(90deg,#12213b 0%,#1a2e52 100%)!important;
+    color:#ffffff!important;
+    border-bottom:1.5px solid #c99a42!important;
+    text-align:center!important;
+    font-size:9px!important;
+    font-weight:800!important;
+    line-height:1.45!important;
+    padding:1px 6px!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-row{
+    flex:1 1 auto!important;
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    align-items:center!important;
+    gap:3px!important;
+    padding:3px 5px!important;
+    direction:rtl!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-col{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-width:0!important;
+    padding:1.5px 2px!important;
+    border-radius:6px!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-total{
+    background:#fcf1d8!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-lbl{
+    font-size:7.5px!important;
+    font-weight:700!important;
+    color:#334155!important;
+    line-height:1.35!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    max-width:100%!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-val{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:10px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-green{color:#157347!important;}
+  #mainArea [data-dashboard-live-card="magziBatava"] .dlc-mb-red{color:#9f1239!important;}
+
+  /* Shared Switchable Navy/Gold Pill Header for Slot B (laserPiroi) & Slot C (pressWorkers) */
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tabs,
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tabs{
+    display:flex!important;
+    flex-direction:row!important;
+    align-items:stretch!important;
+    gap:4px!important;
+    padding:4px 5px!important;
+    background:linear-gradient(90deg,#12213b 0%,#1a2e52 100%)!important;
+    border-bottom:1.5px solid #c99a42!important;
+    direction:rtl!important;
+    flex-shrink:0!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tab,
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tab{
+    flex:1 1 0!important;
+    min-width:0!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    padding:2px 4px!important;
+    border-radius:6px!important;
+    border:1px solid rgba(255,255,255,.65)!important;
+    background:#172b4d!important;
+    color:#ffffff!important;
+    font-size:8.5px!important;
+    font-weight:800!important;
+    line-height:1.45!important;
+    letter-spacing:0!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    cursor:pointer!important;
+    user-select:none!important;
+    transition:background .12s ease,color .12s ease!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-sw-tab.is-active,
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-sw-tab.is-active{
+    background:#ffc636!important;
+    border-color:#ffc636!important;
+    color:#111f38!important;
+  }
+
+  /* Slot B: Laser / Piroi Switchable Card (Waleed Laser Wala <-> Ramzan Bila Piroi Wala) */
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-body{
+    flex:1 1 auto!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:space-between!important;
+    gap:4px!important;
+    padding:5px 7px 6px!important;
+    direction:rtl!important;
+    background:#ffffff!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-metrics{
+    display:grid!important;
+    align-items:center!important;
+    gap:3px!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-metrics-3{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-metrics-4{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-cell{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-width:0!important;
+    text-align:center!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-lbl{
+    font-size:7.5px!important;
+    font-weight:700!important;
+    color:#334155!important;
+    line-height:1.35!important;
+    white-space:nowrap!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    max-width:100%!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:13px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num-u{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:10px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-num-u span{
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',sans-serif!important;
+    font-size:7px!important;
+    font-weight:700!important;
+    color:#475569!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner{
+    display:flex!important;
+    flex-direction:row!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    gap:6px!important;
+    padding:4px 9px!important;
+    border-radius:8px!important;
+    background:#fcf1d8!important;
+    direction:rtl!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner-lbl{
+    font-size:9px!important;
+    font-weight:800!important;
+    color:#111f38!important;
+    line-height:1.45!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-banner-val{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:14px!important;
+    font-weight:900!important;
+    color:#157347!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-money{
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    align-items:center!important;
+    gap:4px!important;
+    padding-top:4px!important;
+    border-top:1px solid #e2e8f0!important;
+    direction:rtl!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-mcol{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    padding:2px 3px!important;
+    border-radius:7px!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-total{
+    background:#fcf1d8!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-mval{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:11px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-green{color:#157347!important;}
+  #mainArea [data-dashboard-live-card="laserPiroi"] .dlc-lp-red{color:#9f1239!important;}
+
+  /* Slot C: Shoes Press Man Workers Switchable Card (Nasir | Nazim | Kashif) */
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-body{
+    flex:1 1 auto!important;
+    display:flex!important;
+    flex-direction:column!important;
+    justify-content:space-between!important;
+    gap:4px!important;
+    padding:5px 7px 6px!important;
+    direction:rtl!important;
+    background:#ffffff!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-qty{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    align-items:center!important;
+    gap:6px!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-qcol{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-lbl{
+    font-size:8px!important;
+    font-weight:700!important;
+    color:#334155!important;
+    line-height:1.35!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-qval{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:13.5px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-money{
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    align-items:center!important;
+    gap:4px!important;
+    padding-top:4px!important;
+    border-top:1px solid #e2e8f0!important;
+    direction:rtl!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-mcol{
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    padding:2px 3px!important;
+    border-radius:7px!important;
+    min-width:0!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-total{
+    background:#fcf1d8!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-mval{
+    font-family:'Segoe UI',Arial,sans-serif!important;
+    font-size:11px!important;
+    font-weight:900!important;
+    color:#0f172a!important;
+    line-height:1.15!important;
+    font-variant-numeric:tabular-nums!important;
+    white-space:nowrap!important;
+  }
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-green{color:#157347!important;}
+  #mainArea [data-dashboard-live-card="pressWorkers"] .dlc-pw-red{color:#9f1239!important;}
+
   /* Hide three-dot drag grip visually on Dashboard cards only (handlers & sidebar/module grips untouched) */
   #mainArea .dashboard-card-tile[data-ui-dashboard-slot] > .ui-layout-grip[data-ui-layout-grip]{
     display:none!important;

@@ -14520,13 +14520,145 @@ function dashboardLiveCardHtml(kind){
   const daabIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="m14.7 4.3 5 5a1 1 0 0 1 0 1.4l-2.3 2.3a1 1 0 0 1-1.4 0l-.8-.8-7.4 7.4a1.2 1.2 0 0 1-1.7 0l-1.7-1.7a1.2 1.2 0 0 1 0-1.7l7.4-7.4-.8-.8a1 1 0 0 1 0-1.4L13.3 4.3a1 1 0 0 1 1.4 0ZM14 6.4 13.1 7.3l3.6 3.6.9-.9-3.6-3.6Zm-1.9 3.8-6.4 6.4.7.7 6.4-6.4-.7-.7Z"/></svg>';
   return `<div class="dlc-head dlc-boota-head"><span class="dlc-icon">${daabIcon}</span><span class="dlc-title">حاجی بوٹا داب والا</span><span class="dlc-boota-date" title="${esc(dateBadge)}">${esc(dateBadge)}</span></div><div class="dlc-body dlc-boota-body"><div class="dlc-boota-ring"><strong class="dlc-boota-ring-num"><bdi dir="ltr">${esc(fmtDec(totalItems))}</bdi></strong><span class="dlc-boota-ring-unit">${esc(ringUnit)}</span></div><div class="dlc-boota-meta"><span class="dlc-boota-lbl">کل مزدوری</span><strong class="dlc-boota-amt"><bdi dir="ltr">${esc(fmtNum(totalMazdoori))}</bdi></strong><span class="dlc-boota-art">آرٹیکلز: <bdi dir="ltr">${esc(fmtNum(articleCount))}</bdi></span></div></div>`;
  }
+ if(kind==='magziBatava'){
+  const {start,end}=getUpperWorkWeekRange(now);
+  const activeRec=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d.getDay()!==5;};
+  const magziWorkers=(workers||[]).filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes, magzi dori & batawa suppliers');
+  const billaWorker=magziWorkers.find(w=>/(billa|bila|magzi|بلا|مغزی)/i.test(String(w.name||''))&&!/(amin|ameen|thanedar|امین|تھانیدار)/i.test(String(w.name||'')))||null;
+  const aminWorker=magziWorkers.find(w=>/(amin|ameen|thanedar|chakw|امین|تھانیدار|چکو)/i.test(String(w.name||''))&&!/(billa|bila|magzi|بلا|مغزی)/i.test(String(w.name||'')))||null;
+  const accounts=settings.supplierProductionBilling?.accounts||{};
+  const allDists=(settings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&inWeek(r));
+  const statsFor=sup=>{
+   if(!sup)return {items:0,mz:0,prev:0,total:0};
+   let items=0,mzCents=0;
+   allDists.filter(r=>String(r.workerId)===String(sup.id)).forEach(r=>{
+    (r.lines||[]).forEach(l=>{
+     const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
+     if(qty<=0)return;
+     items+=qty;
+     if(rate>0)mzCents+=Math.round((qty*rate+Number.EPSILON)*100);
+    });
+   });
+   const mz=mzCents/100;
+   const acc=accounts[String(sup.id)];
+   const prev=acc?Math.round(((Number(acc.openingAmount??acc.currentBalance??0)||0)+Number.EPSILON)*100)/100:0;
+   const total=Math.round(((prev+mz)+Number.EPSILON)*100)/100;
+   return {items,mz,prev,total};
+  };
+  const s1=statsFor(billaWorker),s2=statsFor(aminWorker);
+  const sectionHtml=(title,st)=>`<div class="dlc-mb-sec"><div class="dlc-mb-head">${esc(title)}</div><div class="dlc-mb-row"><div class="dlc-mb-col"><span class="dlc-mb-lbl">آئٹمز</span><strong class="dlc-mb-val"><bdi dir="ltr">${esc(fmtDec(st.items))}</bdi></strong></div><div class="dlc-mb-col"><span class="dlc-mb-lbl">مزدوری</span><strong class="dlc-mb-val dlc-mb-green"><bdi dir="ltr">${esc(fmtNum(st.mz))}</bdi></strong></div><div class="dlc-mb-col"><span class="dlc-mb-lbl">پچھلی رقم</span><strong class="dlc-mb-val dlc-mb-red"><bdi dir="ltr">${esc(fmtNum(st.prev))}</bdi></strong></div><div class="dlc-mb-col dlc-mb-total"><span class="dlc-mb-lbl">ٹوٹل رقم</span><strong class="dlc-mb-val"><bdi dir="ltr">${esc(fmtNum(st.total))}</bdi></strong></div></div></div>`;
+  return `<div class="dlc-mb-wrap">${sectionHtml('بلا مغزی والا',s1)}${sectionHtml('امین تھانیدار چکوے والا',s2)}</div>`;
+ }
+ if(kind==='laserPiroi'){
+  const {start,end}=getUpperWorkWeekRange(now);
+  const activeRec=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d.getDay()!==5;};
+  const activeTab=window.__dashLaserPiroiTab==='ramzan'?'ramzan':'waleed';
+  const tabsHtml=`<div class="dlc-sw-tabs dlc-lp-tabs" role="tablist" aria-label="لیزر اور پروئی"><span role="tab" tabindex="0" class="dlc-sw-tab${activeTab==='waleed'?' is-active':''}" data-laser-piroi-tab="waleed" aria-selected="${activeTab==='waleed'?'true':'false'}">${activeTab==='waleed'?'✓ ':''}ولید لیزر والا</span><span role="tab" tabindex="0" class="dlc-sw-tab${activeTab==='ramzan'?' is-active':''}" data-laser-piroi-tab="ramzan" aria-selected="${activeTab==='ramzan'?'true':'false'}">${activeTab==='ramzan'?'✓ ':''}رمضان بلا پروئی والا</span></div>`;
+  if(activeTab==='waleed'){
+   const slState=settings.shoesLaserManProduction,slSettings=slState?.settings||{},slWorkers=Array.isArray(slState?.workers)?slState.workers:[];
+   const slArticles=Array.isArray(slSettings.upperArticles)?slSettings.upperArticles:[];
+   const activeSlWorkers=slWorkers.filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes laser man');
+   const waleedWorkers=activeSlWorkers.filter(w=>/(waleed|walid|ولید)/i.test(String(w.name||'')));
+   const targetWorkers=waleedWorkers.length?waleedWorkers:activeSlWorkers;
+   const targetIds=new Set(targetWorkers.map(w=>String(w.id)));
+   let sets=0,items=0,files=0,mzCents=0;
+   (slSettings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&inWeek(r)&&(!targetIds.size||targetIds.has(String(r.workerId)))).forEach(r=>{
+    (r.lines||[]).forEach(l=>{
+     const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
+     if(qty<=0)return;
+     const artObj=slArticles.find(a=>String(a.id)===String(l.articleId));
+     const u=String(d.unit||l.unit||artObj?.unit||'ATOMS').trim().toLowerCase();
+     if(u==='file')files+=qty;
+     else if(u==='set')sets+=qty;
+     else items+=qty;
+     if(rate>0)mzCents+=Math.round((qty*rate+Number.EPSILON)*100);
+    });
+   });
+   const mz=mzCents/100;
+   return `${tabsHtml}<div class="dlc-lp-body dlc-lp-waleed"><div class="dlc-lp-metrics dlc-lp-metrics-3"><div class="dlc-lp-cell"><span class="dlc-lp-lbl">سیٹ</span><strong class="dlc-lp-num"><bdi dir="ltr">${esc(fmtDec(sets))}</bdi></strong></div><div class="dlc-lp-cell"><span class="dlc-lp-lbl">آئٹمز</span><strong class="dlc-lp-num"><bdi dir="ltr">${esc(fmtDec(items))}</bdi></strong></div><div class="dlc-lp-cell"><span class="dlc-lp-lbl">فائل</span><strong class="dlc-lp-num"><bdi dir="ltr">${esc(fmtDec(files))}</bdi></strong></div></div><div class="dlc-lp-banner"><span class="dlc-lp-banner-lbl">اس ہفتے کی مزدوری</span><strong class="dlc-lp-banner-val"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></strong></div></div>`;
+  }
+  const hlState=settings.homeLaserAndStitchManProduction,hlSettings=hlState?.settings||{},hlWorkers=Array.isArray(hlState?.workers)?hlState.workers:[];
+  const hlArticles=Array.isArray(hlSettings.upperArticles)?hlSettings.upperArticles:[];
+  const activeHlWorkers=hlWorkers.filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='home laser and stitch man');
+  const ramzanWorkers=activeHlWorkers.filter(w=>/(ramzan|رمضان)/i.test(String(w.name||'')));
+  const targetWorkers=ramzanWorkers.length?ramzanWorkers:activeHlWorkers;
+  const targetIds=new Set(targetWorkers.map(w=>String(w.id)));
+  let sirfPiroi=0,cutPiroiItems=0,cutPiroiSets=0,chakwaItems=0,mzCents=0;
+  (hlSettings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&inWeek(r)&&(!targetIds.size||targetIds.has(String(r.workerId)))).forEach(r=>{
+   (r.lines||[]).forEach(l=>{
+    const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
+    if(qty<=0)return;
+    const artObj=hlArticles.find(a=>String(a.id)===String(l.articleId));
+    const artName=String(artObj?.name||l.articleName||'').trim();
+    const u=String(d.unit||l.unit||artObj?.unit||'ATOMS').trim().toLowerCase();
+    if(/chakwa|چکوا/i.test(artName))chakwaItems+=qty;
+    else if(/cutting|کٹنگ/i.test(artName)&&u==='set')cutPiroiSets+=qty;
+    else if(/cutting|کٹنگ/i.test(artName))cutPiroiItems+=qty;
+    else sirfPiroi+=qty;
+    if(rate>0)mzCents+=Math.round((qty*rate+Number.EPSILON)*100);
+   });
+  });
+  const mz=mzCents/100;
+  const hlAccounts=hlSettings.supplierProductionBilling?.accounts||{};
+  let prev=0;
+  targetIds.forEach(wid=>{const acc=hlAccounts[String(wid)];if(acc)prev+=Number(acc.openingAmount??acc.currentBalance??0)||0;});
+  prev=Math.round((prev+Number.EPSILON)*100)/100;
+  const total=Math.round(((prev+mz)+Number.EPSILON)*100)/100;
+  return `${tabsHtml}<div class="dlc-lp-body dlc-lp-ramzan"><div class="dlc-lp-metrics dlc-lp-metrics-4"><div class="dlc-lp-cell"><span class="dlc-lp-lbl">صرف پروئی</span><strong class="dlc-lp-num-u"><bdi dir="ltr">${esc(fmtDec(sirfPiroi))}</bdi> <span>آئٹمز</span></strong></div><div class="dlc-lp-cell"><span class="dlc-lp-lbl">کٹنگ + پروئی</span><strong class="dlc-lp-num-u"><bdi dir="ltr">${esc(fmtDec(cutPiroiItems))}</bdi> <span>آئٹمز</span></strong></div><div class="dlc-lp-cell"><span class="dlc-lp-lbl">کٹنگ + پروئی</span><strong class="dlc-lp-num-u"><bdi dir="ltr">${esc(fmtDec(cutPiroiSets))}</bdi> <span>سیٹ</span></strong></div><div class="dlc-lp-cell"><span class="dlc-lp-lbl">ون پیس چکوا</span><strong class="dlc-lp-num-u"><bdi dir="ltr">${esc(fmtDec(chakwaItems))}</bdi> <span>آئٹمز</span></strong></div></div><div class="dlc-lp-money"><div class="dlc-lp-mcol"><span class="dlc-lp-lbl">پچھلا بقایا</span><strong class="dlc-lp-mval dlc-lp-red"><bdi dir="ltr">${esc(fmtNum(prev))}</bdi></strong></div><div class="dlc-lp-mcol"><span class="dlc-lp-lbl">مزدوری</span><strong class="dlc-lp-mval dlc-lp-green"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></strong></div><div class="dlc-lp-mcol dlc-lp-total"><span class="dlc-lp-lbl">ٹوٹل رقم</span><strong class="dlc-lp-mval"><bdi dir="ltr">${esc(fmtNum(total))}</bdi></strong></div></div></div>`;
+ }
+ if(kind==='pressWorkers'){
+  const {start,end}=getUpperWorkWeekRange(now);
+  const activeRec=r=>r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt);
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(+d)&&d>=start&&d<end&&d.getDay()!==5;};
+  const spState=settings.shoesPressManProduction,spSettings=spState?.settings||{},spWorkers=Array.isArray(spState?.workers)?spState.workers:[];
+  const pressOrder=name=>{const n=String(name||'').trim().toLowerCase();if(/\bnasir\b|ناصر/.test(n))return 0;if(/\bnazim\b|ناظم/.test(n))return 1;if(/\bkashif\b|کاشف/.test(n))return 2;return 10;};
+  const shortLabel=name=>{const n=String(name||'').trim();if(/\bnasir\b|ناصر/i.test(n))return 'ناصر';if(/\bnazim\b|ناظم/i.test(n))return 'ناظم';if(/\bkashif\b|کاشف/i.test(n))return 'کاشف';return typeof weeklySalaryUrduName==='function'?weeklySalaryUrduName(n):n;};
+  const activePress=spWorkers.filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes press man'&&w.pressWorkerCategory!=='Stitch Man').slice().sort((a,b)=>pressOrder(a.name)-pressOrder(b.name));
+  const tabWorkers=activePress.length?activePress:[{id:'__nasir__',name:'Nasir'},{id:'__nazim__',name:'Nazim Ali'},{id:'__kashif__',name:'Kashif'}];
+  const savedId=String(window.__dashPressWorkerId||'');
+  const selected=tabWorkers.find(w=>String(w.id)===savedId)||tabWorkers[0];
+  window.__dashPressWorkerId=String(selected.id);
+  let items=0,sets=0,mzCents=0,kh=0;
+  (spSettings.upperDistributions||[]).filter(r=>activeRec(r)&&String(r.workerId)===String(selected.id)&&inWeek(r)).forEach(r=>{
+   kh+=Number(r.totalAmount)||0;
+   if(r.workflowVersion!==1)return;
+   (r.lines||[]).forEach(l=>{
+    const d=upperLineDisplay(l),qty=Number(d.received)||0,rate=Number(d.rate)||0;
+    if(qty<=0)return;
+    if(String(d.unit||'').trim().toUpperCase()==='SET')sets+=qty;
+    else items+=qty;
+    if(rate>0)mzCents+=Math.round((qty*rate+Number.EPSILON)*100);
+   });
+  });
+  (spSettings.productionKharchaAdjustments||[]).forEach(adj=>{
+   if(!adj||adj.module!=='upper'||String(adj.workerId)!==String(selected.id))return;
+   const dt=new Date(adj.date);
+   if(Number.isFinite(+dt)&&dt>=start&&dt<end)kh+=Number(adj.delta)||0;
+  });
+  const mz=mzCents/100;
+  kh=Math.round((kh+Number.EPSILON)*100)/100;
+  const baqaya=Math.round(((mz-kh)+Number.EPSILON)*100)/100;
+  const tabsHtml=`<div class="dlc-sw-tabs dlc-pw-tabs" role="tablist" aria-label="پریس ورکرز">${tabWorkers.map(w=>`<span role="tab" tabindex="0" class="dlc-sw-tab${String(w.id)===String(selected.id)?' is-active':''}" data-press-worker-tab="${esc(String(w.id))}" aria-selected="${String(w.id)===String(selected.id)?'true':'false'}">${esc(shortLabel(w.name))}</span>`).join('')}</div>`;
+  return `${tabsHtml}<div class="dlc-pw-body"><div class="dlc-pw-qty"><div class="dlc-pw-qcol"><span class="dlc-pw-lbl">آئٹمز</span><strong class="dlc-pw-qval"><bdi dir="ltr">${esc(fmtDec(items))}</bdi></strong></div><div class="dlc-pw-qcol"><span class="dlc-pw-lbl">سیٹ</span><strong class="dlc-pw-qval"><bdi dir="ltr">${esc(fmtDec(sets))}</bdi></strong></div></div><div class="dlc-pw-money"><div class="dlc-pw-mcol"><span class="dlc-pw-lbl">مزدوری</span><strong class="dlc-pw-mval dlc-pw-green"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></strong></div><div class="dlc-pw-mcol"><span class="dlc-pw-lbl">ہفتہ خرچہ</span><strong class="dlc-pw-mval dlc-pw-red"><bdi dir="ltr">${esc(fmtNum(kh))}</bdi></strong></div><div class="dlc-pw-mcol dlc-pw-total"><span class="dlc-pw-lbl">بقایا</span><strong class="dlc-pw-mval"><bdi dir="ltr">${esc(fmtNum(baqaya))}</bdi></strong></div></div></div>`;
+ }
  return '';
 }
 function dashboardCardsRowHtml(row,original,autoLiveQueue=null){
  const config=dashboardCardsLoad(),defaults=dashboardCardsDefault();
  const outsideCaption=(html,id)=>{const caption=html.match(/<span class="dashboard-card-caption">[\s\S]*?<\/span>/)?.[0]||'',card=html.replace(caption,'');return '<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'">'+card+'<div class="dashboard-card-footer">'+caption+'</div></div>';};
  const liveTile=(id,kind,triggerAttr)=>'<div class="dashboard-card-tile" data-ui-dashboard-slot="'+id+'" data-ui-dashboard-row="'+row+'" data-dashboard-live-tile="'+kind+'"><button type="button" class="stat dashboard-visual-card dashboard-live-card" id="dashBox-'+id+'" '+triggerAttr+' data-dashboard-live-card="'+kind+'">'+dashboardLiveCardHtml(kind)+'</button></div>';
- const claimAutoLive=id=>(Array.isArray(autoLiveQueue)&&autoLiveQueue.length)?liveTile(id,autoLiveQueue.shift(),'data-page="shoesLabelMan"'):null;
+ const claimAutoLive=id=>{
+  if(!Array.isArray(autoLiveQueue)||!autoLiveQueue.length)return null;
+  const item=autoLiveQueue.shift();
+  const kind=typeof item==='string'?item:item.kind;
+  const route=typeof item==='string'?'shoesLabelMan':item.route;
+  return liveTile(id,kind,'data-page="'+esc(route)+'"');
+ };
  const originalRoutes={materials:'materials',workers:'workers',articles:'articles',customers:'shopkeepers',act0:'issue',act1:'articles',act2:'bills',act3:'materials',act4:'workers',act5:'settings'},emptyIfDisabled=(route,id,html)=>isRouteDisabled(route)?(claimAutoLive(id)||outsideCaption(dashboardCardsEmptyHtml(id),id)):html;
   return defaults.order[row].map((id,index)=>{const slot=config.slots.find(slot=>slot.id===id);
  if(!slot){
@@ -18206,7 +18338,12 @@ function pageDashboard(){
   // Calculate total payable and receivable
   const totalPayable = shopkeepers.reduce((s,sk)=>s + (sk.creditBalance||0), 0);
   const totalReceivable = shopkeepers.reduce((s,sk)=>s + (sk.debitBalance||0), 0);
-  const autoLiveCards = isRouteDisabled('shoesLabelMan') ? [] : ['labelShabbir', 'labelBoota'];
+  const autoLiveCards = [
+    ...(isRouteDisabled('shoesLabelMan') ? [] : [{ kind:'labelShabbir', route:'shoesLabelMan' }, { kind:'labelBoota', route:'shoesLabelMan' }]),
+    ...(isRouteDisabled('shoesMagziDoriBatawaProduction') ? [] : [{ kind:'magziBatava', route:'shoesMagziDoriBatawaProduction' }]),
+    ...((isRouteDisabled('homeLaserAndStitchMan') && isRouteDisabled('shoesLaserMan')) ? [] : [{ kind:'laserPiroi', route:(window.__dashLaserPiroiTab==='ramzan'?'homeLaserAndStitchMan':'shoesLaserMan') }]),
+    ...(isRouteDisabled('shoesPressMan') ? [] : [{ kind:'pressWorkers', route:'shoesPressMan' }])
+  ];
 
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
@@ -32490,8 +32627,43 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     card.addEventListener('click', switchGasTab);
     card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchGasTab(e); });
   });
+  document.querySelectorAll('[data-dashboard-live-card="laserPiroi"]').forEach(card=>{
+    const switchLpTab=(e)=>{
+      const tab=e.target.closest('[data-laser-piroi-tab]');
+      if(!tab) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const nextTab=tab.dataset.laserPiroiTab==='ramzan'?'ramzan':'waleed';
+      if((window.__dashLaserPiroiTab||'waleed')===nextTab) return;
+      window.__dashLaserPiroiTab=nextTab;
+      card.dataset.page=nextTab==='ramzan'?'homeLaserAndStitchMan':'shoesLaserMan';
+      card.innerHTML=dashboardLiveCardHtml('laserPiroi');
+      if(e.type==='keydown'){
+        card.querySelector(`[data-laser-piroi-tab="${CSS.escape(nextTab)}"]`)?.focus();
+      }
+    };
+    card.addEventListener('click', switchLpTab);
+    card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchLpTab(e); });
+  });
+  document.querySelectorAll('[data-dashboard-live-card="pressWorkers"]').forEach(card=>{
+    const switchPwTab=(e)=>{
+      const tab=e.target.closest('[data-press-worker-tab]');
+      if(!tab) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const nextId=tab.dataset.pressWorkerTab||'';
+      if(window.__dashPressWorkerId===nextId) return;
+      window.__dashPressWorkerId=nextId;
+      card.innerHTML=dashboardLiveCardHtml('pressWorkers');
+      if(e.type==='keydown'){
+        card.querySelector(`[data-press-worker-tab="${CSS.escape(nextId)}"]`)?.focus();
+      }
+    };
+    card.addEventListener('click', switchPwTab);
+    card.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' ') switchPwTab(e); });
+  });
   document.querySelectorAll('[data-midbox]').forEach(el=>el.addEventListener('click', (e)=>{
-    if(e.target.closest('[data-gas-card-tab]')) return;
+    if(e.target.closest('[data-gas-card-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
     const i = parseInt(el.dataset.midbox);
     const mb = settings.dashboardMiddleBoxes[i];
     if(mb && mb.name){
@@ -32501,7 +32673,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
     else openMiddleBoxModal(i);
   }));
   document.querySelectorAll('.stat[data-page]').forEach(el=>el.addEventListener('click', (e)=>{
-    if(e.target.closest('[data-gas-card-tab]')) return;
+    if(e.target.closest('[data-gas-card-tab],[data-laser-piroi-tab],[data-press-worker-tab]')) return;
     goto(el.dataset.page);
   }));
 
