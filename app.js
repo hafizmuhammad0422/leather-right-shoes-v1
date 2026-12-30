@@ -9947,38 +9947,137 @@ function pageDistributeUpper(pageContext=workerProductionPageContext()){
   const pendingTotal=articleOnly?0:upperPendingWorkerAccounts().reduce((n,a)=>n+(Number(a.qty)||0),0);
   const totalBaqi=upperWorkers.reduce((n,w)=>n+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
   const backDisabled=navHistory.length?'':'disabled';
-  const supplierLayout=supplierProduction?`<style id="worker-production-entry-layout">
-[data-worker-production-layout] .upper-main-compact-row{grid-template-columns:repeat(5,minmax(0,1fr))!important}
-[data-worker-production-layout] .upper-main-compact-row>button{min-width:0!important;max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
-[data-worker-production-layout] .worker-production-details-row{min-width:0;width:100%;box-sizing:border-box}
-[data-worker-production-layout] .worker-production-details-row>.card{min-width:0!important;max-width:100%!important;height:auto!important;align-self:stretch;margin-bottom:0!important}
-[data-worker-production-layout] .bm-entry-head{min-width:0;flex-wrap:wrap;overflow-wrap:anywhere}
-[data-worker-production-layout] .bm-entry-head>*{min-width:0;max-width:100%}
-[data-worker-production-layout] .bm-selected-line,[data-worker-production-layout] [data-production-controls]{min-width:0;max-width:100%;overflow-wrap:anywhere}
-[data-worker-production-layout] #upperDistributionRows{min-width:0;width:100%;overflow:visible!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-[data-worker-production-layout] .upper-distribution-row{display:grid!important;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)!important;width:100%;max-width:100%;min-width:0;box-sizing:border-box;gap:4px!important;align-items:end!important;padding:6px!important;margin-bottom:6px;overflow:visible!important}
-[data-worker-production-layout] .upper-one-row{grid-column:1/-1;grid-template-columns:minmax(110px,1fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.85fr) minmax(0,.9fr) minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,.65fr) minmax(0,1fr)!important;align-items:start!important}
-[data-worker-production-layout] .upper-distribution-row>div{min-width:0;max-width:100%;grid-column:auto!important}
-[data-worker-production-layout] .upper-distribution-row label{font-size:9px!important;line-height:1.1;overflow-wrap:anywhere;margin-bottom:2px!important}
-[data-worker-production-layout] #upperDistributionRows .upper-distribution-row input,[data-worker-production-layout] #upperDistributionRows .upper-distribution-row .btn{width:100%;min-width:0!important;max-width:100%;height:30px!important;min-height:30px!important;box-sizing:border-box;margin-bottom:0!important}
-[data-worker-production-layout] .upper-distribution-row input{font-size:10px!important;padding:4px 6px!important}
-[data-worker-production-layout] .upper-distribution-row .btn{font-size:9px!important;padding:3px 5px!important;white-space:normal!important}
-[data-worker-production-layout] .upper-one-row>.upper-entry-action{grid-column:auto!important;grid-row:1!important}
-[data-worker-production-layout] .upper-one-row>.upper-entry-action+.upper-entry-action{grid-column:auto!important}
-[data-worker-production-layout] .upper-distribution-row:not(.upper-one-row)>div>label{display:block!important}
-[data-worker-production-layout] .upper-one-row>div:not(.upper-remove-row):not(.upper-row-stock-info){position:relative;display:grid!important;grid-template-rows:12px 30px;row-gap:2px;align-self:start!important;grid-row:1!important}
-[data-worker-production-layout] .upper-one-row>div>label{display:block!important;height:12px!important;line-height:12px!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-worker-production-layout] .upper-one-row>div>input,[data-worker-production-layout] .upper-one-row>div>button,[data-worker-production-layout] .upper-one-row>div>details{grid-row:2;margin:0!important;align-self:start!important}
-[data-worker-production-layout] .upper-one-row>.upper-row-stock-info{grid-column:1/-1!important}
-[data-worker-production-layout] #pressMeterAllocate>summary{height:30px;box-sizing:border-box;border:1px solid var(--line);border-radius:5px;padding:6px 4px;cursor:pointer;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
-[data-worker-production-layout] .press-meter-allocation-popover{position:absolute;top:100%;right:0;z-index:100;width:min(440px,calc(100vw - 32px));max-height:55vh;overflow:auto;box-sizing:border-box;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px #0003}
-[data-worker-production-layout] #pressMeterAllocationRows input,[data-worker-production-layout] #pressMeterAllocationRows select{min-width:0;width:100%;box-sizing:border-box}
+  if(supplierProduction){
+    const pressFmt=n=>{const v=Math.round((Number(n)||0)*100)/100;return Number.isInteger(v)?v.toLocaleString('en-US'):v.toLocaleString('en-US',{maximumFractionDigits:2});};
+    const pressUrduName=name=>{const raw=String(name||'').trim();if(!raw)return '—';if(typeof weeklySalaryUrduName==='function'){const u=String(weeklySalaryUrduName(raw)||'').trim();if(u)return u;}return productionWeeklyUrduText(raw,true)||raw;};
+    const pressUnitUrdu=unit=>{const u=String(unit||'ATOMS').trim().toUpperCase();if(u==='SET')return 'سیٹ';if(u==='ATOMS'||u==='ATOM')return 'آئٹمز';return productionWeeklyUrduText(String(unit||'آئٹمز'))||'آئٹمز';};
+    const pressCompactGroups=groups=>{const nz=(groups||[]).filter(g=>Number(g.qty)!==0);return nz.length?nz.map(g=>pressFmt(g.qty)).join(' / '):'0';};
+    const pressAvatarSvg='<svg class="press-avatar-svg" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="40" fill="#eef2f7"/><path d="M23 30c0-10 8-17 17-17s17 7 17 17c-5-2-11-3-17-3s-12 1-17 3z" fill="#253042"/><ellipse cx="40" cy="37" rx="13.5" ry="14.5" fill="#d8b59a"/><path d="M16 74c2-15 12-23 24-23s22 8 24 23z" fill="#cfd8e3"/></svg>';
+    const pressCardAvatarSvg='<svg class="press-card-avatar-svg" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" fill="#f8fafc"/><path d="M35 44c0-16 11-26 25-26s25 10 25 26c-7-3-16-4.5-25-4.5S42 41 35 44z" fill="#253042"/><ellipse cx="60" cy="54" rx="20" ry="22" fill="#d8b59a"/><path d="M22 118c3-24 18-36 38-36s35 12 38 36z" fill="#d8e0ea"/></svg>';
+    const todayCuttingGroups=upperShoeQuantityGroups(allUpperRecords,'received');
+    const todayCuttingTitle=upperShoeQuantityText(todayCuttingGroups);
+    const todayCuttingCompact=pressCompactGroups(todayCuttingGroups);
+    const todayPendingGroups=upperShoeFilterPending();
+    const todayPendingTitle=upperShoeQuantityText(todayPendingGroups);
+    const todayPendingCompact=pressCompactGroups(todayPendingGroups);
+    const isPressTab=pressWorkerCategoryFilter!=='Stitch Man';
+    const selSummary=selectedWorker?upperWorkerWeekSummary(selectedWorker.id,upperNow):null;
+    let weekAtoms=0,weekSets=0;
+    if(selSummary){
+      selSummary.records.filter(r=>r.workflowVersion===1).forEach(r=>(r.lines||[]).forEach(l=>{
+        const d=upperLineDisplay(l),q=Number(d.received)||0;
+        if(q<=0)return;
+        if(String(d.unit||'').toUpperCase()==='SET')weekSets+=q;else weekAtoms+=q;
+      }));
+    }
+    const weekMz=selSummary?Math.round((Number(selSummary.grossEarned)||0)*100)/100:0;
+    const weekKh=selSummary?Math.round((Number(selSummary.kharcha)||0)*100)/100:0;
+    const weekNet=Math.round((weekMz-weekKh)*100)/100;
+    const workerBaqi=selectedWorker?Number(getWorkerSummaryAmount(selectedWorker,'baqi'))||0:0;
+    const workerExtra=selectedWorker?Number(getWorkerSummaryAmount(selectedWorker,'additionalAdvance'))||0:0;
+    const workerPhone=selectedWorker?(String(selectedWorker.whatsapp||selectedWorker.phone||'').trim()||'—'):'—';
+    const defaultArts=selectedWorker?upperProductionDefaultArticles(selectedWorker):[];
+    const defaultIdSet=new Set(defaultArts.map(a=>String(a.id)));
+    const gridArticles=selectedWorker?[...defaultArts,...articles.filter(a=>!defaultIdSet.has(String(a.id)))]:[];
+    const icons={
+      shoe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16c0 1.2 1 2 2.2 2h14.3c1.4 0 2.5-.9 2.5-2.1 0-1.1-.8-1.9-2-2.1l-3.4-.6-2.8-3.8c-.4-.6-1.2-.8-1.8-.4l-1.5 1a3 3 0 0 1-3.4-.1L5.8 8.7c-.6-.4-1.4-.1-1.6.6L3 14v2z"/></svg>',
+      money:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5h.01M18 14.5h.01"/></svg>',
+      cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 10h18M8 14h2M12 14h2M16 14h.01M8 17.5h2M12 17.5h2"/></svg>',
+      cut:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="M8.3 8.2 20 17.5M8.3 15.8 20 6.5"/></svg>',
+      clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>'
+    };
+    const articleRowsHtml=!selectedWorker
+      ?'<div class="press-empty-detail">دائیں طرف سے ورکر منتخب کریں</div>'
+      :(gridArticles.length
+        ?gridArticles.map((art,idx)=>{
+          const unit=upperArticleUnit(art),artUrdu=shoesPressVoucherArticleUrdu(art.name||'');
+          return `<div class="upper-distribution-row press-article-tile${idx===0?' upper-one-row':''}" data-upper-row data-press-article-row="1"><input type="hidden" class="upper-article-search" data-selected-id="${esc(art.id)}" value="${esc(art.name||'')}">${idx===0?'<input type="hidden" class="upper-labour-expense" value="">':''}<span class="press-art-name" title="${esc(art.name||'')}">${esc(artUrdu||art.name||'')}</span><span class="press-art-unit">${esc(pressUnitUrdu(unit))}</span><input class="upper-received-qty" type="number" min="0" step="1" placeholder="0" aria-label="${esc(art.name||'')}"></div>`;
+        }).join('')
+        :`<div class="upper-distribution-row press-article-tile press-dynamic-row upper-one-row" data-upper-row><div class="upper-search-wrap press-dyn-search"><input type="text" class="upper-article-search" data-selected-id="" value="" placeholder="آرٹیکل تلاش کریں..." autocomplete="off"><div class="upper-autocomplete-results upper-article-results"></div></div><input type="hidden" class="upper-labour-expense" value=""><span class="press-art-unit">آئٹمز</span><input class="upper-received-qty" type="number" min="0" step="1" placeholder="0"></div>`);
+    return `<div class="press-shell bm-compact-page upper-compact-v15" data-worker-production-layout="true" data-shoe-lamination="true">
+      <div class="press-topbar">
+        <div class="press-topbar-right">
+          <button type="button" class="press-nav-btn" id="pressDrawerToggle" aria-label="مینو" aria-expanded="false">☰</button>
+          <button type="button" class="press-nav-btn press-back-btn" id="btnBackPage" ${backDisabled}>➔ واپس</button>
+        </div>
+        <div class="press-cat-tabs" role="tablist" aria-label="کیٹیگری">
+          <button type="button" class="press-cat-pill${isPressTab?' is-active':''}" data-press-category-tab="Press Man" aria-pressed="${isPressTab?'true':'false'}">${isPressTab?'<span class="press-cat-check" aria-hidden="true">✓</span>':''}<span>پریس والے</span></button>
+          <button type="button" class="press-cat-pill${!isPressTab?' is-active':''}" data-press-category-tab="Stitch Man" aria-pressed="${!isPressTab?'true':'false'}">${!isPressTab?'<span class="press-cat-check" aria-hidden="true">✓</span>':''}<span>سلائی والے</span></button>
+        </div>
+        <div class="press-topbar-left">
+          <button type="button" class="press-nav-btn press-dash-btn" id="btnBackDashboard">🏠 ڈیش بورڈ پر واپس</button>
+        </div>
+      </div>
 
-[data-worker-production-layout] .upper-distribution-row>.upper-row-stock-info{grid-column:1/-1!important;overflow-wrap:anywhere;font-size:10px!important}
-[data-worker-production-layout] .upper-autocomplete-results{position:absolute;top:100%;left:0;width:100%;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
-[data-worker-production-layout] .upper-autocomplete-results:empty{display:none}
-@media(max-width:600px){[data-worker-production-layout] .upper-one-row>div:not(.upper-remove-row):not(.upper-row-stock-info){grid-row:auto!important}[data-worker-production-layout] #upperDistributionRows{grid-template-columns:1fr!important}[data-worker-production-layout] .upper-one-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}[data-worker-production-layout] .upper-one-row>.upper-entry-action,[data-worker-production-layout] .upper-one-row>.upper-entry-action+.upper-entry-action{grid-column:auto!important;grid-row:auto!important}[data-worker-production-layout] .upper-main-compact-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-</style>`:'';
+      <div class="press-action-strip upper-main-compact-row">
+        <button type="button" class="press-stat-pill press-accent-navy" id="btnUpperArticleList"><span class="press-pill-ico">${icons.shoe}</span><span class="press-pill-lbl">آرٹیکلز</span></button>
+        <button type="button" class="press-stat-pill press-accent-green" id="upperWeeklySalaryKharchaCard"><span class="press-pill-ico">${icons.money}</span><span class="press-pill-lbl">مزدوری اور خرچہ</span></button>
+        <button type="button" class="press-stat-pill press-accent-gold" id="pressWeeklyProductionCard" aria-hidden="true" tabindex="-1"><span class="press-pill-ico">${icons.cal}</span><span class="press-pill-lbl">ہفتہ وار پروڈکشن</span></button>
+        <button type="button" class="press-stat-pill press-accent-gold" id="upperTodayReceivedCard" title="${esc(todayCuttingTitle)}"><span class="press-pill-ico">${icons.cut}</span><span class="press-pill-lbl">آج کی کٹنگ</span><strong class="press-pill-val"><bdi dir="ltr">${esc(todayCuttingCompact)}</bdi></strong></button>
+        <button type="button" class="press-stat-pill press-accent-red" id="upperPendingCard" title="${esc(todayPendingTitle)}"><span class="press-pill-ico">${icons.clock}</span><span class="press-pill-lbl">آج کی پینڈنگ</span><strong class="press-pill-val"><bdi dir="ltr">${esc(todayPendingCompact)}</bdi></strong></button>
+        <button type="button" class="press-hidden-meter-card" id="upperTodayArticlesCard" aria-hidden="true" tabindex="-1"><span>Today Cutting Meter</span><strong>${esc(pressTodayCuttingMeterSummary())}</strong></button>
+      </div>
+
+      <div class="press-workspace worker-production-details-row">
+        <div class="press-workers-col" data-press-worker-cards>
+          <div class="bm-worker-grid press-worker-list" id="upperWorkerCards">
+            ${upperWorkers.length?upperCards.map(({w,completed})=>{
+              const isSel=String(upperSelWorker)===String(w.id);
+              const uName=pressUrduName(w.name||'');
+              return `<div class="press-worker-wrap"><button type="button" class="pick-box bm-worker-box press-worker-card${isSel?' selected':''}${completed?' is-completed':''}" data-upper-pickworker="${esc(w.id)}" data-upper-worker-name="${esc(String(w.name||''))}" title="${esc(w.name||'')}"><span class="press-eye-btn" role="button" tabindex="0" data-upper-photo-preview="${esc(w.id)}" title="${w.photo?'تصویر دیکھیں':'پروفائل میں ترمیم'}" aria-label="${w.photo?'تصویر دیکھیں':'پروفائل میں ترمیم'}">&#128065;</span>${completed?'<span class="press-done-badge" aria-label="مکمل" title="مکمل">&#10003;</span>':''}<div class="press-card-media">${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:pressCardAvatarSvg}</div><div class="bm-worker-name press-card-name">${esc(uName)}</div></button><button type="button" class="btn ghost small" data-worker-production-bill="${esc(w.id)}">Create Bill</button></div>`;
+            }).join(''):`<div class="empty press-empty-workers">${isPressTab?'پریس والے کوئی ورکر موجود نہیں':'سلائی والے کوئی ورکر موجود نہیں'}</div>`}
+          </div>
+        </div>
+
+        <div class="press-detail-panel bm-entry-card upper-entry-card">
+          <div class="press-detail-head"${selectedWorker?` data-production-controls="upper" data-worker-id="${esc(selectedWorker.id)}"`:''}>
+            <div class="press-head-top">
+              <div class="press-head-worker"${selectedWorker?` id="pressHeaderWorkerProfile" data-press-profile-id="${esc(selectedWorker.id)}" role="button" tabindex="0" title="پروفائل اور آرٹیکلز میں ترمیم"`:''}>
+                <div class="press-head-avatar">${selectedWorker?.photo?`<img src="${selectedWorker.photo}" alt="${esc(selectedWorker.name||'')}">`:pressAvatarSvg}</div>
+                <div class="press-head-identity">
+                  <div class="press-head-name">${selectedWorker?esc(pressUrduName(selectedWorker.name||'')):'ورکر منتخب کریں'}</div>
+                  <div class="press-head-phone"><bdi dir="ltr">${esc(workerPhone)}</bdi></div>
+                  <div class="press-head-sub">پروڈکشن تفصیل</div>
+                </div>
+              </div>
+              <div class="press-head-gold-pills">
+                <div class="press-gold-pill"><span>باقی</span><strong><bdi dir="ltr">${workerBaqi?esc(pressFmt(workerBaqi)):'—'}</bdi></strong></div>
+                <div class="press-gold-pill"><span>اضافی خرچہ</span><strong><bdi dir="ltr">${workerExtra?esc(pressFmt(workerExtra)):'—'}</bdi></strong></div>
+              </div>
+            </div>
+            <div class="press-kpi-row">
+              <div class="press-kpi-box"><span>ٹوٹل آئٹمز</span><strong><bdi dir="ltr">${esc(pressFmt(weekAtoms))}</bdi></strong></div>
+              <div class="press-kpi-box"><span>ٹوٹل سیٹ</span><strong><bdi dir="ltr">${esc(pressFmt(weekSets))}</bdi></strong></div>
+              <div class="press-kpi-box"><span>مزدوری</span><strong class="press-kpi-navy"><bdi dir="ltr">${weekMz?esc(pressFmt(weekMz)):'—'}</bdi></strong></div>
+              <div class="press-kpi-box"><span>ہفتہ وار خرچہ</span><strong class="press-kpi-red" data-worker-kharcha><bdi dir="ltr">${weekKh?esc(pressFmt(weekKh)):'—'}</bdi></strong></div>
+              <div class="press-kpi-box"><span>باقی رقم</span><strong class="press-kpi-green"><bdi dir="ltr">${(weekMz||weekKh)?esc(pressFmt(weekNet)):'—'}</bdi></strong></div>
+            </div>
+          </div>
+
+          <div class="press-detail-body">
+            <div id="upperDistributionRows" class="press-article-grid">${articleRowsHtml}</div>
+            <div class="press-controls-row">
+              <div class="press-ctrl-field">
+                <label for="upperWorkDate">تاریخ</label>
+                <input id="upperWorkDate" type="date" value="${workDates.today}" min="${workDates.min}" max="${workDates.today}">
+              </div>
+              <div class="press-ctrl-field">
+                <label for="pressWeeklyKharchaInput">ہفتہ وار خرچہ</label>
+                <input id="pressWeeklyKharchaInput" type="number" min="0" step="0.01" placeholder="0" ${selectedWorker?'':'disabled'}>
+              </div>
+              <button type="button" class="press-add-art-btn" id="btnAddUpperArticleRow" ${selectedWorker?'':'disabled'}>+ آرٹیکل شامل کریں</button>
+            </div>
+            <div class="press-hidden-meter-fields" aria-hidden="true">
+              <input id="pressCuttingMeterQuantity" type="text" readonly value="0" ${selectedWorker?'':'disabled'}>
+              ${pressMeterAllocationSection(selectedWorker)}
+            </div>
+            <button type="button" class="press-submit-btn" id="btnCreateUpperVoucher" ${selectedWorker?'':'disabled'}>✓ واؤچر بنائیں</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+  const supplierLayout='';
   return `${supplierLayout}${supplierProduction?'':`<label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 14px 6px;font-size:12px;max-width:100%;">Worker Filter:<select id="upperCategoryFilter" style="width:150px;max-width:55vw;padding:5px;font-size:12px;">${workerCategoryOptions(upperProductionCategory,true).filter(category=>workerCategoryCompareKey(category)!=='shoes press man').map(category=>`<option value="${esc(category)}" ${workerCategoryCompareKey(category)===workerCategoryCompareKey(upperProductionCategory)?'selected':''}>${esc(category)}</option>`).join('')}</select></label>`}<div class="bm-compact-page upper-compact-v15"${supplierProduction?' data-worker-production-layout="true"':''}${shoeLamination?' data-shoe-lamination="true"':''}>
     <div class="card bm-main-compact-row upper-main-compact-row">
       ${shoeLamination?`      <button type="button" class="bm-top-stat upper-click-stat" id="upperTodayArticlesCard"><span>${supplierProduction?'Today Cutting Meter':'Today Articles Issued'}</span><strong>${supplierProduction?esc(pressTodayCuttingMeterSummary()):esc(upperShoeQuantityText(upperShoeQuantityGroups(allUpperRecords)))}</strong></button>
@@ -10097,7 +10196,7 @@ function buildSupplierProductionBillCanvas(bill){
   items.forEach(item=>{if(item.rule){ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(pad,item.y);ctx.lineTo(width-pad,item.y);ctx.stroke();return;}ctx.font='900 '+item.size+'px monospace';ctx.textAlign=item.align;ctx.fillText(item.text,item.align==='center'?width/2:pad,item.y);if(item.right){ctx.textAlign='right';ctx.fillText(item.right,width-pad,item.y);}});
   return canvas;
 }
-function addUpperDistributionRow(kind='both'){if(workerProductionShoeLamination()&&kind==='material')return;const wrap=document.getElementById('upperDistributionRows');if(!wrap)return;const hasArticle=upperCategoryArticles().length>0,hasMaterial=!workerProductionShoeLamination()&&!workerProductionArticleOnly()&&upperCategoryMaterials().length>0;const row=document.createElement('div');row.className='upper-distribution-row';row.setAttribute('data-upper-row','');const articleHtml=(kind==='material'||!hasArticle)?'':`<div class="upper-search-wrap"><label>Search ${esc(upperCategoryLabel())} Article</label><input type="text" class="upper-article-search" placeholder="Type article name..." autocomplete="off"><div class="upper-autocomplete-results upper-article-results"></div></div>`;const materialHtml=(kind==='article'||!hasMaterial)?'':`<div class="upper-search-wrap"><label>Select ${esc(upperCategoryLabel())} Material</label><input type="text" class="upper-material-search" placeholder="Type material name..." autocomplete="off"><div class="upper-autocomplete-results upper-material-results"></div></div>`;row.innerHTML=`${articleHtml}<div><label>Cutting Quantity</label><input class="upper-received-qty" type="number" min="0" step="1" placeholder="Quantity"></div>`;wrap.appendChild(row);bindUpperDistributionRows();}
+function addUpperDistributionRow(kind='both'){if(workerProductionShoeLamination()&&kind==='material')return;const wrap=document.getElementById('upperDistributionRows');if(!wrap)return;if(wrap.closest('[data-press-man-layout="true"]')){const row=document.createElement('div');row.className='upper-distribution-row press-article-tile press-dynamic-row';row.setAttribute('data-upper-row','');row.innerHTML='<div class="upper-search-wrap press-dyn-search"><input type="text" class="upper-article-search" data-selected-id="" placeholder="آرٹیکل تلاش کریں..." autocomplete="off"><div class="upper-autocomplete-results upper-article-results"></div></div><span class="press-art-unit">آئٹمز</span><input class="upper-received-qty" type="number" min="0" step="1" placeholder="0"><button type="button" class="press-dyn-remove upper-remove" title="ہٹائیں" aria-label="ہٹائیں">×</button>';wrap.appendChild(row);bindUpperDistributionRows();const qtyIn=row.querySelector('.upper-received-qty');if(qtyIn)qtyIn.placeholder='0';const searchIn=row.querySelector('.upper-article-search'),unitEl=row.querySelector('.press-art-unit');const syncUnit=()=>{const id=searchIn?.dataset.selectedId||'',art=(settings.upperArticles||[]).find(a=>String(a.id)===String(id));const u=String(upperArticleUnit(art)||'ATOMS').toUpperCase();if(unitEl)unitEl.textContent=u==='SET'?'سیٹ':(u==='ATOMS'||u==='ATOM'?'آئٹمز':productionWeeklyUrduText(upperArticleUnit(art))||'آئٹمز');if(qtyIn)qtyIn.placeholder='0';};row.querySelector('.upper-article-results')?.addEventListener('click',()=>setTimeout(syncUnit,0));searchIn?.addEventListener('input',()=>setTimeout(syncUnit,0));searchIn?.focus();return;}const hasArticle=upperCategoryArticles().length>0,hasMaterial=!workerProductionShoeLamination()&&!workerProductionArticleOnly()&&upperCategoryMaterials().length>0;const row=document.createElement('div');row.className='upper-distribution-row';row.setAttribute('data-upper-row','');const articleHtml=(kind==='material'||!hasArticle)?'':`<div class="upper-search-wrap"><label>Search ${esc(upperCategoryLabel())} Article</label><input type="text" class="upper-article-search" placeholder="Type article name..." autocomplete="off"><div class="upper-autocomplete-results upper-article-results"></div></div>`;const materialHtml=(kind==='article'||!hasMaterial)?'':`<div class="upper-search-wrap"><label>Select ${esc(upperCategoryLabel())} Material</label><input type="text" class="upper-material-search" placeholder="Type material name..." autocomplete="off"><div class="upper-autocomplete-results upper-material-results"></div></div>`;row.innerHTML=`${articleHtml}<div><label>Cutting Quantity</label><input class="upper-received-qty" type="number" min="0" step="1" placeholder="Quantity"></div>`;wrap.appendChild(row);bindUpperDistributionRows();}
 function pageUpperDistributionSummary(kind){
   const isArticle=kind==='article',title=isArticle?'Total Article Quantity':'Total Material Quantity',rows=upperSummaryFilteredRecords(kind),total=pressUnitTotals(rows),mode=window.__shoesPressManUpperSummaryFilterMode||'today';
   const articleBoxes=isArticle?(()=>{const grouped={};rows.forEach(x=>{const k=String(x.name||'Unknown')+'|'+x.unit;grouped[k]=(grouped[k]||0)+(Number(x.qty)||0);});const boxes=Object.entries(grouped).sort((a,b)=>a[0].localeCompare(b[0])).map(([name,qty])=>`<div class="card upper-distribution-summary__summary-box"><div class="label">${esc(name.split('|')[0])}</div><div class="upper-distribution-summary__value">${qty} ${esc(name.split('|').pop())}</div></div>`).join('');return `${boxes||'<div class="card upper-distribution-summary__summary-box"><div class="empty">No Article records for this filter.</div></div>'}<div class="card upper-distribution-summary__summary-box"><div class="label">TOTAL ARTICLES</div><div class="upper-distribution-summary__value">${esc(total)}</div></div>`;})():'';
@@ -10256,7 +10355,7 @@ function renderWorkerProductionPage(category){
   activateWorkerProductionPage(category);
   if(supplierProductionContextScope())upperSelWorker=supplierProductionActiveWorker()?.id||null;
   const page=workerProductionPageContext(category);
-  if(supplierProductionReportScope())return '<section data-worker-production-page="'+page.key+'" data-worker-category="'+esc(page.category)+'" data-worker-production-mode="standard">'+supplierProductionReportNavigation(page.title)+pageDistributeUpper(page)+'</section>';
+  if(supplierProductionReportScope())return '<section data-worker-production-page="'+page.key+'" data-worker-category="'+esc(page.category)+'" data-worker-production-mode="standard" data-press-man-layout="true">'+pageDistributeUpper(page)+'</section>';
   return '<section data-worker-production-page="'+page.key+'" data-worker-category="'+esc(page.category)+'" data-worker-production-mode="'+(workerProductionArticleOnly(category)?'article-only':'standard')+'"><h2 class="page-title">'+esc(page.title)+'</h2>'+pageDistributeUpper(page)+'</section>';
 }
 function pageUpperArticles(){normalizeUpperFeatureState();const supplierProduction=workerCategoryCompareKey(upperProductionCategory)==='shoes press man';const list=upperCategoryArticles();return `<h2 class="page-title">${esc(upperCategoryLabel())} Articles</h2><div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><div><strong>${esc(upperCategoryLabel())} Articles</strong><div style="font-size:12px;color:var(--muted);margin-top:3px;">Used in this production category. ${workerProductionShoeLamination()?'Quantity uses the saved article unit.':'1 Atom = 12 pairs.'}</div></div>${supplierProduction?`<button type="button" class="btn ghost small" id="btnAddProductionSupplier">+ Add Worker</button><button type="button" class="btn ghost small" id="pressAddMeterMaterial" ${supplierProductionActiveWorker()?'':'disabled'}>+ Add Meter Material</button>`:''}<button type="button" class="btn brass" id="btnAddUpperArticle">+ Add ${esc(upperCategoryLabel())} Article</button></div><div class="card">${list.length?`<div class="upper-article-grid">${list.map(a=>`<div class="upper-article-card"><div class="upper-article-photo">${a.photo?`<img src="${a.photo}" alt="${esc(a.name)}">`:`<span style="font-size:28px;color:var(--muted);">👞</span>`}</div><div style="font-weight:800;font-size:16px;">${esc(a.name)}</div><div style="font-size:12px;color:var(--muted);margin-top:4px;">${workerProductionShoeLamination(a.workerCategory)?esc(upperArticleUnit(a)):upperArticleUnit(a)==='SET'?'1 SET = 2 ATOMS = 24 pairs':'1 ATOM = 12 pairs'}</div><div style="font-size:16px;font-weight:800;color:var(--brass-dark);margin-top:8px;">${upperMoney(a.rate)} / ${upperArticleUnit(a)}</div>${workerProductionArticleOnly(a.workerCategory||'UPPER MANS')||workerProductionShoeLamination(a.workerCategory)?'':`<div style="font-size:13px;margin-top:5px;">Stock: <strong>${a.stock} Atoms</strong></div>`}<div style="display:flex;gap:6px;margin-top:10px;"><button type="button" class="btn ghost small" data-edit-upper-article="${esc(a.id)}" style="flex:1;" data-i18n=ui_Edit>Edit</button><button type="button" class="btn red small" data-delete-upper-article="${esc(a.id)}" style="flex:1;" data-i18n=ui_Delete>Delete</button></div></div>`).join('')}</div>`:'<div class="empty">No '+esc(upperCategoryLabel())+' Articles saved yet.</div>'}</div>${supplierProduction?pressMeterManagementHtml():''}`;}
@@ -11547,7 +11646,54 @@ function upperVoucherFieldStyle(id){const f=(settings.upperVoucherCustomization|
   document.getElementById('upperArticleSummaryCard')?.addEventListener('click',()=>{window.__shoesPressManUpperSummaryFilterMode='today';goto('upperArticleSummary');});document.getElementById('upperMaterialSummaryCard')?.addEventListener('click',()=>{window.__shoesPressManUpperSummaryFilterMode='today';goto('upperMaterialSummary');});
   document.getElementById('upperTotalLabour')?.addEventListener('click',()=>{window.__shoesPressManUpperLabourFilterMode='week';goto('upperLabourSummary');});
   document.getElementById('upperCategoryFilter')?.addEventListener('change',e=>openWorkerProductionPage(e.target.value));
-  bindPressWorkerCards();
+  const pressLayoutHost=document.querySelector('[data-press-man-layout="true"]');
+  if(pressLayoutHost){
+    document.querySelectorAll('[data-press-category-tab]').forEach(btn=>btn.addEventListener('click',()=>pressSetWorkerCategoryFilter(btn.dataset.pressCategoryTab)));
+    document.getElementById('pressWeeklyProductionCard')?.addEventListener('click',()=>{supplierProductionReportFilters.received.mode='week';goto('upperReceivedReport');});
+    pressLayoutHost.querySelectorAll('.upper-received-qty').forEach(input=>{input.placeholder='0';});
+    const syncPressKharcha=()=>{
+      const val=String(document.getElementById('pressWeeklyKharchaInput')?.value||'').trim();
+      const rows=[...pressLayoutHost.querySelectorAll('#upperDistributionRows .upper-distribution-row')];
+      rows.forEach(r=>{const h=r.querySelector('.upper-labour-expense');if(h)h.value='';});
+      if(!rows.length)return;
+      const targetRow=rows.find(r=>r.querySelector('.upper-article-search')?.dataset.selectedId)||rows[0];
+      let hiddenExp=targetRow.querySelector('.upper-labour-expense');
+      if(!hiddenExp){hiddenExp=document.createElement('input');hiddenExp.type='hidden';hiddenExp.className='upper-labour-expense';targetRow.appendChild(hiddenExp);}
+      hiddenExp.value=val;
+      updateUpperDistributionTotals();
+    };
+    document.getElementById('pressWeeklyKharchaInput')?.addEventListener('input',syncPressKharcha);
+    document.getElementById('pressWeeklyKharchaInput')?.addEventListener('change',syncPressKharcha);
+    document.getElementById('btnCreateUpperVoucher')?.addEventListener('click',syncPressKharcha,true);
+    pressLayoutHost.querySelectorAll('[data-upper-photo-preview]').forEach(eye=>{
+      const openEye=e=>{
+        e.stopPropagation();e.preventDefault();
+        const wid=eye.dataset.upperPhotoPreview;
+        const w=workers.find(item=>String(item.id)===String(wid));
+        if(w?.photo)openImageLightbox(w.photo);
+      };
+      eye.addEventListener('click',openEye);
+      eye.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')openEye(e);});
+    });
+    pressLayoutHost.querySelectorAll('[data-upper-pickworker]').forEach(card=>{
+      card.addEventListener('click',event=>{
+        if(event.target?.closest?.('[data-upper-photo-preview]'))return;
+        clearTimeout(pressWorkerCardClickTimer);
+        if(event.detail>1)return;
+        const wid=card.dataset.upperPickworker;
+        if(String(upperSelWorker)===String(wid))return;
+        pressWorkerCardClickTimer=setTimeout(()=>setUpperWorkerSelection(wid),220);
+      });
+      card.addEventListener('dblclick',event=>{
+        if(event.target?.closest?.('[data-upper-photo-preview]'))return;
+        event.preventDefault();
+        clearTimeout(pressWorkerCardClickTimer);
+        pressOpenLatestWorkerVoucher(card.dataset.upperPickworker);
+      });
+    });
+  }else{
+    bindPressWorkerCards();
+  }
   document.querySelectorAll('[data-worker-production-bill]').forEach(b=>b.addEventListener('click',()=>openSupplierProductionBill(b.dataset.workerProductionBill)));
   bindProductionWorkerSearch('upper');
 
@@ -22480,15 +22626,102 @@ function openWorkerModal(id,initialCategory=''){
       .some(eid=>String(document.getElementById(eid)?.innerHTML||'').trim().length>0);
     wrap.hidden = !hasContent;
   };
+  const isPressWorkerCat = cat => {
+    const k = workerCategoryCompareKey(cat);
+    return /^(?:shoes )?press(?: mans?)?$/.test(k) || /^(?:shoes )?stitch(?: mans?)?$/.test(k);
+  };
+  const normPressWorkerName = n => String(n||'').trim().replace(/\s+/g,' ').toLowerCase();
+  const getPressModuleState = () => settings.shoesPressManProduction || null;
+  const getPressAllArticles = () => (Array.isArray(getPressModuleState()?.settings?.upperArticles)?getPressModuleState().settings.upperArticles:[]).filter(a=>a&&!a.deletedAt&&a.deleted!==true);
+  const getPressAllMaterials = () => (Array.isArray(getPressModuleState()?.settings?.pressMeterMaterials)?getPressModuleState().settings.pressMeterMaterials:[]).filter(m=>m&&!m.deletedAt&&m.deleted!==true);
+  const findPressWorkerByName = (workerName) => {
+    const list = Array.isArray(getPressModuleState()?.workers)?getPressModuleState().workers:[];
+    const key = normPressWorkerName(workerName);
+    if(!key) return null;
+    return list.find(pw=>pw&&!pw.archived&&normPressWorkerName(pw.name)===key) || null;
+  };
+  const pressWorkerOwnerName = wid => {
+    const list = Array.isArray(getPressModuleState()?.workers)?getPressModuleState().workers:[];
+    return String(list.find(pw=>pw&&String(pw.id)===String(wid))?.name||'').trim();
+  };
+  const matchedPressWorkerInit = findPressWorkerByName(w?.name||'');
+  const getPressSavedArticleIds = (pw) => {
+    if(pw){
+      if(Array.isArray(pw.defaultArticleLists?.upper)) return [...new Set(pw.defaultArticleLists.upper.map(String))];
+      if(Array.isArray(pw.supplierArticleIds)) return [...new Set(pw.supplierArticleIds.map(String))];
+      return [];
+    }
+    return Array.isArray(w?.defaultArticleLists?.press)?[...new Set(w.defaultArticleLists.press.map(String))]:[];
+  };
+  const getPressSavedMaterialIds = (pw) => {
+    if(pw){
+      if(Array.isArray(pw.defaultMaterialLists?.press)) return [...new Set(pw.defaultMaterialLists.press.map(String))];
+      if(pw.pressDefaultMaterialId) return [String(pw.pressDefaultMaterialId)];
+      return [...new Set(getPressAllMaterials().filter(m=>String(m.workerId)===String(pw.id)).map(m=>String(m.id)))];
+    }
+    return Array.isArray(w?.defaultMaterialLists?.press)?[...new Set(w.defaultMaterialLists.press.map(String))]:(w?.pressDefaultMaterialId?[String(w.pressDefaultMaterialId)]:[]);
+  };
+  let pendingPressArticles = getPressSavedArticleIds(matchedPressWorkerInit);
+  let pendingPressMaterials = getPressSavedMaterialIds(matchedPressWorkerInit);
+  const renderPressDefaults = (category) => {
+    if(!isPressWorkerCat(category)) return false;
+    const prevArtBox = document.querySelector('[data-press-default-articles]');
+    if(prevArtBox) pendingPressArticles = [...prevArtBox.querySelectorAll('input[type="checkbox"]:checked')].map(el=>el.value);
+    const prevMatBox = document.querySelector('[data-press-default-materials]');
+    if(prevMatBox) pendingPressMaterials = [...prevMatBox.querySelectorAll('input[type="checkbox"]:checked')].map(el=>el.value);
+    const curName = document.getElementById('wName')?.value ?? w?.name ?? '';
+    const pw = findPressWorkerByName(curName) || matchedPressWorkerInit;
+    const allArts = getPressAllArticles();
+    const artOwners = getPressModuleState()?.settings?.supplierProductionArticleSuppliers || {};
+    const artNameCounts = new Map();
+    allArts.forEach(a=>{const k=normPressWorkerName(a.name);artNameCounts.set(k,(artNameCounts.get(k)||0)+1);});
+    const artOptions = [...allArts,...pendingPressArticles.filter(id=>!allArts.some(a=>String(a.id)===String(id))).map(id=>({id,name:'Unavailable article',unit:''}))];
+    artOptions.sort((a,b)=>{
+      const aChk = pendingPressArticles.includes(String(a.id))?1:0, bChk = pendingPressArticles.includes(String(b.id))?1:0;
+      if(aChk!==bChk) return bChk-aChk;
+      const aOwn = pw && String(artOwners[String(a.id)]||'')===String(pw.id)?1:0, bOwn = pw && String(artOwners[String(b.id)]||'')===String(pw.id)?1:0;
+      return bOwn-aOwn;
+    });
+    const artHtml = '<fieldset data-press-default-articles style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles (press)</legend>'
+      +(artOptions.length?artOptions.map(a=>{
+        const id=String(a.id), checked=pendingPressArticles.includes(id), dup=(artNameCounts.get(normPressWorkerName(a.name))||0)>1;
+        const owner=dup?pressWorkerOwnerName(artOwners[id]||a.supplierId):'';
+        const suffix=[a.unit?String(a.unit):'',owner].filter(Boolean).join(' - ');
+        return '<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(id)+'" '+(checked?'checked':'')+'> '+esc(a.name||'')+(suffix?' <span style="font-size:11px;color:var(--muted);">('+esc(suffix)+')</span>':'')+'</label>';
+      }).join(''):'<div style="font-size:12px;color:var(--muted);">No Press articles saved yet.</div>')
+      +'</fieldset>';
+    const allMats = getPressAllMaterials();
+    const matNameCounts = new Map();
+    allMats.forEach(m=>{const k=normPressWorkerName(m.name);matNameCounts.set(k,(matNameCounts.get(k)||0)+1);});
+    const matOptions = [...allMats,...pendingPressMaterials.filter(id=>!allMats.some(m=>String(m.id)===String(id))).map(id=>({id,name:'Unavailable material'}))];
+    matOptions.sort((a,b)=>{
+      const aChk = pendingPressMaterials.includes(String(a.id))?1:0, bChk = pendingPressMaterials.includes(String(b.id))?1:0;
+      if(aChk!==bChk) return bChk-aChk;
+      const aOwn = pw && String(a.workerId||'')===String(pw.id)?1:0, bOwn = pw && String(b.workerId||'')===String(pw.id)?1:0;
+      return bOwn-aOwn;
+    });
+    const matHtml = '<fieldset data-press-default-materials style="border:1px solid var(--line);margin:6px 0;"><legend>Default Materials (press)</legend>'
+      +(matOptions.length?matOptions.map(m=>{
+        const id=String(m.id), checked=pendingPressMaterials.includes(id), dup=(matNameCounts.get(normPressWorkerName(m.name))||0)>1;
+        const owner=dup?pressWorkerOwnerName(m.workerId):'';
+        return '<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" style="width:auto;" value="'+esc(id)+'" '+(checked?'checked':'')+'> '+esc(m.name||'')+(owner?' <span style="font-size:11px;color:var(--muted);">('+esc(owner)+')</span>':'')+'</label>';
+      }).join(''):'<div style="font-size:12px;color:var(--muted);">No Press meter materials saved yet.</div>')
+      +'<div style="font-size:12px;color:var(--muted);">Optional; vouchers can be saved without materials.</div></fieldset>';
+    document.getElementById('workerDefaultArticles').innerHTML = artHtml;
+    document.getElementById('workerDefaultMaterial').innerHTML = matHtml;
+    document.getElementById('workerBfDefaultMaterials').innerHTML = '';
+    syncProdDefaultsVisibility();
+    return true;
+  };
   const pendingMaterialLists=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultMaterialIds(w,module)]));
   const refreshSelectedMaterials=category=>{document.querySelectorAll('[data-worker-material-module]').forEach(group=>pendingMaterialLists[group.dataset.workerMaterialModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value));const worker={...w,category},modules=workerEditorDefaultModules(worker);if(!modules.length)return false;document.getElementById('workerDefaultMaterial').innerHTML=modules.map(module=>workerMaterialDefaultsMarkup(worker,module,pendingMaterialLists[module])).join('');return true;};
   let pendingMaterial=String(w?.upperDefaultMaterialId||'');
-  const refreshWorkerMaterial=()=>{if(refreshSelectedMaterials(document.getElementById('wCategory')?.value??w?.category??initialCategory)){syncProdDefaultsVisibility();return;}const current=document.getElementById('wDefaultMaterial');if(current)pendingMaterial=current.value;const category=document.getElementById('wCategory')?.value??w?.category??'',list=upperCategoryMaterials(category),missing=pendingMaterial&&!list.some(m=>String(m.id)===pendingMaterial);document.getElementById('workerDefaultMaterial').innerHTML=!workerProductionArticleOnly(category)&&upperWorkerEditorModules({...w,category}).includes('upper')?'<label>Default Material</label><select id="wDefaultMaterial"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(pendingMaterial)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===pendingMaterial?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>':'';syncProdDefaultsVisibility();};
+  const refreshWorkerMaterial=()=>{const cat=document.getElementById('wCategory')?.value??w?.category??initialCategory;if(isPressWorkerCat(cat))return;if(refreshSelectedMaterials(cat)){syncProdDefaultsVisibility();return;}const current=document.getElementById('wDefaultMaterial');if(current)pendingMaterial=current.value;const category=document.getElementById('wCategory')?.value??w?.category??'',list=upperCategoryMaterials(category),missing=pendingMaterial&&!list.some(m=>String(m.id)===pendingMaterial);document.getElementById('workerDefaultMaterial').innerHTML=!workerProductionArticleOnly(category)&&upperWorkerEditorModules({...w,category}).includes('upper')?'<label>Default Material</label><select id="wDefaultMaterial"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(pendingMaterial)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===pendingMaterial?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>':'';syncProdDefaultsVisibility();};
   const pendingBfMaterials={batam:String(w?.batamDefaultMaterialId||''),finished:String(w?.finishedDefaultMaterialId||'')};
-  const refreshBfMaterials=()=>{if(workerEditorDefaultModules({...w,category:document.getElementById('wCategory')?.value??w?.category??initialCategory}).length){document.getElementById('workerBfDefaultMaterials').innerHTML='';syncProdDefaultsVisibility();return;}document.querySelectorAll('[data-bf-default-material]').forEach(el=>pendingBfMaterials[el.dataset.bfDefaultMaterial]=el.value);const category=document.getElementById('wCategory')?.value??w?.category??'',modules=workerProductionArticleOnly(category)?[]:workerEditorDefaultModules({...w,category}).filter(m=>m==='batam'||m==='finished');document.getElementById('workerBfDefaultMaterials').innerHTML=modules.map(module=>{const list=bfMaterialList(module),id=pendingBfMaterials[module],missing=id&&!list.some(m=>String(m.id)===id);return '<label>Default Material'+(modules.length>1?' ('+module+')':'')+'</label><select data-bf-default-material="'+module+'"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(id)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===id?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>';}).join('');syncProdDefaultsVisibility();};
+  const refreshBfMaterials=()=>{const cat=document.getElementById('wCategory')?.value??w?.category??initialCategory;if(isPressWorkerCat(cat))return;if(workerEditorDefaultModules({...w,category:cat}).length){document.getElementById('workerBfDefaultMaterials').innerHTML='';syncProdDefaultsVisibility();return;}document.querySelectorAll('[data-bf-default-material]').forEach(el=>pendingBfMaterials[el.dataset.bfDefaultMaterial]=el.value);const category=document.getElementById('wCategory')?.value??w?.category??'',modules=workerProductionArticleOnly(category)?[]:workerEditorDefaultModules({...w,category}).filter(m=>m==='batam'||m==='finished');document.getElementById('workerBfDefaultMaterials').innerHTML=modules.map(module=>{const list=bfMaterialList(module),id=pendingBfMaterials[module],missing=id&&!list.some(m=>String(m.id)===id);return '<label>Default Material'+(modules.length>1?' ('+module+')':'')+'</label><select data-bf-default-material="'+module+'"><option value="">No default material</option>'+(missing?'<option selected value="'+esc(id)+'">Unavailable material</option>':'')+list.map(m=>'<option value="'+esc(m.id)+'" '+(String(m.id)===id?'selected':'')+'>'+esc(m.name||'')+'</option>').join('')+'</select>';}).join('');syncProdDefaultsVisibility();};
   const pendingRates=JSON.parse(JSON.stringify(w?.articleLabourRates||{}));
   const pendingDefaults=Object.fromEntries(['upper','batam','finished'].map(module=>[module,workerDefaultArticleIds(w,module)]));
-  const refreshWorkerDefaults=()=>{document.querySelectorAll('[data-worker-article-rate]').forEach(el=>{const module=el.dataset.workerRateModule;pendingRates[module]={...(pendingRates[module]||{}),[el.dataset.workerArticleRate]:el.value};});document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>(workerEditorDefaultModules({...w,category}).includes(module)?'<span style="display:inline-flex;align-items:center;flex-wrap:wrap;">':'')+'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" data-worker-article-check style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>'+(workerEditorDefaultModules({...w,category}).includes(module)?'<label data-worker-rate-label="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'':'hidden')+' style="display:'+(ids.includes(String(a.id))?'inline-flex':'none')+';gap:5px;align-items:center;margin-right:10px;">Labour Rate <input data-worker-article-rate="'+esc(a.id)+'" data-worker-rate-module="'+module+'" type="number" min="0" step="0.01" style="width:100px;display:inline-block;" value="'+esc(pendingRates[module]?.[String(a.id)]??workerArticleLabourRate({...w,category},module,a))+'"></label>':'')+(workerEditorDefaultModules({...w,category}).includes(module)?'</span>':'')).join('')+'</fieldset>';}).join('');syncProdDefaultsVisibility();};
+  const refreshWorkerDefaults=()=>{const cat=document.getElementById('wCategory')?.value??w?.category??initialCategory;if(renderPressDefaults(cat))return;document.querySelectorAll('[data-worker-article-rate]').forEach(el=>{const module=el.dataset.workerRateModule;pendingRates[module]={...(pendingRates[module]||{}),[el.dataset.workerArticleRate]:el.value};});document.querySelectorAll('[data-worker-default-module]').forEach(group=>{pendingDefaults[group.dataset.workerDefaultModule]=[...group.querySelectorAll('input:checked')].map(el=>el.value);});const category=document.getElementById('wCategory')?.value??w?.category??'',modules=upperWorkerEditorModules({...w,category});document.getElementById('workerDefaultArticles').innerHTML=modules.map(module=>{const list=module==='upper'?upperCategoryArticles(category):workerDefaultArticleList(module),ids=pendingDefaults[module],options=[...list,...ids.filter(id=>!list.some(a=>String(a.id)===id)).map(id=>({id,name:'Unavailable article'}))];return '<fieldset data-worker-default-module="'+module+'" style="border:1px solid var(--line);margin:6px 0;"><legend>Default Articles'+(modules.length>1?' ('+module+')':'')+'</legend>'+options.map(a=>(workerEditorDefaultModules({...w,category}).includes(module)?'<span style="display:inline-flex;align-items:center;flex-wrap:wrap;">':'')+'<label style="display:inline-flex;gap:5px;align-items:center;margin:4px 10px 4px 0;"><input type="checkbox" data-worker-article-check style="width:auto;" value="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'checked':'')+'> '+esc(a.name||'')+'</label>'+(workerEditorDefaultModules({...w,category}).includes(module)?'<label data-worker-rate-label="'+esc(a.id)+'" '+(ids.includes(String(a.id))?'':'hidden')+' style="display:'+(ids.includes(String(a.id))?'inline-flex':'none')+';gap:5px;align-items:center;margin-right:10px;">Labour Rate <input data-worker-article-rate="'+esc(a.id)+'" data-worker-rate-module="'+module+'" type="number" min="0" step="0.01" style="width:100px;display:inline-block;" value="'+esc(pendingRates[module]?.[String(a.id)]??workerArticleLabourRate({...w,category},module,a))+'"></label>':'')+(workerEditorDefaultModules({...w,category}).includes(module)?'</span>':'')).join('')+'</fieldset>';}).join('');syncProdDefaultsVisibility();};
   document.getElementById('workerDefaultArticles').addEventListener('change',event=>{if(!event.target.matches('[data-worker-article-check]'))return;const group=event.target.closest('[data-worker-default-module]');group.querySelectorAll('[data-worker-rate-label]').forEach(label=>{if(label.dataset.workerRateLabel===event.target.value){label.hidden=!event.target.checked;label.style.display=event.target.checked?'inline-flex':'none';}});});
   const onCategoryChanged = ()=>{ syncCategoryBadge(); refreshWorkerMaterial(); refreshBfMaterials(); refreshWorkerDefaults(); };
   onCategoryChanged();
@@ -22854,6 +23087,19 @@ function openWorkerModal(id,initialCategory=''){
     if(invalidRate){toast('Enter a non-negative Labour Rate for each selected article');return;}
     const materialListUpdates={};let invalidMaterialList=false;document.querySelectorAll('[data-worker-material-module]').forEach(group=>{const module=group.dataset.workerMaterialModule,ids=[...group.querySelectorAll('input:checked')].map(el=>el.value),old=workerDefaultMaterialIds(w,module),list=module==='upper'?upperCategoryMaterials(category):bfMaterialList(module);if(ids.some(id=>!old.includes(id)&&!list.some(m=>String(m.id)===id)))invalidMaterialList=true;if(ids.length!==old.length||ids.some(id=>!old.includes(id)))materialListUpdates[module]=ids;});
     if(invalidMaterialList){toast('Select valid Default Materials');return;}
+    const pressArtBox=document.querySelector('[data-press-default-articles]');
+    const pressMatBox=document.querySelector('[data-press-default-materials]');
+    const hasPressControls=isPressWorkerCat(category)&&(!!pressArtBox||!!pressMatBox);
+    let pressSelectedArticleIds=null,pressSelectedMaterialIds=null;
+    const matchedPressWorker=hasPressControls?(findPressWorkerByName(name)||findPressWorkerByName(w?.name||'')):null;
+    if(hasPressControls){
+      const allPressArts=getPressAllArticles(),oldPressArts=getPressSavedArticleIds(matchedPressWorker);
+      pressSelectedArticleIds=pressArtBox?[...new Set([...pressArtBox.querySelectorAll('input[type="checkbox"]:checked')].map(el=>String(el.value)))]:oldPressArts;
+      if(pressSelectedArticleIds.some(id=>!oldPressArts.includes(id)&&!allPressArts.some(a=>String(a.id)===id))){toast('Select valid Press Default Articles');return;}
+      const allPressMats=getPressAllMaterials(),oldPressMats=getPressSavedMaterialIds(matchedPressWorker);
+      pressSelectedMaterialIds=pressMatBox?[...new Set([...pressMatBox.querySelectorAll('input[type="checkbox"]:checked')].map(el=>String(el.value)))]:oldPressMats;
+      if(pressSelectedMaterialIds.some(id=>!oldPressMats.includes(id)&&!allPressMats.some(m=>String(m.id)===id))){toast('Select valid Press Default Materials');return;}
+    }
     const beforeWorkerSave=captureCloudState();
     if(saveBtn) saveBtn.disabled=true;
     if(w){ w.name=name; w.category=category; w.phone=phone; w.whatsapp=whatsapp; w.photo=pendingPhoto; w.customFields=customFields; }
@@ -22874,6 +23120,11 @@ function openWorkerModal(id,initialCategory=''){
     Object.assign(savedTarget,bfMaterialUpdates);
     if(document.querySelector('[data-worker-article-rate]'))savedTarget.articleLabourRates=rateUpdates;
     if(Object.keys(materialListUpdates).length){savedTarget.defaultMaterialLists={...(savedTarget.defaultMaterialLists||{}),...materialListUpdates};Object.entries(materialListUpdates).forEach(([module,ids])=>{savedTarget[module+'DefaultMaterialId']=ids[0]||'';});}
+    if(hasPressControls){
+      savedTarget.defaultArticleLists={...(savedTarget.defaultArticleLists||{}),press:pressSelectedArticleIds};
+      savedTarget.defaultMaterialLists={...(savedTarget.defaultMaterialLists||{}),press:pressSelectedMaterialIds};
+      savedTarget.pressDefaultMaterialId=pressSelectedMaterialIds[0]||'';
+    }
     // Worker and audit must commit or roll back together, without a second PUT.
     auditLog.push({id:uid(), date:new Date().toISOString(), action:w?'Worker Updated':'Worker Created', details:String(name||'')});
     if(auditLog.length>500) auditLog=auditLog.slice(-500);
@@ -22883,6 +23134,22 @@ function openWorkerModal(id,initialCategory=''){
       if(saveBtn) saveBtn.disabled=false;
       toast('ورکر محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔');
       return;
+    }
+    if(hasPressControls && matchedPressWorker && settings.shoesPressManProduction && Array.isArray(settings.shoesPressManProduction.workers)){
+      const prevPressArts=getPressSavedArticleIds(matchedPressWorker),prevPressMats=getPressSavedMaterialIds(matchedPressWorker);
+      const artsChanged=pressSelectedArticleIds.length!==prevPressArts.length||pressSelectedArticleIds.some((id,i)=>id!==prevPressArts[i]);
+      const matsChanged=pressSelectedMaterialIds.length!==prevPressMats.length||pressSelectedMaterialIds.some((id,i)=>id!==prevPressMats[i])||!Array.isArray(matchedPressWorker.defaultMaterialLists?.press);
+      if(artsChanged || matsChanged){
+        const beforePressState=JSON.parse(JSON.stringify(settings.shoesPressManProduction));
+        settings={...settings,shoesPressManProduction:{...settings.shoesPressManProduction,workers:settings.shoesPressManProduction.workers.map(pw=>String(pw.id)===String(matchedPressWorker.id)?{...pw,supplierArticleIds:[...pressSelectedArticleIds],defaultArticleLists:{...(pw.defaultArticleLists||{}),upper:[...pressSelectedArticleIds]},defaultMaterialLists:{...(pw.defaultMaterialLists||{}),press:[...pressSelectedMaterialIds]},pressDefaultMaterialId:pressSelectedMaterialIds[0]||''}:pw)}};
+        const pressSaved=await saveCriticalCloudState('press');
+        if(!pressSaved){
+          settings={...settings,shoesPressManProduction:beforePressState};
+          if(saveBtn) saveBtn.disabled=false;
+          toast('ورکر محفوظ ہو گیا، لیکن پریس ڈیفالٹس محفوظ نہیں ہو سکے۔ دوبارہ کوشش کریں۔');
+          return;
+        }
+      }
     }
     Object.keys(materialListUpdates).forEach(module=>{if(module==='upper')upperMaterialChoices.delete(productionArticleChoiceKey(savedTarget,'upper-material'));else bfMaterialChoices.delete(productionArticleChoiceKey(savedTarget,module+'-material'));});Object.keys(defaultArticleUpdates).forEach(module=>{productionDefaultSelections.delete(productionArticleChoiceKey(savedTarget,module));productionArticleChoices.delete(productionArticleChoiceKey(savedTarget,module));});
     closeModal(); render(); toast('محفوظ ہو گیا');
