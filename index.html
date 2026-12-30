@@ -8958,7 +8958,9 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #appBody > nav,
     body:has(#mainArea .dashboard-stats-grid) #mobileMenuToggle,
     body:has(#mainArea .dashboard-stats-grid) #mainArea:has(> .dashboard-stats-grid) > div:first-child:has(#dashSearchInput),
-    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-cyl{
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-cyl,
+    body:has(#mainArea .dashboard-stats-grid) #mainArea > .dashboard-stats-grid + .card,
+    body:has(#mainArea .dashboard-stats-grid) #mainArea > .dashboard-stats-grid + .card + .card{
       display:none!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #topbar .topbar-center{
