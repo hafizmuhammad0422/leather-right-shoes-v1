@@ -14215,7 +14215,7 @@ function dashboardLiveCardHtml(kind){
     groups.forEach(g=>{if(g.unit==='SET')wSets+=Number(g.qty)||0;else wAtoms+=Number(g.qty)||0;});
     const mz=groups.reduce((n,g)=>n+g.qty*(productionDisplayLabourRate(w,'upper',g.articleId)??0),0);
     const kh=Number(s.kharcha)||0;
-    if(Math.round(kh*100)>0||Math.round(mz*100)>0){activeCount++;totalAtoms+=wAtoms;totalSets+=wSets;totalMz+=mz;totalKh+=kh;}
+    if(Math.round(kh*100)>0||Math.round(mz*100)>0){activeCount++;if(!upperManIsKhurramWorker(w)){totalAtoms+=wAtoms;totalSets+=wSets;}totalMz+=mz;totalKh+=kh;}
    });
   }else{
    const modWorkers=kind==='batam'?batamMansProductionWorkers():finishedMansProductionWorkers();
@@ -21769,7 +21769,7 @@ function upperWeeklySalaryKharchaHtml(baseDate=new Date(),mode='week'){
   return {w,kh,mz,atoms,sets,rates};
  }).filter(r=>Math.round(r.kh*100)>0||Math.round(r.mz*100)>0);
  const rowsHtml=activeRows.length?activeRows.map(({w,kh,mz,atoms,sets,rates},idx)=>{
-  totalKharcha+=kh;totalMazdoori+=mz;totalAtoms+=atoms;totalSets+=sets;
+  totalKharcha+=kh;totalMazdoori+=mz;if(!upperManIsKhurramWorker(w)){totalAtoms+=atoms;totalSets+=sets;}
   const urduName=weeklySalaryUrduName(w.name||'');
   const workText=fmtWork(atoms,sets,'-');
   const rateText=rates.length?rates.map(r=>fmtPlain(r)).join('، '):'-';
