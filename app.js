@@ -2347,6 +2347,7 @@ function updateTopbar(){
     if(settings.ownerPhoto){ ownerImg.src=settings.ownerPhoto; ownerImg.style.display='block'; ownerPlaceholder.style.display='none'; }
     else { ownerImg.style.display='none'; ownerPlaceholder.style.display='flex'; }
   }
+  syncMobilePinLockAvatar();
   setD1SafeIndicator((!cloudReady || cloudNeedsReload) ? 'bad' : (cloudRetryTimer || cloudRetryCount>0) ? 'retrying' : (pendingBackgroundSyncScopes.size || hasUnsavedCloudChanges() || criticalCloudSaveActive) ? 'busy' : 'ok');
 }
 
@@ -34101,7 +34102,147 @@ function showD1ReconnectBanner(){
 }
 window.addEventListener('online',()=>{if(!cloudReady || cloudNeedsReload) attemptD1Reconnect({silent:true}); else if(hasUnsavedCloudChanges() || pendingBackgroundSyncScopes.size) scheduleCloudRetry();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && (!cloudReady || cloudNeedsReload)) attemptD1Reconnect({silent:true});});
+function syncMobilePinLockAvatar(){
+  const img=document.getElementById('mobilePinLockAvatar');
+  const fb=document.getElementById('mobilePinLockAvatarFallback');
+  if(!img||!fb) return;
+  const topOwnerSrc=String(document.getElementById('topOwnerPhoto')?.getAttribute('src')||'').trim();
+  const src=String((settings&&settings.ownerPhoto)||topOwnerSrc||'').trim();
+  if(!img.dataset.mplErrBound){
+    img.dataset.mplErrBound='1';
+    img.addEventListener('error',()=>{
+      img.style.display='none';
+      fb.style.display='flex';
+    });
+  }
+  if(src){
+    if(img.getAttribute('src')!==src) img.src=src;
+    img.style.display='block';
+    fb.style.display='none';
+  }else{
+    img.removeAttribute('src');
+    img.style.display='none';
+    fb.style.display='flex';
+  }
+}
+function initMobilePinLock(){
+  const overlay=document.getElementById('mobilePinLockOverlay');
+  if(!overlay||window.__mobilePinLockInit) return;
+  window.__mobilePinLockInit=true;
+  const MOBILE_PIN_CODE='4565';
+  const SESSION_KEY='fac_mobile_pin_unlocked';
+  const mq=window.matchMedia('(max-width:768px)');
+  const dotsWrap=document.getElementById('mobilePinLockDots');
+  const errEl=document.getElementById('mobilePinLockError');
+  const keypad=document.getElementById('mobilePinLockKeypad');
+  const boxes=Array.from(overlay.querySelectorAll('[data-mpl-box]'));
+  let entered='';
+  let busy=false;
+  let errorTimer=null;
+  const isUnlocked=()=>{
+    if(window.__mobilePinUnlockedMem===true) return true;
+    try{ return sessionStorage.getItem(SESSION_KEY)==='1'; }catch(_e){ return false; }
+  };
+  const markUnlocked=()=>{
+    window.__mobilePinUnlockedMem=true;
+    try{ sessionStorage.setItem(SESSION_KEY,'1'); }catch(_e){}
+  };
+  const updateBoxes=()=>{
+    boxes.forEach((box,idx)=>{
+      box.classList.toggle('is-filled',idx<entered.length);
+      box.classList.toggle('is-active',!busy&&idx===entered.length&&entered.length<4);
+    });
+  };
+  const applyVisibility=()=>{
+    if(!mq.matches||isUnlocked()){
+      overlay.classList.add('mpl-hidden');
+      overlay.setAttribute('aria-hidden','true');
+      document.documentElement.classList.remove('mpl-locked');
+    }else{
+      overlay.classList.remove('mpl-hidden');
+      overlay.setAttribute('aria-hidden','false');
+      document.documentElement.classList.add('mpl-locked');
+      syncMobilePinLockAvatar();
+      updateBoxes();
+    }
+  };
+  const clearError=()=>{
+    if(errorTimer){clearTimeout(errorTimer);errorTimer=null;}
+    dotsWrap?.classList.remove('is-error');
+    if(errEl) errEl.textContent='';
+  };
+  const handleDigit=digit=>{
+    if(busy||entered.length>=4) return;
+    clearError();
+    entered+=digit;
+    updateBoxes();
+    if(entered.length===4){
+      busy=true;
+      const attempt=entered;
+      setTimeout(()=>{
+        if(attempt===MOBILE_PIN_CODE){
+          markUnlocked();
+          entered='';
+          busy=false;
+          clearError();
+          applyVisibility();
+        }else{
+          dotsWrap?.classList.add('is-error');
+          if(errEl) errEl.textContent='غلط پن کوڈ، دوبارہ کوشش کریں';
+          errorTimer=setTimeout(()=>{
+            entered='';
+            busy=false;
+            dotsWrap?.classList.remove('is-error');
+            updateBoxes();
+          },520);
+        }
+      },110);
+    }
+  };
+  keypad?.addEventListener('click',e=>{
+    const btn=e.target instanceof Element ? e.target.closest('button.mpl-key') : null;
+    if(!btn) return;
+    const digit=btn.dataset.mplDigit;
+    const action=btn.dataset.mplAction;
+    if(digit!==undefined){
+      handleDigit(digit);
+    }else if(action==='clear'){
+      if(busy) return;
+      entered='';
+      clearError();
+      updateBoxes();
+    }else if(action==='back'){
+      if(busy||!entered.length) return;
+      entered=entered.slice(0,-1);
+      clearError();
+      updateBoxes();
+    }
+  });
+  window.addEventListener('keydown',e=>{
+    if(!mq.matches||overlay.classList.contains('mpl-hidden')) return;
+    if(e.key>='0'&&e.key<='9'){
+      e.preventDefault();
+      handleDigit(e.key);
+    }else if(e.key==='Backspace'){
+      if(busy||!entered.length) return;
+      e.preventDefault();
+      entered=entered.slice(0,-1);
+      clearError();
+      updateBoxes();
+    }else if(e.key==='Escape'||e.key==='c'||e.key==='C'){
+      if(busy) return;
+      e.preventDefault();
+      entered='';
+      clearError();
+      updateBoxes();
+    }
+  });
+  if(mq.addEventListener) mq.addEventListener('change',applyVisibility);
+  else if(mq.addListener) mq.addListener(applyVisibility);
+  applyVisibility();
+}
 async function initApp(){
+  initMobilePinLock();
   // D1 is authoritative. Render immediately for fast startup, and keep UI
   // non-frozen once startup hydration finishes (writes remain gated on cloudReady).
   const startupLocalSignature = JSON.stringify(getCurrentState(false));
