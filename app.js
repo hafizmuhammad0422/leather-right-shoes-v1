@@ -14672,7 +14672,7 @@ function dashboardLiveCardHtml(kind){
   const wfmSuppliers=Array.isArray(wfmRoot.shoeSoleSuppliers)?wfmRoot.shoeSoleSuppliers:[];
   const wfmBilling=wfmRoot.supplierProductionBilling||{};
   const findSup=()=>{
-   if(kind==='wfmTheliDori')return wfmSuppliers.find(s=>String(s?.id)==='muxmywfann72q')||wfmSuppliers.find(s=>/theli.*dori|dori.*theli|تھیلی/i.test(String(s?.name||'')))||null;
+   if(kind==='wfmTheliDori')return wfmSuppliers.find(s=>/theli/i.test(String(s?.name||''))&&/dori|doori/i.test(String(s?.name||'')))||wfmSuppliers.find(s=>/theli|تھیلی/i.test(String(s?.name||'')))||wfmSuppliers.find(s=>Array.isArray(s?.products)&&s.products.some(p=>/theli|تھیلی/i.test(String(p?.name||''))))||null;
    if(kind==='wfmUmairLacker')return wfmSuppliers.find(s=>String(s?.id)==='muxm4cmg03li2')||wfmSuppliers.find(s=>/umair|lacker|lacquer|لیکر/i.test(String(s?.name||'')))||null;
    return wfmSuppliers.find(s=>String(s?.id)==='muy60vnbafjxg')||wfmSuppliers.find(s=>/banwar|banoor|banor|بنور/i.test(String(s?.name||'')))||null;
   };
@@ -14685,7 +14685,7 @@ function dashboardLiveCardHtml(kind){
    const qty=Number(p.atoms??p.items??p.boxes);
    return Number.isFinite(qty)&&qty>0;
   }):[];
-  let newCents=0,theliKg=0,doriKg=0,totalQty=0;
+  let newCents=0,theliTotal=0,doriTotal=0,totalQty=0;
   const dates=[];
   unbilled.forEach(p=>{
    const qty=Number(p.atoms??p.items??p.boxes)||0;
@@ -14695,8 +14695,10 @@ function dashboardLiveCardHtml(kind){
    newCents+=Math.round((qty*rate+Number.EPSILON)*100);
    totalQty+=qty;
    const pName=String(p.productName||prod?.name||'');
-   if(/dori|doori|ڈوری/i.test(pName))doriKg+=qty;
-   else theliKg+=qty;
+   const pUnit=String(p.unit==='Custom'?(p.customUnit||''):(p.unit||(prod?(prod.unit==='Custom'?prod.customUnit:prod.unit):''))).trim();
+   const isKg=/^k(g|gs|ilo|ilogram)s?$|کلو/i.test(pUnit);
+   if(/dori|doori|ڈوری/i.test(pName))doriTotal+=isKg?(qty/20):qty;
+   else theliTotal+=isKg?(qty/25):qty;
    const dt=new Date(p.date);
    if(Number.isFinite(+dt))dates.push(dt);
   });
@@ -14712,8 +14714,8 @@ function dashboardLiveCardHtml(kind){
   const totalAmt=(Math.round(prevAmt*100)+Math.round(newAmt*100))/100;
   const moneyHtml=(totalHighlight=false)=>`<div class="dlc-wfm-money${hasPrev?'':' dlc-wfm-money-2'}">${hasPrev?`<div class="dlc-wfm-mcol"><span class="dlc-wfm-lbl">پچھلی رقم</span><strong class="dlc-wfm-mval dlc-wfm-red"><bdi dir="ltr">${esc(fmtNum(prevAmt))}</bdi></strong></div>`:''}<div class="dlc-wfm-mcol"><span class="dlc-wfm-lbl">نئی رقم</span><strong class="dlc-wfm-mval dlc-wfm-green"><bdi dir="ltr">${esc(fmtNum(newAmt))}</bdi></strong></div><div class="dlc-wfm-mcol${totalHighlight?' dlc-wfm-total-box':''}"><span class="dlc-wfm-lbl">ٹوٹل رقم</span><strong class="dlc-wfm-mval"><bdi dir="ltr">${esc(fmtNum(totalAmt))}</bdi></strong></div></div>`;
   if(kind==='wfmTheliDori'){
-   const theliTora=Math.round(((theliKg/25)+Number.EPSILON)*100)/100;
-   const doriTora=Math.round(((doriKg/20)+Number.EPSILON)*100)/100;
+   const theliTora=Math.round((theliTotal+Number.EPSILON)*100)/100;
+   const doriTora=Math.round((doriTotal+Number.EPSILON)*100)/100;
    const toraUnit=v=>Number(v)===1?'توڑا':'توڑے';
    return `<div class="dlc-head dlc-wfm-head"><span class="dlc-wfm-date" title="${esc(dateBadge)}">${esc(dateBadge)}</span><span class="dlc-title">حافظ شوز تھیلی اینڈ ڈوری</span></div><div class="dlc-wfm-body"><div class="dlc-wfm-split"><div class="dlc-wfm-qitem"><span class="dlc-wfm-qlbl">تھیلی</span><strong class="dlc-wfm-qnum"><bdi dir="ltr">${esc(fmtDec(theliTora))}</bdi></strong><span class="dlc-wfm-qunit">${toraUnit(theliTora)}</span></div><div class="dlc-wfm-qitem"><span class="dlc-wfm-qlbl">ڈوری</span><strong class="dlc-wfm-qnum"><bdi dir="ltr">${esc(fmtDec(doriTora))}</bdi></strong><span class="dlc-wfm-qunit">${toraUnit(doriTora)}</span></div></div>${moneyHtml(false)}</div>`;
   }
