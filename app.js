@@ -14667,6 +14667,105 @@ function dashboardLiveCardHtml(kind){
   const tabsHtml=`<div class="dlc-sw-tabs dlc-pw-tabs" role="tablist" aria-label="پریس ورکرز">${tabWorkers.map(w=>`<span role="tab" tabindex="0" class="dlc-sw-tab${String(w.id)===String(selected.id)?' is-active':''}" data-press-worker-tab="${esc(String(w.id))}" aria-selected="${String(w.id)===String(selected.id)?'true':'false'}">${esc(shortLabel(w.name))}</span>`).join('')}</div>`;
   return `${tabsHtml}<div class="dlc-pw-body"><div class="dlc-pw-qty"><div class="dlc-pw-qcol"><span class="dlc-pw-lbl">آئٹمز</span><strong class="dlc-pw-qval"><bdi dir="ltr">${esc(fmtDec(items))}</bdi></strong></div><div class="dlc-pw-qcol"><span class="dlc-pw-lbl">سیٹ</span><strong class="dlc-pw-qval"><bdi dir="ltr">${esc(fmtDec(sets))}</bdi></strong></div></div><div class="dlc-pw-money"><div class="dlc-pw-mcol"><span class="dlc-pw-lbl">مزدوری</span><strong class="dlc-pw-mval dlc-pw-green"><bdi dir="ltr">${esc(fmtNum(mz))}</bdi></strong></div><div class="dlc-pw-mcol"><span class="dlc-pw-lbl">ہفتہ خرچہ</span><strong class="dlc-pw-mval dlc-pw-red"><bdi dir="ltr">${esc(fmtNum(kh))}</bdi></strong></div><div class="dlc-pw-mcol dlc-pw-total"><span class="dlc-pw-lbl">بقایا</span><strong class="dlc-pw-mval"><bdi dir="ltr">${esc(fmtNum(baqaya))}</bdi></strong></div></div></div>`;
  }
+ if(kind==='wfmTheliDori'||kind==='wfmUmairLacker'||kind==='wfmAhmadBanwar'){
+  const wfmRoot=settings.wholeFactoryMaterials||{};
+  const wfmSuppliers=Array.isArray(wfmRoot.shoeSoleSuppliers)?wfmRoot.shoeSoleSuppliers:[];
+  const wfmBilling=wfmRoot.supplierProductionBilling||{};
+  const findSup=()=>{
+   if(kind==='wfmTheliDori')return wfmSuppliers.find(s=>String(s?.id)==='muxmywfann72q')||wfmSuppliers.find(s=>/theli.*dori|dori.*theli|تھیلی/i.test(String(s?.name||'')))||null;
+   if(kind==='wfmUmairLacker')return wfmSuppliers.find(s=>String(s?.id)==='muxm4cmg03li2')||wfmSuppliers.find(s=>/umair|lacker|lacquer|لیکر/i.test(String(s?.name||'')))||null;
+   return wfmSuppliers.find(s=>String(s?.id)==='muy60vnbafjxg')||wfmSuppliers.find(s=>/banwar|banoor|banor|بنور/i.test(String(s?.name||'')))||null;
+  };
+  const sup=findSup();
+  const history=sup?(wfmBilling.bills||[]).filter(b=>billAccountKeepsReceived(b)&&String(b.supplierId)===String(sup.id)):[];
+  const closed=new Set(history.flatMap(b=>b.sourceRecordIds||[]).map(String));
+  const unbilled=sup?(sup.purchases||[]).filter(p=>{
+   if(!p||!p.id||p.deleted===true||p.deletedAt||p.voided)return false;
+   if(closed.has(String(p.id)))return false;
+   const qty=Number(p.atoms??p.items??p.boxes);
+   return Number.isFinite(qty)&&qty>0;
+  }):[];
+  let newCents=0,theliKg=0,doriKg=0,totalQty=0;
+  const dates=[];
+  unbilled.forEach(p=>{
+   const qty=Number(p.atoms??p.items??p.boxes)||0;
+   const prod=(sup.products||[]).find(a=>String(a.id)===String(p.productId))||(sup.products||[]).find(a=>p.productName&&a.name&&String(a.name).trim().toLowerCase()===String(p.productName).trim().toLowerCase());
+   const rawRate=(p.ratePerUnit!==undefined&&p.ratePerUnit!==null&&String(p.ratePerUnit).trim()!=='')?Number(p.ratePerUnit):Number(prod?.ratePerUnit);
+   const rate=Number.isFinite(rawRate)&&rawRate>=0?rawRate:0;
+   newCents+=Math.round((qty*rate+Number.EPSILON)*100);
+   totalQty+=qty;
+   const pName=String(p.productName||prod?.name||'');
+   if(/dori|doori|ڈوری/i.test(pName))doriKg+=qty;
+   else theliKg+=qty;
+   const dt=new Date(p.date);
+   if(Number.isFinite(+dt))dates.push(dt);
+  });
+  dates.sort((a,b)=>a-b);
+  const billDates=history.map(b=>new Date(b.date)).filter(d=>Number.isFinite(+d)).sort((a,b)=>b-a);
+  const dateBadge=dates.length
+   ?(typeof shoeSoleCompactDateRange==='function'?shoeSoleCompactDateRange(dates[0],dates[dates.length-1]):'')
+   :(billDates.length&&typeof shoeSoleCompactDateRange==='function'?shoeSoleCompactDateRange(billDates[0],billDates[0]):'کوئی وصولی نہیں');
+  const acc=sup?((wfmBilling.accounts||{})[String(sup.id)]||null):null;
+  const prevAmt=acc?(Number(acc.currentBalance??acc.openingAmount??0)||0):0;
+  const hasPrev=Math.round(prevAmt*100)!==0;
+  const newAmt=newCents/100;
+  const totalAmt=(Math.round(prevAmt*100)+Math.round(newAmt*100))/100;
+  const moneyHtml=(totalHighlight=false)=>`<div class="dlc-wfm-money${hasPrev?'':' dlc-wfm-money-2'}">${hasPrev?`<div class="dlc-wfm-mcol"><span class="dlc-wfm-lbl">پچھلی رقم</span><strong class="dlc-wfm-mval dlc-wfm-red"><bdi dir="ltr">${esc(fmtNum(prevAmt))}</bdi></strong></div>`:''}<div class="dlc-wfm-mcol"><span class="dlc-wfm-lbl">نئی رقم</span><strong class="dlc-wfm-mval dlc-wfm-green"><bdi dir="ltr">${esc(fmtNum(newAmt))}</bdi></strong></div><div class="dlc-wfm-mcol${totalHighlight?' dlc-wfm-total-box':''}"><span class="dlc-wfm-lbl">ٹوٹل رقم</span><strong class="dlc-wfm-mval"><bdi dir="ltr">${esc(fmtNum(totalAmt))}</bdi></strong></div></div>`;
+  if(kind==='wfmTheliDori'){
+   const theliTora=Math.round(((theliKg/25)+Number.EPSILON)*100)/100;
+   const doriTora=Math.round(((doriKg/20)+Number.EPSILON)*100)/100;
+   const toraUnit=v=>Number(v)===1?'توڑا':'توڑے';
+   return `<div class="dlc-head dlc-wfm-head"><span class="dlc-wfm-date" title="${esc(dateBadge)}">${esc(dateBadge)}</span><span class="dlc-title">حافظ شوز تھیلی اینڈ ڈوری</span></div><div class="dlc-wfm-body"><div class="dlc-wfm-split"><div class="dlc-wfm-qitem"><span class="dlc-wfm-qlbl">تھیلی</span><strong class="dlc-wfm-qnum"><bdi dir="ltr">${esc(fmtDec(theliTora))}</bdi></strong><span class="dlc-wfm-qunit">${toraUnit(theliTora)}</span></div><div class="dlc-wfm-qitem"><span class="dlc-wfm-qlbl">ڈوری</span><strong class="dlc-wfm-qnum"><bdi dir="ltr">${esc(fmtDec(doriTora))}</bdi></strong><span class="dlc-wfm-qunit">${toraUnit(doriTora)}</span></div></div>${moneyHtml(false)}</div>`;
+  }
+  if(kind==='wfmUmairLacker'){
+   return `<div class="dlc-head dlc-wfm-head"><span class="dlc-wfm-date" title="${esc(dateBadge)}">${esc(dateBadge)}</span><span class="dlc-title">عمیر لیکر والا</span></div><div class="dlc-wfm-body"><div class="dlc-wfm-single"><span class="dlc-wfm-qlbl">شوز لیکر</span><strong class="dlc-wfm-qnum dlc-wfm-qnum-lg"><bdi dir="ltr">${esc(fmtDec(totalQty))}</bdi></strong><span class="dlc-wfm-qunit">کلوگرام</span></div>${moneyHtml(false)}</div>`;
+  }
+  return `<div class="dlc-head dlc-wfm-head"><span class="dlc-wfm-date" title="${esc(dateBadge)}">${esc(dateBadge)}</span><span class="dlc-title">احمد بنور والا</span></div><div class="dlc-wfm-body"><div class="dlc-wfm-banwar"><span class="dlc-wfm-qlbl">ٹوٹل بنور</span><span class="dlc-wfm-banwar-val"><strong class="dlc-wfm-qnum dlc-wfm-qnum-lg"><bdi dir="ltr">${esc(fmtDec(totalQty))}</bdi></strong><span class="dlc-wfm-qunit">آئٹمز</span></span></div>${moneyHtml(true)}</div>`;
+ }
+ if(kind==='weeklySoleReceived'||kind==='weeklyRollReceived'){
+  const {start,end}=getUpperWorkWeekRange(now);
+  const thu=new Date(end);thu.setDate(thu.getDate()-1);
+  const fmtWkDay=d=>d.toLocaleDateString('ur-PK',{weekday:'long'})+' '+d.toLocaleDateString('ur-PK-u-ca-gregory-nu-latn',{day:'numeric',month:'long'});
+  const weekStrip=`${fmtWkDay(start)} تا ${fmtWkDay(thu)}`;
+  if(kind==='weeklySoleReceived'){
+   const soleSuppliers=Array.isArray(settings.shoeSoleSuppliers)?settings.shoeSoleSuppliers:[];
+   let activeSupCount=0,soleItems=0,soleSets=0;
+   soleSuppliers.forEach(s=>{
+    if(!s)return;
+    let supHasRow=false;
+    (s.purchases||[]).forEach(p=>{
+     if(!p||!p.id||!p.productId||p.deleted===true||p.deletedAt||p.voided)return;
+     const dt=new Date(p.date),qty=Number(p.atoms??p.items??p.boxes);
+     if(!Number.isFinite(+dt)||dt<start||dt>=end||!Number.isFinite(qty)||qty<=0)return;
+     const prod=(s.products||[]).find(a=>String(a.id)===String(p.productId));
+     const rawUnit=p.unit==='Custom'?String(p.customUnit||''):String(p.unit||(prod?(prod.unit==='Custom'?prod.customUnit:prod.unit):''));
+     const u=String(rawUnit||'').trim();
+     if(/^sets?$/i.test(u)){soleSets+=qty;supHasRow=true;}
+     else if(/^atoms?$|^items?$/i.test(u)){soleItems+=qty;supHasRow=true;}
+    });
+    if(supHasRow)activeSupCount++;
+   });
+   const soleIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#14233c" d="M4 14c0-2.6 3-4.6 7.8-4.6 4.5 0 8.2 1.8 8.2 4.6 0 2.4-2.6 4-6.4 4-2.3 0-3.7-.7-5.4-.7C5.8 17.3 4 16.1 4 14Z"/><path fill="#c99a42" d="M6.5 14.3h11v1.4h-11z"/></svg>';
+   return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeSupCount))}</bdi></span><span class="dlc-title">ہفتے کے وصول سول</span><span class="dlc-icon">${soleIcon}</span></div><div class="dlc-wk-body"><div class="dlc-wk-sole-grid"><div class="dlc-wk-col"><strong class="dlc-wk-num"><bdi dir="ltr">${esc(fmtDec(soleItems))}</bdi></strong><span class="dlc-wk-unit">آئٹمز</span></div><div class="dlc-wk-col"><strong class="dlc-wk-num"><bdi dir="ltr">${esc(fmtDec(soleSets))}</bdi></strong><span class="dlc-wk-unit">سیٹ</span></div></div><div class="dlc-wk-strip">${esc(weekStrip)}</div></div>`;
+  }
+  const wfmSuppliers=Array.isArray(settings.wholeFactoryMaterials?.shoeSoleSuppliers)?settings.wholeFactoryMaterials.shoeSoleSuppliers:[];
+  let activeRollSups=0,rollTotal=0;
+  wfmSuppliers.forEach(s=>{
+   if(!s)return;
+   let supHasRoll=false;
+   (s.purchases||[]).forEach(p=>{
+    if(!p||!p.id||!p.productId||p.deleted===true||p.deletedAt||p.voided)return;
+    const dt=new Date(p.date),qty=Number(p.atoms??p.items??p.boxes);
+    if(!Number.isFinite(+dt)||dt<start||dt>=end||!Number.isFinite(qty)||qty<=0)return;
+    const prod=(s.products||[]).find(a=>String(a.id)===String(p.productId));
+    const rawUnit=p.unit==='Custom'?String(p.customUnit||''):String(p.unit||(prod?(prod.unit==='Custom'?prod.customUnit:prod.unit):''));
+    if(/roles?|rolls?|رول/i.test(String(rawUnit||''))){rollTotal+=qty;supHasRoll=true;}
+   });
+   if(supHasRoll)activeRollSups++;
+  });
+  const rollIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="12" rx="4" ry="7" fill="#14233c"/><rect x="9" y="5" width="8" height="14" fill="#14233c"/><ellipse cx="17" cy="12" rx="3" ry="7" fill="#c99a42"/><ellipse cx="9" cy="12" rx="1.5" ry="3" fill="#ffffff"/></svg>';
+  return `<div class="dlc-head"><span class="dlc-badge"><bdi dir="ltr">${esc(fmtNum(activeRollSups))}</bdi></span><span class="dlc-title">ہفتے کے وصول رول</span><span class="dlc-icon">${rollIcon}</span></div><div class="dlc-wk-body"><div class="dlc-wk-roll-box"><strong class="dlc-wk-num dlc-wk-num-lg"><bdi dir="ltr">${esc(fmtDec(rollTotal))}</bdi></strong><span class="dlc-wk-unit">رول</span></div><div class="dlc-wk-strip">${esc(weekStrip)}</div></div>`;
+ }
  return '';
 }
 function dashboardCardsRowHtml(row,original,autoLiveQueue=null){
@@ -18365,7 +18464,10 @@ function pageDashboard(){
     ...(isRouteDisabled('shoesLabelMan') ? [] : [{ kind:'labelShabbir', route:'shoesLabelMan' }, { kind:'labelBoota', route:'shoesLabelMan' }]),
     ...(isRouteDisabled('shoesMagziDoriBatawaProduction') ? [] : [{ kind:'magziBatava', route:'shoesMagziDoriBatawaProduction' }]),
     ...((isRouteDisabled('homeLaserAndStitchMan') && isRouteDisabled('shoesLaserMan')) ? [] : [{ kind:'laserPiroi', route:(window.__dashLaserPiroiTab==='ramzan'?'homeLaserAndStitchMan':'shoesLaserMan') }]),
-    ...(isRouteDisabled('shoesPressMan') ? [] : [{ kind:'pressWorkers', route:'shoesPressMan' }])
+    ...(isRouteDisabled('shoesPressMan') ? [] : [{ kind:'pressWorkers', route:'shoesPressMan' }]),
+    ...(isRouteDisabled('wholeFactoryMaterials') ? [] : [{ kind:'wfmTheliDori', route:'wholeFactoryMaterials' }, { kind:'wfmUmairLacker', route:'wholeFactoryMaterials' }, { kind:'wfmAhmadBanwar', route:'wholeFactoryMaterials' }]),
+    ...(isRouteDisabled('shoeSoleSuppliers') ? [] : [{ kind:'weeklySoleReceived', route:'shoeSoleSuppliers' }]),
+    ...(isRouteDisabled('wholeFactoryMaterials') ? [] : [{ kind:'weeklyRollReceived', route:'wholeFactoryMaterials' }])
   ];
 
   return `
