@@ -15406,7 +15406,7 @@ function tfsLaborWeeklyData(now=new Date()){
       add('upper',category,r.workerId,display.received,rate,settings,workers,'main',r.workerName);
     });
   });
-  const khurramWorker=workers.find(w=>w&&workerCategoryCompareKey(w.category)==='upper mans'&&upperManNormalizedWorkerName(w.name)==='khurram shahzad');
+  const khurramWorker=workers.find(w=>upperManIsKhurramWorker(w));
   const khurramTeamIds=khurramWorker?upperManKhurramTeamIds(khurramWorker.id):null;
   if(khurramWorker&&khurramTeamIds){
     upperManDedupeRecords(upper.filter(r=>r.workflowVersion===1&&workerCategoryCompareKey(upperProductionRecordCategory(r))==='upper mans'&&khurramTeamIds.has(String(r.workerId))&&String(r.workerId)!==String(khurramWorker.id))).forEach(r=>{
@@ -20487,10 +20487,23 @@ function upperManAllProductionData(now=new Date()){
   let labour=0;const labourRows=[];
   const workerIds=new Set(records.map(r=>String(r.workerId)));
   workerIds.forEach(id=>{const worker=workers.find(w=>String(w.id)===id);upperManQuantityGroups(records.filter(r=>String(r.workerId)===id),'received').forEach(g=>{if(g.qty<=0)return;const rate=productionDisplayLabourRate(worker,'upper',g.articleId),amount=g.qty*(rate??0);labour+=amount;labourRows.push({...g,workerId:id,rate,amount});});});
+  const khurramWorker=workers.find(w=>upperManIsKhurramWorker(w));
+  const khurramTeamIds=khurramWorker?upperManKhurramTeamIds(khurramWorker.id):null;
+  const khurramExtraAmt=new Map();
+  if(khurramWorker&&khurramTeamIds){
+    upperManQuantityGroups(upperManDedupeRecords(records.filter(r=>khurramTeamIds.has(String(r.workerId))&&String(r.workerId)!==String(khurramWorker.id))),'received').forEach(g=>{
+      if(g.qty<=0)return;
+      const rate=productionDisplayLabourRate(khurramWorker,'upper',g.articleId),amount=g.qty*(rate??0);
+      labour+=amount;
+      const key=upperManPendingKey(g.articleId||'name:'+g.name,g.unit);
+      khurramExtraAmt.set(key,(khurramExtraAmt.get(key)||0)+amount);
+    });
+  }
   const expenseEnd=new Date(Math.min(+end,+through));
   const adjustments=(settings.productionKharchaAdjustments||[]).filter(r=>active(r)&&r.module==='upper'&&upperManRecord(r)&&new Date(r.date)>=start&&new Date(r.date)<expenseEnd);
   const kharcha=records.reduce((n,r)=>n+(Number(r.totalAmount)||0),0)+adjustments.reduce((n,r)=>n+(Number(r.delta)||0),0);
   const articles=new Map();labourRows.forEach(row=>{const key=upperManPendingKey(row.articleId||'name:'+row.name,row.unit),article=articles.get(key)||{articleId:row.articleId,name:row.name,unit:row.unit,qty:0,amount:0,rate:0};article.qty+=row.qty;article.amount+=row.amount;articles.set(key,article);});
+  khurramExtraAmt.forEach((extra,key)=>{const article=articles.get(key);if(article)article.amount+=extra;});
   return {now,start,end,records,groups,labourRows,articleRows:[...articles.values()],labour,kharcha};
 }
 function pageUpperManAllProduction(){
@@ -20619,12 +20632,16 @@ function upperPendingState(workerId,records=settings.upperDistributions||[],thro
 }
 function productionWorkerCompletedItems(module,workerId){
   if(workerId===null||workerId===undefined||workerId==='')return 0;
-  if(module==='upper')return (settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(workerId)).reduce((n,r)=>n+upperReceivedTotal(r),0);
+  if(module==='upper'){
+    const teamIds=upperManKhurramTeamIds(workerId);
+    const list=teamIds?upperManDedupeRecords((settings.upperDistributions||[]).filter(r=>upperManRecord(r)&&teamIds.has(String(r.workerId)))):(settings.upperDistributions||[]).filter(r=>!r.deletedAt&&r.deleted!==true&&String(r.workerId)===String(workerId));
+    return list.reduce((n,r)=>n+upperReceivedTotal(r),0);
+  }
   const entries=module==='batam'?settings.batamMansProduction:module==='finished'?settings.finishedMansProduction:[];
   return (entries||[]).filter(e=>String(e.workerId)===String(workerId)&&!e.deletedAt&&e.deleted!==true&&e.verifiedQty!==null&&e.verifiedQty!==undefined&&e.verifiedQty!=='').reduce((n,e)=>n+Math.max(0,Number(e.verifiedQty)||0),0);
 }
 function updateUpperWorkflowSummary(){
-  if(upperManContext()){const id=getUpperSelectedWorkerId(),field=document.getElementById('upperWorkerPending'),total=document.getElementById('upperWorkerTotalItems');if(field){field.type='text';field.value=upperManQuantityText(upperManPendingState(id).groups);field.readOnly=true;field.disabled=!id;field.title='Pending by Article and saved unit; use Edit/Set for an absolute Article Pending.';}if(total)total.value=upperManQuantityText(upperManQuantityGroups((settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(id)),'received'));return;}
+  if(upperManContext()){const id=getUpperSelectedWorkerId(),field=document.getElementById('upperWorkerPending'),total=document.getElementById('upperWorkerTotalItems');if(field){field.type='text';field.value=upperManQuantityText(upperManPendingState(id).groups);field.readOnly=true;field.disabled=!id;field.title='Pending by Article and saved unit; use Edit/Set for an absolute Article Pending.';}if(total){const teamIds=upperManKhurramTeamIds(id),recs=teamIds?upperManDedupeRecords((settings.upperDistributions||[]).filter(r=>upperManRecord(r)&&teamIds.has(String(r.workerId)))):(settings.upperDistributions||[]).filter(r=>!r.deletedAt&&r.deleted!==true&&String(r.workerId)===String(id));total.value=upperManQuantityText(upperManQuantityGroups(recs,'received'));}return;}
   if(workerProductionShoeLamination()){const id=getUpperSelectedWorkerId(),field=document.getElementById('upperWorkerPending'),total=document.getElementById('upperWorkerTotalItems');if(field){field.type='text';field.value=upperShoeQuantityText(upperShoePendingState(id).groups);field.readOnly=true;field.disabled=!id;field.title='Pending by saved unit; unlabelled opening is Legacy / unknown';}if(total)total.value=upperShoeQuantityText(upperShoeQuantityGroups((settings.upperDistributions||[]).filter(r=>String(r.workerId)===String(id)),'received'));return;}
   const totalItems=document.getElementById('upperWorkerTotalItems');if(totalItems)totalItems.value=productionWorkerCompletedItems('upper',getUpperSelectedWorkerId())+' ATOMS';
   const field=document.getElementById('upperWorkerPending');if(!field)return;
@@ -20696,12 +20713,19 @@ function upperManVoucherPendingHtml(data){
 function upperManNormalizedWorkerName(name){
   return String(name||'').trim().replace(/&/g,' and ').replace(/\s+/g,' ').toLowerCase();
 }
+function upperManIsKhurramWorker(w){
+  if(!w||workerCategoryCompareKey(w.category)!=='upper mans')return false;
+  if(String(w.id)==='muastimxusqjx')return true;
+  const n=upperManNormalizedWorkerName(w.name);
+  return /^khurram\s+sh[ae]hzad$/.test(n)||n==='خرم شہزاد';
+}
 function upperManKhurramTeamIds(workerId){
   const target=workers.find(w=>String(w.id)===String(workerId)&&workerCategoryCompareKey(w.category)==='upper mans');
-  if(!target||upperManNormalizedWorkerName(target.name)!=='khurram shahzad')return null;
-  const members=new Set(['hafiz akhtar','husnain ali','baba asif','fiaz and shabbir','ustad asif','faisal ali','ramzan shah']);
+  if(!upperManIsKhurramWorker(target))return null;
+  const memberIds=new Set(['muasqpgjdulrg','muap72eyte4g3','muas2h7zr53zz','muasmwhh74cf0','muatqrv5mf7gf','muasjiwach8lf','muatb8vp27ryf']);
+  const members=new Set(['hafiz akhtar','حافظ اختر','husnain ali','hasnain ali','حسنین علی','baba asif','بابا آصف','fiaz and shabbir','fayyaz and shabbir','fayaz and shabbir','fiaz','fayyaz','fayaz','shabbir','shabir','فیاض اور شبیر','فیاض و شبیر','فیاض','شبیر','ustad asif','استاد آصف','faisal ali','فیصل علی','ramzan shah','رمضان شاہ']);
   const ids=new Set([String(target.id)]);
-  workers.forEach(w=>{if(w&&workerCategoryCompareKey(w.category)==='upper mans'&&members.has(upperManNormalizedWorkerName(w.name)))ids.add(String(w.id));});
+  workers.forEach(w=>{if(w&&workerCategoryCompareKey(w.category)==='upper mans'&&(memberIds.has(String(w.id))||members.has(upperManNormalizedWorkerName(w.name))))ids.add(String(w.id));});
   return ids;
 }
 function upperManDedupeRecords(list){
@@ -21156,7 +21180,7 @@ function upperSummaryFilteredRecords(kind,forPrint=false){
   else if(mode==='week'){({start,end}=getUpperWorkWeekRange(now));}
   else if(mode==='month'){start=new Date(now.getFullYear(),now.getMonth(),1);end=new Date(now.getFullYear(),now.getMonth()+1,1);}
   else if(mode==='custom'&&fromVal&&toVal){start=new Date(fromVal+'T00:00:00');end=new Date(toVal+'T00:00:00');end.setDate(end.getDate()+1);}
-  const rows=[];upperProductionRecords().forEach(r=>{const dt=new Date(r.date);if(start&&dt<start)return;if(end&&dt>=end)return;if(mode==='week'&&dt.getDay()===5)return;if(workerQ&&!String(r.workerName||'').toLowerCase().includes(workerQ))return;(r.lines||[]).forEach(l=>{const name=kind==='article'?l.articleName:l.materialName;if(name)rows.push({date:r.date,workerName:r.workerName,voucherNo:r.voucherNo,name,qty:upperManContext()&&kind==='article'?upperLineDisplay(l).issued:Number(l.qty)||0,id:r.id,...(upperManContext()&&kind==='article'?{unit:upperLineDisplay(l).unit,articleId:l.articleId,workerId:r.workerId}:{}),...(forPrint&&kind==='article'?{articleId:l.articleId,workerId:r.workerId}:{})});});});return rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const rows=[];upperProductionRecords().forEach(r=>{const dt=upperWorkTimestamp(r);if(start&&dt<start)return;if(end&&dt>=end)return;if(mode==='week'&&dt.getDay()===5)return;if(workerQ&&!String(r.workerName||'').toLowerCase().includes(workerQ))return;(r.lines||[]).forEach(l=>{const name=kind==='article'?l.articleName:l.materialName;if(name)rows.push({date:r.workDate||r.date,workerName:r.workerName,voucherNo:r.voucherNo,name,qty:upperManContext()&&kind==='article'?upperLineDisplay(l).issued:Number(l.qty)||0,id:r.id,...(upperManContext()&&kind==='article'?{unit:upperLineDisplay(l).unit,articleId:l.articleId,workerId:r.workerId}:{}),...(forPrint&&kind==='article'?{articleId:l.articleId,workerId:r.workerId}:{})});});});return rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
 function pageUpperDistributionSummary(kind){
   const isArticle=kind==='article',title=isArticle?(upperManContext()?'Total Article Quantity':'Total Article Atoms'):'Total Material Atoms',rows=upperSummaryFilteredRecords(kind),total=rows.reduce((n,x)=>n+x.qty,0),mode=window.__upperSummaryFilterMode||'today';
