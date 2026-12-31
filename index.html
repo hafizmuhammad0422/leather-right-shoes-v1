@@ -1626,6 +1626,13 @@ body.upper-mans-production-active #main > .row:first-child:has(#btnBackDashboard
     display:flex!important;
     align-items:center!important;
     justify-content:center!important;
+    cursor:pointer!important;
+    -webkit-tap-highlight-color:transparent!important;
+    touch-action:manipulation!important;
+    transition:transform .12s ease!important;
+  }
+  #mobilePinLockOverlay .mpl-avatar-ring:active{
+    transform:scale(.95)!important;
   }
   #mobilePinLockOverlay .mpl-avatar-inner{
     width:100%!important;
@@ -1814,11 +1821,134 @@ body.upper-mans-production-active #main > .row:first-child:has(#btnBackDashboard
     height:24px!important;
     display:block!important;
   }
+  #mobilePinLockOverlay .mpl-lightbox{
+    position:fixed!important;
+    inset:0!important;
+    z-index:10060!important;
+    background:rgba(8,15,29,.88)!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    padding:20px 16px!important;
+  }
+  #mobilePinLockOverlay .mpl-lightbox.mpl-lb-hidden{
+    display:none!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-card{
+    width:min(330px,calc(100vw - 32px))!important;
+    background:#13223d!important;
+    border:2px solid #d4af5f!important;
+    border-radius:22px!important;
+    padding:18px 16px 16px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    gap:14px!important;
+    box-shadow:0 18px 44px rgba(0,0,0,.55)!important;
+    position:relative!important;
+    direction:rtl!important;
+    text-align:center!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-close-x{
+    position:absolute!important;
+    top:10px!important;
+    left:10px!important;
+    width:32px!important;
+    height:32px!important;
+    min-height:32px!important;
+    padding:0!important;
+    border-radius:50%!important;
+    border:1px solid rgba(212,175,95,.5)!important;
+    background:rgba(255,255,255,.1)!important;
+    color:#f8fafc!important;
+    font-size:16px!important;
+    font-weight:700!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    cursor:pointer!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-media{
+    width:236px!important;
+    height:236px!important;
+    border-radius:50%!important;
+    border:3px solid #d4af5f!important;
+    background:#0f1b30!important;
+    overflow:hidden!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    margin-top:8px!important;
+  }
+  #mobilePinLockOverlay #mobilePinLockPreviewImg{
+    width:100%!important;
+    height:100%!important;
+    object-fit:cover!important;
+    object-position:center top!important;
+    display:none;
+  }
+  #mobilePinLockOverlay #mobilePinLockPreviewFallback{
+    width:100%!important;
+    height:100%!important;
+    display:flex;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:6px!important;
+    color:#e8c77b!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif!important;
+    font-size:14px!important;
+    font-weight:700!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-status{
+    min-height:18px!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif!important;
+    font-size:13px!important;
+    font-weight:700!important;
+    color:#86efac!important;
+    line-height:1.4!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-status.is-err{
+    color:#fca5a5!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-actions{
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:10px!important;
+    width:100%!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-btn{
+    flex:1 1 0!important;
+    min-height:42px!important;
+    height:42px!important;
+    padding:0 12px!important;
+    border-radius:12px!important;
+    font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif!important;
+    font-size:14.5px!important;
+    font-weight:800!important;
+    cursor:pointer!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:6px!important;
+    white-space:nowrap!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-btn-gold{
+    background:#d4af5f!important;
+    color:#111c33!important;
+    border:1.5px solid #e8c77b!important;
+  }
+  #mobilePinLockOverlay .mpl-lb-btn-ghost{
+    background:rgba(255,255,255,.1)!important;
+    color:#f8fafc!important;
+    border:1.5px solid rgba(255,255,255,.28)!important;
+  }
 }
 </style>
 <div id="mobilePinLockOverlay" role="dialog" aria-modal="true" aria-label="PIN Lock">
   <div class="mpl-hero">
-    <div class="mpl-avatar-ring">
+    <div class="mpl-avatar-ring" id="mobilePinLockAvatarBtn" role="button" tabindex="0" aria-label="Owner photo preview">
       <div class="mpl-avatar-inner">
         <img id="mobilePinLockAvatar" alt="Owner photo">
         <div id="mobilePinLockAvatarFallback" aria-hidden="true">
@@ -1829,6 +1959,7 @@ body.upper-mans-production-active #main > .row:first-child:has(#btnBackDashboard
         </div>
       </div>
     </div>
+    <input type="file" id="mobilePinLockPhotoInput" accept="image/*" style="display:none;">
     <div class="mpl-brand">LEATHER RIGHT SHOES BY ABID</div>
     <div class="mpl-greeting">خوش آمدید عابد صاحب</div>
   </div>
@@ -1860,6 +1991,26 @@ body.upper-mans-production-active #main > .row:first-child:has(#btnBackDashboard
           <line x1="12" y1="9.5" x2="17" y2="14.5"/>
         </svg>
       </button>
+    </div>
+  </div>
+  <div id="mobilePinLockLightbox" class="mpl-lightbox mpl-lb-hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Owner Photo Preview">
+    <div class="mpl-lb-card">
+      <button type="button" class="mpl-lb-close-x" id="mobilePinLockClosePreviewX" aria-label="Close">✕</button>
+      <div class="mpl-lb-media">
+        <img id="mobilePinLockPreviewImg" alt="Owner photo preview">
+        <div id="mobilePinLockPreviewFallback" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="24" cy="18" r="8.5" fill="#e8c77b"/>
+            <path d="M10 40c1.8-7.4 7.3-11.5 14-11.5S36.2 32.6 38 40" fill="#e8c77b"/>
+          </svg>
+          <span>کوئی تصویر موجود نہیں</span>
+        </div>
+      </div>
+      <div class="mpl-lb-status" id="mobilePinLockPreviewStatus" aria-live="polite"></div>
+      <div class="mpl-lb-actions">
+        <button type="button" class="mpl-lb-btn mpl-lb-btn-gold" id="mobilePinLockChangePhotoBtn">تصویر تبدیل کریں</button>
+        <button type="button" class="mpl-lb-btn mpl-lb-btn-ghost" id="mobilePinLockClosePreviewBtn">بند کریں</button>
+      </div>
     </div>
   </div>
 </div>
