@@ -14486,6 +14486,12 @@ function dashboardLiveCardHtml(kind){
   });
   const newAmount=newAmountCents/100;
   const totalAmount=Math.round(((prevAmount+newAmount)+Number.EPSILON)*100)/100;
+  const isMobileShabbirCard=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(max-width:768px)').matches;
+  if(isMobileShabbirCard){
+   const totalItemsQty=weekUnitTotals.get('آئٹمز')||0;
+   const totalSetsQty=weekUnitTotals.get('سیٹ')||0;
+   return `<div class="dlc-shb-m-head"><span class="dlc-shb-m-badge"><bdi dir="ltr">${esc(fmtNum(weekVoucherCount))}</bdi></span><span class="dlc-shb-m-title">شبیر گجر ڈبے والا</span><span class="dlc-shb-m-spacer" aria-hidden="true"></span></div><div class="dlc-shb-m-body"><div class="dlc-shb-m-units"><div class="dlc-shb-m-unit-box"><strong class="dlc-shb-m-unit-num"><bdi dir="ltr">${esc(fmtDec(totalItemsQty))}</bdi></strong><span class="dlc-shb-m-unit-lbl">آئٹمز</span></div><div class="dlc-shb-m-unit-box"><strong class="dlc-shb-m-unit-num"><bdi dir="ltr">${esc(fmtDec(totalSetsQty))}</bdi></strong><span class="dlc-shb-m-unit-lbl">سیٹ</span></div></div><div class="dlc-shb-m-money"><div class="dlc-shb-m-row"><span class="dlc-shb-m-lbl">پچھلی رقم</span><strong class="dlc-shb-m-val dlc-shb-m-red"><bdi dir="ltr">${esc(fmtNum(prevAmount))}</bdi></strong></div><div class="dlc-shb-m-row"><span class="dlc-shb-m-lbl">اس ہفتے کی</span><strong class="dlc-shb-m-val dlc-shb-m-green"><bdi dir="ltr">${esc(fmtNum(newAmount))}</bdi></strong></div><div class="dlc-shb-m-total-box"><div class="dlc-shb-m-total-top"><span class="dlc-shb-m-lbl">ٹوٹل رقم</span><strong class="dlc-shb-m-val dlc-shb-m-navy"><bdi dir="ltr">${esc(fmtNum(totalAmount))}</bdi></strong></div><div class="dlc-shb-m-words">${esc(shortWords(totalAmount))}</div></div></div></div>`;
+  }
   const boxesHtml=boxRows.map(row=>`<div class="dlc-shb-box-row"><span class="dlc-shb-box-lbl">${esc(row.label)}</span><strong class="dlc-shb-box-val"><bdi dir="ltr">${esc(fmtDec(row.qty))}</bdi> <span>${esc(row.unit)}</span></strong></div>`).join('');
   return `<div class="dlc-shb-head"><span class="dlc-shb-badge"><bdi dir="ltr">${esc(fmtNum(weekVoucherCount))}</bdi></span><span class="dlc-shb-title">شبیر گجر ڈبے والا</span><span class="dlc-shb-total-chip"><span class="dlc-shb-tag">ٹوٹل</span><span class="dlc-shb-total-txt">${headerTotalHtml}</span></span></div><div class="dlc-shb-body"><div class="dlc-shb-boxes">${boxesHtml}</div><div class="dlc-shb-money"><div class="dlc-shb-money-row dlc-shb-rose"><span class="dlc-shb-m-lbl">پچھلی رقم</span><strong class="dlc-shb-m-val"><bdi dir="ltr">${esc(fmtNum(prevAmount))}</bdi></strong></div><div class="dlc-shb-money-row dlc-shb-amber"><span class="dlc-shb-m-lbl">نئی رقم</span><strong class="dlc-shb-m-val"><bdi dir="ltr">${esc(fmtNum(newAmount))}</bdi></strong></div><div class="dlc-shb-money-row dlc-shb-green"><span class="dlc-shb-m-lbl">ٹوٹل رقم</span><strong class="dlc-shb-m-val"><bdi dir="ltr">${esc(fmtNum(totalAmount))}</bdi></strong></div></div></div><div class="dlc-shb-foot"><span class="dlc-shb-foot-lbl">ٹوٹل رقم</span><span class="dlc-shb-foot-words">${esc(shortWords(totalAmount))}</span></div>`;
  }
@@ -30593,6 +30599,212 @@ function openMobileShabbirDabbaWeeklyModal(baseDate=new Date()){
   document.getElementById('mobileShabbirClose').onclick=closeModal;
 }
 
+function renderMobileBootaWeeklyHtml(baseDate=new Date()){
+  const now=new Date(baseDate||Date.now());
+  const range=(typeof getUpperWorkWeekRange==='function')
+    ?getUpperWorkWeekRange(now)
+    :(()=>{
+      const d=new Date(now);d.setHours(0,0,0,0);
+      const start=new Date(d);start.setDate(start.getDate()-((d.getDay()+1)%7));
+      const end=new Date(start);end.setDate(end.getDate()+7);
+      return {start,end};
+    })();
+  const weekKey=upperLocalDateKey(range.start);
+  const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'];
+  const urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+  const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+  const isBoota=name=>{const n=norm(name);return /\bboota\b|بوٹا/.test(n)&&!/shabbir|gujjar|ali\s*sher|makhan|mohsin|dibba|dabba|box|شبیر|گجر|مکھن|محسن|ڈب/.test(n);};
+  const bootaArtUrdu=raw=>{
+    const s=String(raw||'').trim();
+    if(!s)return 'آرٹیکل';
+    const k=norm(s);
+    const exact={
+      'kala batawa':'کالا بتاوا','kala batava':'کالا بتاوا',
+      'cream batava':'کریم بتاوا','cream batawa':'کریم بتاوا',
+      'flab patti':'فلیپ پٹی','flap patti':'فلیپ پٹی',
+      'chakwa':'چکوا',
+      'large punja':'لارج پنجہ','bara punja':'لارج پنجہ',
+      'khalli':'کھلی','khali':'کھلی',
+      'softy':'سوفٹی','softi':'سوفٹی'
+    };
+    if(exact[k])return exact[k];
+    if(typeof tfsWeeklyMaterialNameUrdu==='function'){
+      const u=String(tfsWeeklyMaterialNameUrdu(s,false)||'').trim();
+      if(u)return u;
+    }
+    if(typeof productionWeeklyUrduText==='function'){
+      const u=String(productionWeeklyUrduText(s,true)||'').trim();
+      if(u)return u;
+    }
+    return s;
+  };
+
+  const lblState=settings.shoesLabelManProduction,lblSettings=lblState?.settings||{};
+  const lblWorkers=Array.isArray(lblState?.workers)?lblState.workers:[];
+  const lblArticles=Array.isArray(lblSettings.upperArticles)?lblSettings.upperArticles:[];
+  const bootaWorkers=lblWorkers.filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes label man'&&isBoota(w.name));
+  const bootaIds=new Set(bootaWorkers.map(w=>String(w.id)));
+  const activeRec=r=>!!r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt||0);
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(d.getTime())&&d>=range.start&&d<range.end&&d.getDay()!==5;};
+  const isBootaRec=r=>{
+    if(bootaIds.size&&r.workerId!=null&&bootaIds.has(String(r.workerId)))return true;
+    const w=lblWorkers.find(x=>String(x.id)===String(r.workerId));
+    return isBoota(w?.name||r.workerName);
+  };
+
+  const dayMeta=Array.from({length:6},(_,idx)=>{
+    const dt=new Date(range.start);dt.setDate(dt.getDate()+idx);
+    return {
+      key:upperLocalDateKey(dt),
+      label:`${dt.getDate()} ${urduMonths[dt.getMonth()]} ${urduDays[dt.getDay()]}`,
+      totalCents:0
+    };
+  });
+  const dayIndexByKey=new Map(dayMeta.map((d,i)=>[d.key,i]));
+  const artOrder=new Map(lblArticles.map((a,i)=>[String(a.id),i]));
+  const artColsMap=new Map();
+
+  const weekRecs=(lblSettings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&isBootaRec(r)&&inWeek(r));
+  weekRecs.forEach(r=>{
+    const dIdx=dayIndexByKey.get(upperLocalDateKey(recDate(r)));
+    if(dIdx===undefined)return;
+    (r.lines||[]).forEach(l=>{
+      if(!l||(!l.articleId&&!l.articleName))return;
+      const disp=upperLineDisplay(l),qty=Number(disp.received)||0;
+      if(!(qty>0))return;
+      const artObj=lblArticles.find(a=>String(a.id)===String(l.articleId));
+      const rawName=String(artObj?.name||l.articleName||'').trim();
+      const aKey=l.articleId?'id:'+String(l.articleId):'name:'+norm(rawName);
+      const savedRate=l.laminationUnit===true||l.unit==='ATOMS'||l.unit==='SET'?l.rateSnapshot:l.rate;
+      const hasSavedRate=savedRate!==undefined&&savedRate!==null&&savedRate!==''&&Number.isFinite(Number(savedRate));
+      const rate=hasSavedRate?Number(disp.rate||0):(Number(artObj?.rate||0)||0);
+      const cents=Math.round((qty*rate+Number.EPSILON)*100);
+      let col=artColsMap.get(aKey);
+      if(!col){
+        col={
+          key:aKey,
+          label:bootaArtUrdu(rawName),
+          order:l.articleId&&artOrder.has(String(l.articleId))?artOrder.get(String(l.articleId)):9999,
+          rawName,
+          byDay:[0,0,0,0,0,0],
+          totalQty:0,
+          totalCents:0
+        };
+        artColsMap.set(aKey,col);
+      }
+      col.byDay[dIdx]+=qty;
+      col.totalQty+=qty;
+      col.totalCents+=cents;
+      dayMeta[dIdx].totalCents+=cents;
+    });
+  });
+
+  const activeCols=[...artColsMap.values()]
+    .filter(c=>c.totalQty>0)
+    .sort((a,b)=>(a.order-b.order)||a.rawName.localeCompare(b.rawName));
+
+  const fmtPlain=v=>{const n=Math.round(((Number(v)||0)+Number.EPSILON)*100)/100;return n.toLocaleString('en-US',{maximumFractionDigits:2});};
+  const fmtMoney=v=>Math.round(Number(v)||0).toLocaleString('en-US');
+
+  const grandItems=Math.round((activeCols.reduce((s,c)=>s+c.totalQty,0)+Number.EPSILON)*100)/100;
+  const grandAmount=Math.round((activeCols.reduce((s,c)=>s+c.totalCents,0)))/100;
+
+  const colCount=activeCols.length;
+  const dayColW=colCount>=7?18:colCount>=5?20:24;
+  const totColW=colCount>=7?13:15;
+  const artColW=colCount>0?((100-dayColW-totColW)/colCount):0;
+  const colgroupHtml=colCount>0
+    ?`<colgroup><col style="width:${dayColW}%">${activeCols.map(()=>`<col style="width:${artColW.toFixed(2)}%">`).join('')}<col style="width:${totColW}%"></colgroup>`
+    :`<colgroup><col style="width:65%"><col style="width:35%"></colgroup>`;
+  const headHtml=colCount>0
+    ?`<tr><th>تاریخ / دن</th>${activeCols.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th>ٹوٹل رقم</th></tr>`
+    :`<tr><th>تاریخ / دن</th><th>ٹوٹل رقم</th></tr>`;
+  const bodyHtml=colCount>0
+    ?dayMeta.map((d,dIdx)=>`<tr><td class="bta-day">${esc(d.label)}</td>${activeCols.map(c=>`<td class="bta-qty"><bdi dir="ltr">${c.byDay[dIdx]>0?esc(fmtPlain(c.byDay[dIdx])):'—'}</bdi></td>`).join('')}<td class="bta-amt"><bdi dir="ltr">${d.totalCents>0?esc(fmtMoney(d.totalCents/100)):'—'}</bdi></td></tr>`).join('')
+    :`<tr><td colspan="2" style="padding:14px;">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>`;
+  const footHtml=colCount>0
+    ?`<tr class="bta-foot-items"><td>ٹوٹل آئٹمز</td>${activeCols.map(c=>`<td class="bta-fnum"><bdi dir="ltr">${esc(fmtPlain(c.totalQty))}</bdi></td>`).join('')}<td class="bta-fmaroon"><bdi dir="ltr">${esc(fmtPlain(grandItems))}</bdi></td></tr><tr class="bta-foot-money"><td>ٹوٹل رقم</td>${activeCols.map(c=>`<td class="bta-fnum"><bdi dir="ltr">${esc(fmtMoney(c.totalCents/100))}</bdi></td>`).join('')}<td class="bta-fmaroon"><bdi dir="ltr">${esc(fmtMoney(grandAmount))}</bdi></td></tr>`
+    :`<tr class="bta-foot-items"><td>ٹوٹل آئٹمز</td><td class="bta-fmaroon"><bdi dir="ltr">0</bdi></td></tr><tr class="bta-foot-money"><td>ٹوٹل رقم</td><td class="bta-fmaroon"><bdi dir="ltr">0</bdi></td></tr>`;
+
+  return `<div class="bta-mobile-v1" data-bta-week-key="${esc(weekKey)}"><style>
+   .bta-mobile-v1{box-sizing:border-box;width:100%;max-width:640px;margin:0 auto;padding:12px 6px 10px;color:#0f172a;background:#ffffff;border:1.5px solid #94a3b8;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif;text-align:center;direction:rtl;line-height:1.35;}
+   .bta-mobile-v1 *{box-sizing:border-box;}
+   .bta-mobile-v1 .bta-brand{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-size:clamp(13px,4.1vw,19px);letter-spacing:.35px;color:#111c33;direction:ltr;unicode-bidi:isolate;line-height:1.15;margin:0 0 7px;}
+   .bta-mobile-v1 .bta-pill{display:inline-block;padding:5px 34px;border-radius:8px;background:#14233c;color:#f3d79b;font-size:clamp(13px,3.8vw,16.5px);font-weight:800;line-height:1.45;white-space:nowrap;margin:0 auto 10px;}
+   .bta-mobile-v1 .bta-table-wrap{border:1.2px solid #94a3b8;border-radius:4px;overflow:hidden;background:#ffffff;}
+   .bta-mobile-v1 table{display:table!important;width:100%!important;border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;overflow:visible!important;margin:0;color:#0f172a;}
+   .bta-mobile-v1 thead{display:table-header-group!important;}
+   .bta-mobile-v1 tbody{display:table-row-group!important;}
+   .bta-mobile-v1 tfoot{display:table-footer-group!important;}
+   .bta-mobile-v1 tr{display:table-row!important;}
+   .bta-mobile-v1 th,.bta-mobile-v1 td{display:table-cell!important;}
+   .bta-mobile-v1 thead th{background:#14233c!important;color:#ffffff!important;font-size:clamp(8.5px,2.4vw,11.5px);font-weight:700;padding:7px 1.5px!important;text-align:center!important;vertical-align:middle!important;border-left:1px solid #334155!important;white-space:nowrap!important;overflow:hidden!important;}
+   .bta-mobile-v1 thead th:last-child{border-left:0!important;}
+   .bta-mobile-v1 tbody td{padding:7px 1.5px!important;text-align:center!important;vertical-align:middle!important;border-top:1px solid #cbd5e1!important;border-left:1px solid #cbd5e1!important;background:#ffffff!important;color:#0f172a!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;}
+   .bta-mobile-v1 tbody td:last-child{border-left:0!important;}
+   .bta-mobile-v1 td.bta-day{background:#eaf3fb!important;font-size:10.5px;font-weight:800;color:#1e293b!important;}
+   .bta-mobile-v1 td.bta-qty{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;}
+   .bta-mobile-v1 td.bta-amt{background:#eaf3fb!important;font-family:'Segoe UI',Arial,sans-serif;font-size:12px;font-weight:900;color:#0f172a!important;font-variant-numeric:tabular-nums;}
+   .bta-mobile-v1 tfoot tr.bta-foot-items td{background:#14233c!important;color:#ffffff!important;font-size:11.5px!important;font-weight:800!important;padding:7px 1.5px!important;border-top:1.5px solid #14233c!important;border-left:1px solid #334155!important;white-space:nowrap!important;overflow:hidden!important;}
+   .bta-mobile-v1 tfoot tr.bta-foot-money td{background:#dff4e7!important;color:#14532d!important;font-size:11.5px!important;font-weight:900!important;padding:7px 1.5px!important;border-top:1px solid #b6dfc5!important;border-left:1px solid #b6dfc5!important;white-space:nowrap!important;overflow:hidden!important;}
+   .bta-mobile-v1 tfoot td:last-child{border-left:0!important;}
+   .bta-mobile-v1 tfoot td.bta-fnum{font-family:'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums;}
+   .bta-mobile-v1 tfoot td.bta-fmaroon{background:#8f2432!important;color:#ffffff!important;font-family:'Segoe UI',Arial,sans-serif;font-size:12.5px!important;font-weight:900!important;font-variant-numeric:tabular-nums;border-top-color:rgba(255,255,255,.25)!important;}
+  </style><div class="bta-brand">LEATHER RIGHT SHOES BY ABID</div><div class="bta-pill">حاجی بوٹا داب والا</div><div class="bta-table-wrap"><table>${colgroupHtml}<thead>${headHtml}</thead><tbody>${bodyHtml}</tbody><tfoot>${footHtml}</tfoot></table></div></div>`;
+}
+
+function openMobileBootaWeeklyModal(baseDate=new Date()){
+  let cursorDate=new Date(baseDate||Date.now());
+  modal(`<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="mobileBootaPeriodBar" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:640px;margin:0 auto 8px;flex-wrap:nowrap;"><button type="button" class="btn ghost small" id="mobileBootaPrev" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">◀ Prev</button><button type="button" class="btn ghost small" id="mobileBootaNext" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">Next ▶</button></div><div id="mobileBootaWeeklyArea" data-voucher-canvas-width="640px" style="width:100%;max-width:640px;margin:auto;padding:0;border:0;background:transparent;">${renderMobileBootaWeeklyHtml(cursorDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;padding-top:8px;"><button type="button" class="btn brass" id="mobileBootaSave">💾 Save</button><button type="button" class="btn ghost" id="mobileBootaClose">Close</button></div></div>`);
+  const dialog=document.querySelector('#modalRoot .modal');
+  if(dialog){
+    dialog.style.width='calc(100vw - 12px)';
+    dialog.style.maxWidth='640px';
+    dialog.style.setProperty('height','min(94dvh, calc(100dvh - 16px))','important');
+    dialog.style.setProperty('max-height','calc(100dvh - 16px)','important');
+    dialog.style.setProperty('padding','8px 6px','important');
+    dialog.style.setProperty('overflow-y','auto','important');
+  }
+  const fitBootaText=()=>{
+    const area=document.getElementById('mobileBootaWeeklyArea');
+    if(!area)return;
+    const fitNode=(el,availW)=>{
+      if(!el||!el.textContent.trim()||!Number.isFinite(availW)||availW<=4)return;
+      el.style.removeProperty('font-size');
+      let size=parseFloat(getComputedStyle(el).fontSize);
+      if(!Number.isFinite(size)||size<=6.5)return;
+      const range=document.createRange();
+      const contentW=()=>{range.selectNodeContents(el);return range.getBoundingClientRect().width;};
+      let guard=0;
+      while(contentW()>availW-0.5&&size>6.5&&guard<40){
+        size=Math.max(6.5,Math.round((size-0.5)*10)/10);
+        el.style.fontSize=size+'px';
+        guard++;
+      }
+    };
+    area.querySelectorAll('.bta-mobile-v1 thead th,.bta-mobile-v1 tbody td,.bta-mobile-v1 tfoot td').forEach(cell=>{
+      const cs=getComputedStyle(cell);
+      const innerW=cell.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+      fitNode(cell,innerW);
+    });
+  };
+  fitBootaText();
+  requestAnimationFrame(fitBootaText);
+  if(document.fonts?.ready)document.fonts.ready.then(fitBootaText);
+  const refreshBoota=()=>{
+    const area=document.getElementById('mobileBootaWeeklyArea');
+    if(area){area.innerHTML=renderMobileBootaWeeklyHtml(cursorDate);fitBootaText();}
+  };
+  document.getElementById('mobileBootaPrev').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()-7);cursorDate=d;refreshBoota();};
+  document.getElementById('mobileBootaNext').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()+7);cursorDate=d;refreshBoota();};
+  document.getElementById('mobileBootaSave').onclick=()=>{
+    const wKey=String(document.querySelector('#mobileBootaWeeklyArea .bta-mobile-v1')?.dataset?.btaWeekKey||upperLocalDateKey(cursorDate)).replace(/[^a-z0-9_-]+/gi,'-');
+    saveMobileWeeklySalaryVoucherImage('#mobileBootaWeeklyArea',`haji-boota-weekly-${wKey}.png`,'Haji Boota Weekly Voucher');
+  };
+  document.getElementById('mobileBootaClose').onclick=closeModal;
+}
+
 function renderFinishedGasWeeklySummaryHtml(baseDate=new Date()){
   const now = new Date(baseDate || Date.now());
   const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'});
@@ -34202,9 +34414,9 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
         goto('workers');
         return;
       }
-      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"],[data-dashboard-live-card="gas"],[data-dashboard-live-card="labelShabbir"]');
+      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"],[data-dashboard-live-card="gas"],[data-dashboard-live-card="labelShabbir"],[data-dashboard-live-card="labelBoota"]');
       const kind=breakdownCard?.dataset?.dashboardLiveCard||'';
-      if(kind==='upper'||kind==='batam'||kind==='finished'||kind==='gas'||kind==='labelShabbir'){
+      if(kind==='upper'||kind==='batam'||kind==='finished'||kind==='gas'||kind==='labelShabbir'||kind==='labelBoota'){
         const now=Date.now();
         if(lastTap.kind===kind&&now-lastTap.time<=500){
           lastTap={kind:'',time:0};
@@ -34213,6 +34425,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
           else if(kind==='finished') openFinishedWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
           else if(kind==='gas') openMobileGasWeeklySummaryModal(new Date());
           else if(kind==='labelShabbir') openMobileShabbirDabbaWeeklyModal(new Date());
+          else if(kind==='labelBoota') openMobileBootaWeeklyModal(new Date());
         }else{
           lastTap={kind,time:now};
         }
