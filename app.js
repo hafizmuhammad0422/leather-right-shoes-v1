@@ -19803,6 +19803,160 @@ function openWorkerCategoryRenameModal(){
     button.disabled=true;if(!await renameWorkerCategory(oldName,name)){button.disabled=false;return;}closeModal();render();toast('Worker category renamed');
   };
 }
+function getWorkersAllTimeStatsMap(){
+  const stats = new Map();
+  const activeWorkers = (workers||[]).filter(w=>w&&!w.archived&&!isSupplierWorkerCategory(w.category));
+  const workerById = new Map();
+  const workerByNormName = new Map();
+  const normName = s => String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const ensure = wid => {
+    const k = String(wid||'');
+    if(!k) return null;
+    let s = stats.get(k);
+    if(!s){ s = { totalEarned: 0, days: new Set() }; stats.set(k, s); }
+    return s;
+  };
+  activeWorkers.forEach(w => {
+    const id = String(w.id);
+    workerById.set(id, w);
+    const nk = normName(w.name);
+    if(nk && !workerByNormName.has(nk)) workerByNormName.set(nk, w);
+    ensure(id);
+  });
+  const isActiveRec = r => !!r && !r.deletedAt && r.deleted !== true;
+  const recordDateObj = r => {
+    if(!r) return null;
+    if(r.workDate && /^\d{4}-\d{2}-\d{2}$/.test(String(r.workDate).trim())){
+      const d = new Date(String(r.workDate).trim() + 'T00:00:00');
+      return Number.isFinite(d.getTime()) ? d : null;
+    }
+    const raw = r.date || r.createdAt;
+    if(!raw) return null;
+    const rawStr = String(raw).trim();
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(rawStr) ? new Date(rawStr + 'T00:00:00') : new Date(raw);
+    return Number.isFinite(d.getTime()) ? d : null;
+  };
+  const addWorkDay = (entry, dt) => {
+    if(!entry || !dt || !Number.isFinite(dt.getTime())) return;
+    if(dt.getDay() === 5) return; // Exclude Fridays (Juma)
+    entry.days.add(upperLocalDateKey(dt));
+  };
+
+  // 1. Upper Mans (settings.upperDistributions) + Khurram Shahzad team dedupe
+  const allUpper = (settings.upperDistributions||[]).filter(r => isActiveRec(r) && r.workflowVersion === 1);
+  const khurramWorker = activeWorkers.find(w => typeof upperManIsKhurramWorker==='function' && upperManIsKhurramWorker(w));
+  const khurramTeamIds = khurramWorker && typeof upperManKhurramTeamIds==='function' ? upperManKhurramTeamIds(khurramWorker.id) : null;
+  allUpper.forEach(r => {
+    if(workerCategoryCompareKey(upperProductionRecordCategory(r)) !== 'upper mans') return;
+    const w = workerById.get(String(r.workerId));
+    if(!w) return;
+    const st = ensure(w.id);
+    const dt = recordDateObj(r);
+    let hadWork = false;
+    (r.lines||[]).forEach(line => {
+      if(!line || (!line.articleId && !line.articleName)) return;
+      const disp = upperLineDisplay(line);
+      if(!(disp.received > 0)) return;
+      hadWork = true;
+      const rate = productionDisplayLabourRate(w, 'upper', line.articleId) ?? 0;
+      st.totalEarned += disp.received * rate;
+    });
+    if(hadWork) addWorkDay(st, dt);
+  });
+  if(khurramWorker && khurramTeamIds){
+    const kSt = ensure(khurramWorker.id);
+    const teamRecs = upperManDedupeRecords(
+      allUpper.filter(r =>
+        workerCategoryCompareKey(upperProductionRecordCategory(r)) === 'upper mans' &&
+        khurramTeamIds.has(String(r.workerId)) &&
+        String(r.workerId) !== String(khurramWorker.id)
+      )
+    );
+    teamRecs.forEach(r => {
+      const dt = recordDateObj(r);
+      let hadWork = false;
+      (r.lines||[]).forEach(line => {
+        if(!line || (!line.articleId && !line.articleName)) return;
+        const disp = upperLineDisplay(line);
+        if(!(disp.received > 0)) return;
+        hadWork = true;
+        const rate = productionDisplayLabourRate(khurramWorker, 'upper', line.articleId) ?? 0;
+        kSt.totalEarned += disp.received * rate;
+      });
+      if(hadWork) addWorkDay(kSt, dt);
+    });
+  }
+
+  // 2. Batam Mans & 3. Finished Mans
+  ['batam','finished'].forEach(mod => {
+    const vouchers = settings[mod + 'MansProductionVouchers'] || [];
+    const voucherById = new Map();
+    vouchers.forEach(v => { if(v && v.id != null) voucherById.set(String(v.id), v); });
+    const entries = settings[mod + 'MansProduction'] || [];
+    entries.forEach(entry => {
+      if(!isActiveRec(entry)) return;
+      const w = workerById.get(String(entry.workerId));
+      if(!w) return;
+      const parent = entry.voucherId ? voucherById.get(String(entry.voucherId)) : null;
+      if(entry.voucherId && (!parent || !isActiveRec(parent) || String(parent.workerId) !== String(w.id))) return;
+      const qty = Math.max(0, Number(entry.reportedQty)||0);
+      if(!(qty > 0)) return;
+      const st = ensure(w.id);
+      const dt = recordDateObj(entry.workDate ? entry : (parent || entry));
+      const rate = productionDisplayLabourRate(w, mod, entry.articleId) ?? 0;
+      st.totalEarned += qty * rate;
+      addWorkDay(st, dt);
+    });
+  });
+
+  // 4. Shoes Press Man & Stitch Man (isolated settings.shoesPressManProduction)
+  const pressState = settings.shoesPressManProduction;
+  if(pressState && pressState.settings){
+    const pressWorkers = Array.isArray(pressState.workers) ? pressState.workers : [];
+    const pressToMain = new Map();
+    pressWorkers.forEach(pw => {
+      if(!pw) return;
+      const pNorm = normName(pw.name);
+      let mainW = workerByNormName.get(pNorm) || null;
+      if(!mainW && pNorm){
+        mainW = activeWorkers.find(mw => {
+          const cat = workerCategoryCompareKey(mw.category);
+          if(!/press|stitch/.test(cat)) return false;
+          const mNorm = normName(mw.name);
+          return mNorm && (mNorm.startsWith(pNorm + ' ') || pNorm.startsWith(mNorm + ' '));
+        }) || null;
+      }
+      if(mainW) pressToMain.set(String(pw.id), mainW);
+    });
+    const pressDists = (pressState.settings.upperDistributions||[]).filter(r => isActiveRec(r) && r.workflowVersion === 1 && r.pressCutting === true);
+    pressDists.forEach(r => {
+      const mainW = pressToMain.get(String(r.workerId)) || workerById.get(String(r.workerId));
+      if(!mainW) return;
+      const st = ensure(mainW.id);
+      const dt = recordDateObj(r);
+      let hadWork = false;
+      (r.lines||[]).forEach(line => {
+        if(!line || (!line.articleId && !line.articleName)) return;
+        const disp = upperLineDisplay(line);
+        if(!(disp.received > 0)) return;
+        hadWork = true;
+        const savedRate = line.laminationUnit===true || line.unit==='ATOMS' || line.unit==='SET' ? line.rateSnapshot : line.rate;
+        const rate = savedRate!==undefined && savedRate!==null && savedRate!=='' && Number.isFinite(Number(savedRate)) ? disp.rate : 0;
+        st.totalEarned += disp.received * rate;
+      });
+      if(hadWork) addWorkDay(st, dt);
+    });
+  }
+
+  const result = new Map();
+  stats.forEach((v, k) => {
+    result.set(k, {
+      totalEarned: Math.round((v.totalEarned + Number.EPSILON) * 100) / 100,
+      activeDays: v.days.size
+    });
+  });
+  return result;
+}
 function pageWorkers(){
   const activeWorkers = workers.filter(w=>!w.archived);
   const workerBucket = activeWorkers.filter(w=>!isSupplierWorkerCategory(w.category));
@@ -19886,6 +20040,112 @@ function pageWorkers(){
     });
   }
   const hasTabData = tabBase.length > 0;
+  const isMobileWorkers = typeof window!=='undefined' && window.matchMedia && window.matchMedia('(max-width:768px)').matches;
+  if(isMobileWorkers){
+    const mobileSearched = workerSearchQuery ? workerBucket.filter(w=>workerMatchesSearchQuery(w, workerSearchQuery)) : workerBucket;
+    const mobileShown = workerCategoryFilter ? mobileSearched.filter(w=>workerMatchesCategoryFilter(w, workerCategoryFilter)) : mobileSearched;
+    const mobileTotalBaqi = mobileShown.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'baqi'))||0),0);
+    const mobileTotalExtra = mobileShown.reduce((s,w)=>s+(Number(getWorkerSummaryAmount(w,'additionalAdvance'))||0),0);
+    const statsMap = getWorkersAllTimeStatsMap();
+    const mobileCatOpts = [];
+    WORKER_CORE_CATEGORY_SPECS.forEach(spec=>{
+      const matchedOpt = allOptions.find(name=>workerCoreCategoryBucket(name)===spec.bucket);
+      const key = matchedOpt || spec.canonical;
+      if(isArchivedWorkerCategory(key) || isSupplierWorkerCategory(key)) return;
+      const count = mobileSearched.filter(w=>workerCoreCategoryBucket(w.category)===spec.bucket).length;
+      const selected = !!workerCategoryFilter && workerCoreCategoryBucket(workerCategoryFilter)===spec.bucket;
+      mobileCatOpts.push({ key, label: workerUrduCategoryLabel(key), count, selected });
+    });
+    const mExtraCount = mobileSearched.filter(w=>workerIsExtraCategoryKey(w.category)).length;
+    if(mExtraCount > 0 || workerCategoryFilter === '__extra__'){
+      mobileCatOpts.push({ key:'__extra__', label:'اضافی ورکرز', count:mExtraCount, selected:workerCategoryFilter==='__extra__' });
+    }
+    allOptions.forEach(name=>{
+      if(workerCoreCategoryBucket(name) || workerIsExtraCategoryKey(name) || isSupplierWorkerCategory(name)) return;
+      const count = mobileSearched.filter(w=>workerCategoryCompareKey(w.category)===workerCategoryCompareKey(name)).length;
+      const selected = !!workerCategoryFilter && workerCategoryCompareKey(workerCategoryFilter)===workerCategoryCompareKey(name);
+      mobileCatOpts.push({ key:name, label:workerUrduCategoryLabel(name), count, selected });
+    });
+    const fallbackAvatarSvg = `<svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="20" cy="14.5" r="6.5" fill="#1e3a5f"/><path d="M8.5 34c1.6-6.2 5.9-9.5 11.5-9.5s9.9 3.3 11.5 9.5" fill="#1e3a5f"/></svg>`;
+    return `<div class="workers-rtl-page wk-mobile-page" data-workers-layout="true" dir="rtl">
+      <div class="wk-mobile-view">
+        <div class="wkm-hero">
+          <div class="wkm-head-row">
+            <button type="button" class="wkm-back-card" id="btnBackDashboard" aria-label="ڈیش بورڈ پر واپس">
+              <span class="wkm-back-arrow" aria-hidden="true">→</span>
+              <span>واپس</span>
+            </button>
+            <h2 class="wkm-title">ورکرز</h2>
+            <span class="wkm-head-spacer" aria-hidden="true"></span>
+          </div>
+          <div class="wkm-summary-grid">
+            <div class="wkm-sum-card wkm-sum-baqi">
+              <span class="wkm-sum-lbl">کل باقی</span>
+              <strong class="wkm-sum-val"><bdi dir="ltr">${esc(fmtIN(mobileTotalBaqi))}</bdi></strong>
+              <span class="wkm-sum-words">${esc(urduDigitWords(mobileTotalBaqi))}</span>
+            </div>
+            <div class="wkm-sum-card wkm-sum-extra">
+              <span class="wkm-sum-lbl">کل اضافی ایڈوانس</span>
+              <strong class="wkm-sum-val"><bdi dir="ltr">${esc(fmtIN(mobileTotalExtra))}</bdi></strong>
+              <span class="wkm-sum-words">${esc(urduDigitWords(mobileTotalExtra))}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="wkm-controls-row">
+          <div class="wkm-search-pill">
+            <span class="wkm-search-ico" aria-hidden="true">🔍</span>
+            <input type="text" id="workerSearchInput" value="${esc(workerSearchQuery||'')}" placeholder="ورکر ڈھونڈیں" autocomplete="off">
+          </div>
+          <div class="wkm-cat-pill">
+            <select id="workerCategoryFilterSelect" aria-label="کیٹیگری فلٹر">
+              <option value="" ${!workerCategoryFilter?'selected':''}>تمام ورکرز (${esc(fmtIN(mobileSearched.length))})</option>
+              ${mobileCatOpts.map(o=>`<option value="${esc(o.key)}" ${o.selected?'selected':''}>${esc(o.label)} (${esc(fmtIN(o.count))})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="wkm-list">
+          ${mobileShown.length ? mobileShown.map((w,idx)=>{
+            const baqiVal = Number(getWorkerSummaryAmount(w,'baqi'))||0;
+            const extraVal = Number(getWorkerSummaryAmount(w,'additionalAdvance'))||0;
+            const waVal = String(w.whatsapp||w.phone||'').trim();
+            const telHref = waVal ? waVal.replace(/[^\d+]/g,'') : '';
+            const wSt = statsMap.get(String(w.id)) || { totalEarned: 0, activeDays: 0 };
+            return `<article class="wkm-card">
+              <div class="wkm-idx"><bdi dir="ltr">${idx+1}</bdi></div>
+              <div class="wkm-card-body">
+                <div class="wkm-info-col">
+                  <div class="wkm-person-row">
+                    <div class="wkm-avatar ${w.photo?'zoomable':''}" ${w.photo?`data-lightboxphoto="${esc(w.id)}"`:''}>${w.photo?`<img src="${w.photo}" alt="${esc(w.name||'')}">`:fallbackAvatarSvg}</div>
+                    <div class="wkm-person-meta">
+                      <div class="wkm-name">${esc(urduName(w.name||''))}</div>
+                      ${waVal&&telHref?`<a class="wkm-phone" href="tel:${esc(telHref)}"><bdi dir="ltr">${esc(waVal)}</bdi></a>`:'<span class="wkm-phone-dash">—</span>'}
+                    </div>
+                  </div>
+                  <div class="wkm-metric-cell wkm-metric-baqi">
+                    <span class="wkm-metric-lbl">باقی</span>
+                    <strong class="wkm-metric-val"><bdi dir="ltr">${esc(fmtIN(baqiVal))}</bdi></strong>
+                  </div>
+                </div>
+                <div class="wkm-earn-col">
+                  <div class="wkm-earn-box">
+                    <span class="wkm-earn-lbl">کل کمائی</span>
+                    <strong class="wkm-earn-val"><bdi dir="ltr">${esc(fmtIN(wSt.totalEarned))}</bdi></strong>
+                    <span class="wkm-earn-days"><bdi dir="ltr">${esc(fmtIN(wSt.activeDays))}</bdi> دن کام کیا</span>
+                  </div>
+                  <div class="wkm-metric-cell wkm-metric-adv">
+                    <span class="wkm-metric-lbl">ایڈوانس</span>
+                    <strong class="wkm-metric-val wkm-val-green"><bdi dir="ltr">${esc(fmtIN(extraVal))}</bdi></strong>
+                  </div>
+                </div>
+              </div>
+            </article>`;
+          }).join('') : `<div class="wkm-empty">${workerCategoryFilter||workerSearchQuery?'اس فلٹر/تلاش میں کوئی ورکر موجود نہیں۔':'ابھی کوئی ورکر شامل نہیں کیا گیا۔'}</div>`}
+        </div>
+      </div>
+    </div>`;
+  }
 
   return `<div class="workers-rtl-page" data-workers-layout="true" dir="rtl">
     <div class="wk-top-bar">
@@ -33298,6 +33558,13 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
+      const workersCard=targetEl.closest('[data-dashboard-live-card="workers"]');
+      if(workersCard){
+        lastTap={kind:'',time:0};
+        workersActiveTab='workers';
+        goto('workers');
+        return;
+      }
       const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"]');
       const kind=breakdownCard?.dataset?.dashboardLiveCard||'';
       if(kind==='upper'||kind==='batam'||kind==='finished'){
@@ -33314,6 +33581,10 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
         lastTap={kind:'',time:0};
       }
     }, true);
+    const wkMq=window.matchMedia('(max-width:768px)');
+    const onWkViewportChange=()=>{ if(currentPage==='workers') render(); };
+    if(wkMq.addEventListener) wkMq.addEventListener('change', onWkViewportChange);
+    else if(wkMq.addListener) wkMq.addListener(onWkViewportChange);
   }
   // Dashboard
   document.querySelectorAll('[data-dashboard-add]').forEach(btn=>btn.addEventListener('click',()=>openDashboardCardsSettings(btn.dataset.dashboardAdd)));
