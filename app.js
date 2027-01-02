@@ -30303,6 +30303,296 @@ function openMobileGasWeeklySummaryModal(baseDate=new Date()){
   document.getElementById('mobileGasSummaryClose').onclick=closeModal;
 }
 
+function renderMobileShabbirDabbaWeeklyHtml(baseDate=new Date()){
+  const now=new Date(baseDate||Date.now());
+  const range=(typeof getUpperWorkWeekRange==='function')
+    ?getUpperWorkWeekRange(now)
+    :(()=>{
+      const d=new Date(now);d.setHours(0,0,0,0);
+      const start=new Date(d);start.setDate(start.getDate()-((d.getDay()+1)%7));
+      const end=new Date(start);end.setDate(end.getDate()+7);
+      return {start,end};
+    })();
+  const curRange=(typeof getUpperWorkWeekRange==='function')?getUpperWorkWeekRange(new Date()):range;
+  const thuEnd=new Date(range.start);thuEnd.setDate(thuEnd.getDate()+5);
+  const weekKey=upperLocalDateKey(range.start);
+  const urduDays=['اتوار','پیر','منگل','بدھ','جمعرات','جمعہ','ہفتہ'];
+  const urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+  const periodText=`${range.start.getDate()} ${urduMonths[range.start.getMonth()]} ہفتہ تا ${thuEnd.getDate()} ${urduMonths[thuEnd.getMonth()]} جمعرات ${thuEnd.getFullYear()}`;
+
+  const lblState=settings.shoesLabelManProduction,lblSettings=lblState?.settings||{};
+  const lblWorkers=Array.isArray(lblState?.workers)?lblState.workers:[];
+  const lblArticles=Array.isArray(lblSettings.upperArticles)?lblSettings.upperArticles:[];
+  const isShabbirName=n=>typeof tfsIsShabbirBoxWorker==='function'&&tfsIsShabbirBoxWorker(n);
+  const shabbirWorkers=lblWorkers.filter(w=>w&&!w.archived&&workerCategoryCompareKey(w.category)==='shoes label man'&&isShabbirName(w.name));
+  const shabbirIds=new Set(shabbirWorkers.map(w=>String(w.id)));
+  const isShabbirRec=r=>{
+    if(shabbirIds.size&&r.workerId!=null&&shabbirIds.has(String(r.workerId)))return true;
+    const w=lblWorkers.find(x=>String(x.id)===String(r.workerId));
+    return isShabbirName(w?.name||r.workerName);
+  };
+  const activeRec=r=>!!r&&!r.deletedAt&&r.deleted!==true&&!r.voided&&r.status!=='Deleted';
+  const recDate=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt||0);
+  const inWeek=r=>{const d=recDate(r);return Number.isFinite(d.getTime())&&d>=range.start&&d<range.end&&d.getDay()!==5;};
+  const unitUrdu=u=>{
+    const mapped=typeof tfsWeeklyMaterialUnitUrdu==='function'?tfsWeeklyMaterialUnitUrdu(u):String(u||'آئٹم');
+    return mapped==='آئٹم'?'آئٹمز':mapped;
+  };
+  const allDist=(lblSettings.upperDistributions||[]).filter(r=>activeRec(r)&&r.workflowVersion===1&&isShabbirRec(r));
+  const weekRecs=allDist.filter(inWeek);
+
+  const bucketDefs=[
+    {key:'bara',label:'بڑا ڈبہ',defUnit:'آئٹمز',test:n=>/(bara|barra|bada|large|big|بڑا)/i.test(n)&&!/\bahr\b|اے\s*ایچ\s*آر/i.test(n)},
+    {key:'ahr',label:'AHR ڈبہ',defUnit:'آئٹمز',test:n=>/(\bahr\b|اے\s*ایچ\s*آر)/i.test(n)},
+    {key:'chhota',label:'چھوٹا ڈبہ',defUnit:'سیٹ',test:n=>/(chh?ota|chota|small|چھوٹا)/i.test(n)&&!/\bahr\b|اے\s*ایچ\s*آر/i.test(n)}
+  ];
+  const bucketMeta={};
+  bucketDefs.forEach(def=>{
+    let rate=null,unit=def.defUnit;
+    const findFromRecs=recs=>{
+      const sorted=recs.slice().sort((a,b)=>recDate(b)-recDate(a));
+      for(const r of sorted){
+        for(const l of (r.lines||[])){
+          const artObj=lblArticles.find(a=>String(a.id)===String(l.articleId));
+          const rawName=String(artObj?.name||l.articleName||'').trim();
+          if(!def.test(rawName))continue;
+          const d=upperLineDisplay(l);
+          if((Number(d.received)||0)>0){
+            unit=unitUrdu(d.unit||l.unit||artObj?.unit||def.defUnit);
+          }
+          if((Number(d.rate)||0)>0&&rate===null){
+            rate=Number(d.rate);
+          }
+          if(rate!==null)return;
+        }
+      }
+    };
+    findFromRecs(weekRecs);
+    if(rate===null)findFromRecs(allDist);
+    const matchedArt=lblArticles.find(a=>def.test(String(a?.name||'')));
+    if(matchedArt){
+      if(unit===def.defUnit&&matchedArt.unit)unit=unitUrdu(matchedArt.unit);
+      if(rate===null){
+        const wRate=shabbirWorkers[0]?.articleLabourRates?.[String(matchedArt.id)];
+        const cand=Number(wRate??matchedArt.rate??matchedArt.labourRate??matchedArt.price??0);
+        if(Number.isFinite(cand)&&cand>0)rate=cand;
+      }
+    }
+    bucketMeta[def.key]={rate,unit};
+  });
+
+  const fmtPlain=v=>{const n=Math.round(((Number(v)||0)+Number.EPSILON)*100)/100;return n.toLocaleString('en-US',{maximumFractionDigits:2});};
+  const fmtMoney=v=>Math.round(Number(v)||0).toLocaleString('en-US');
+
+  const dayRows=Array.from({length:6},(_,idx)=>{
+    const dt=new Date(range.start);dt.setDate(dt.getDate()+idx);
+    const dKey=upperLocalDateKey(dt);
+    const dLabel=`${dt.getDate()} ${urduMonths[dt.getMonth()]} ${urduDays[dt.getDay()]}`;
+    const dRecs=weekRecs.filter(r=>upperLocalDateKey(recDate(r))===dKey);
+    let chakkar=0,bara=0,ahr=0,chhota=0,dayCents=0;
+    dRecs.forEach(r=>{
+      let hasRec=false;
+      (r.lines||[]).forEach(l=>{
+        const d=upperLineDisplay(l),qty=Number(d.received)||0,rt=Number(d.rate)||0;
+        if(qty<=0)return;
+        hasRec=true;
+        if(rt>0)dayCents+=Math.round((qty*rt+Number.EPSILON)*100);
+        const artObj=lblArticles.find(a=>String(a.id)===String(l.articleId));
+        const rawName=String(artObj?.name||l.articleName||'').trim();
+        const bDef=bucketDefs.find(b=>b.test(rawName));
+        if(bDef){
+          if(bDef.key==='bara')bara+=qty;
+          else if(bDef.key==='ahr')ahr+=qty;
+          else if(bDef.key==='chhota')chhota+=qty;
+        }
+      });
+      if(hasRec)chakkar++;
+    });
+    return {
+      label:dLabel,
+      chakkar,
+      bara:Math.round((bara+Number.EPSILON)*100)/100,
+      ahr:Math.round((ahr+Number.EPSILON)*100)/100,
+      chhota:Math.round((chhota+Number.EPSILON)*100)/100,
+      amount:dayCents/100
+    };
+  });
+
+  const totalChakkar=dayRows.reduce((s,d)=>s+d.chakkar,0);
+  const totalBara=Math.round((dayRows.reduce((s,d)=>s+d.bara,0)+Number.EPSILON)*100)/100;
+  const totalAhr=Math.round((dayRows.reduce((s,d)=>s+d.ahr,0)+Number.EPSILON)*100)/100;
+  const totalChhota=Math.round((dayRows.reduce((s,d)=>s+d.chhota,0)+Number.EPSILON)*100)/100;
+  const weekAmount=Math.round((dayRows.reduce((s,d)=>s+d.amount,0)+Number.EPSILON)*100)/100;
+
+  // Read-only carry-forward financial calculation (zero D1/R2 or accounts mutation)
+  const billing=lblSettings.supplierProductionBilling||{},accounts=billing.accounts||{};
+  const matchedIds=shabbirIds.size?[...shabbirIds]:[...new Set(allDist.map(r=>String(r.workerId)).filter(Boolean))];
+  const matchedIdSet=new Set(matchedIds.map(String));
+  let baseAccountOpening=0;
+  matchedIds.forEach(wid=>{
+    const acc=accounts[String(wid)];
+    if(acc)baseAccountOpening+=Number(acc.openingAmount??acc.currentBalance??0)||0;
+  });
+  baseAccountOpening=Math.round((baseAccountOpening+Number.EPSILON)*100)/100;
+
+  const allBills=(Array.isArray(billing.bills)?billing.bills:[])
+    .filter(b=>b&&!b.billingDeleted&&(matchedIdSet.has(String(b.supplierId))||isShabbirName(b.supplierName)))
+    .slice()
+    .sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));
+  const billedRecIds=new Set();
+  allBills.forEach(b=>{
+    const ids=Array.isArray(b.sourceRecordIds)?b.sourceRecordIds:(Array.isArray(b.receivingSourceIds)?b.receivingSourceIds:[]);
+    ids.forEach(id=>billedRecIds.add(String(id)));
+  });
+  const recAmountCents=r=>{
+    let c=0;
+    (r.lines||[]).forEach(l=>{
+      const d=upperLineDisplay(l),q=Number(d.received)||0,rt=Number(d.rate)||0;
+      if(q>0&&rt>0)c+=Math.round((q*rt+Number.EPSILON)*100);
+    });
+    return c;
+  };
+  const weekBills=allBills.filter(b=>{
+    const d=new Date(b.date||0);
+    return Number.isFinite(d.getTime())&&d>=range.start&&d<range.end;
+  });
+  const paidAmount=Math.round((weekBills.reduce((s,b)=>s+Math.max(0,Number(b.paidAmount)||0),0)+Number.EPSILON)*100)/100;
+
+  let prevAmount=0;
+  if(weekBills.length){
+    prevAmount=Math.max(0,Math.round(((Number(weekBills[0].pendingAmount??weekBills[0].openingAmount??0)||0)+Number.EPSILON)*100)/100);
+  }else if(range.start.getTime()===curRange.start.getTime()){
+    prevAmount=Math.max(0,baseAccountOpening);
+  }else if(range.start.getTime()>curRange.start.getTime()){
+    // Carry forward from saved account balance (which already reflects saved bills & payments) + any unbilled records before the viewed week
+    let carryCents=Math.round((Math.max(0,baseAccountOpening)+Number.EPSILON)*100);
+    allDist.forEach(r=>{
+      const dt=recDate(r);
+      if(!Number.isFinite(dt.getTime())||dt<curRange.start||dt>=range.start||dt.getDay()===5)return;
+      if(r.id&&billedRecIds.has(String(r.id)))return;
+      carryCents+=recAmountCents(r);
+    });
+    prevAmount=Math.max(0,carryCents/100);
+  }else{
+    const priorBills=allBills.filter(b=>{const d=new Date(b.date||0);return Number.isFinite(d.getTime())&&d<range.start;});
+    if(priorBills.length){
+      const lastPrior=priorBills[priorBills.length-1];
+      let carryCents=Math.round((Math.max(0,Number(lastPrior.remainingBalance)||0)+Number.EPSILON)*100);
+      const afterPrior=new Date(lastPrior.date||0);
+      allDist.forEach(r=>{
+        const dt=recDate(r);
+        if(!Number.isFinite(dt.getTime())||dt<=afterPrior||dt>=range.start||dt.getDay()===5)return;
+        if(r.id&&billedRecIds.has(String(r.id)))return;
+        carryCents+=recAmountCents(r);
+      });
+      prevAmount=Math.max(0,carryCents/100);
+    }else{
+      prevAmount=0;
+    }
+  }
+  const totalAmount=Math.round(((prevAmount+weekAmount)+Number.EPSILON)*100)/100;
+  const baqayaAmount=Math.max(0,Math.round(((totalAmount-paidAmount)+Number.EPSILON)*100)/100);
+
+  const fmtCellQty=(qty,unit)=>qty>0?`<bdi dir="ltr">${esc(fmtPlain(qty))}</bdi> ${esc(unit)}`:'—';
+  const rateSub=key=>bucketMeta[key].rate!==null?`ریٹ <bdi dir="ltr">${esc(fmtPlain(bucketMeta[key].rate))}</bdi>`:'ریٹ —';
+
+  const bodyHtml=dayRows.map((d,idx)=>`<tr class="${idx%2===1?'shb-row-alt':''}"><td class="shb-day">${esc(d.label)}</td><td class="shb-num"><bdi dir="ltr">${d.chakkar>0?esc(fmtPlain(d.chakkar)):'—'}</bdi></td><td class="shb-qty">${fmtCellQty(d.bara,bucketMeta.bara.unit)}</td><td class="shb-qty">${fmtCellQty(d.ahr,bucketMeta.ahr.unit)}</td><td class="shb-qty">${fmtCellQty(d.chhota,bucketMeta.chhota.unit)}</td><td class="shb-amt"><bdi dir="ltr">${d.amount>0?esc(fmtMoney(d.amount)):'—'}</bdi></td></tr>`).join('');
+
+  return `<div class="shb-mobile-v1" data-shb-week-key="${esc(weekKey)}"><style>
+   .shb-mobile-v1{box-sizing:border-box;width:100%;max-width:640px;margin:0 auto;padding:10px 6px 8px;color:#0f172a;background:#ffffff;border:1.5px solid #94a3b8;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif;text-align:center;direction:rtl;line-height:1.35;}
+   .shb-mobile-v1 *{box-sizing:border-box;}
+   .shb-mobile-v1 .shb-brand{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-size:clamp(13px,4.1vw,19px);letter-spacing:.35px;color:#111c33;direction:ltr;unicode-bidi:isolate;line-height:1.15;margin:0 0 6px;}
+   .shb-mobile-v1 .shb-pill{display:inline-block;padding:4px 26px;border-radius:8px;background:#14233c;color:#f3d79b;font-size:clamp(12px,3.6vw,15.5px);font-weight:800;line-height:1.45;white-space:nowrap;margin:0 auto 7px;}
+   .shb-mobile-v1 .shb-info-bar{display:grid;grid-template-columns:1fr 1.15fr;border:1px solid #cbd5e1;border-radius:4px;overflow:hidden;background:#eaf3fb;margin:0 0 7px;}
+   .shb-mobile-v1 .shb-info-cell{padding:5px 6px;font-size:clamp(10px,2.8vw,12.5px);font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;}
+   .shb-mobile-v1 .shb-info-cell:first-child{border-left:1px solid #cbd5e1;}
+   .shb-mobile-v1 .shb-info-date{color:#7c5b10;}
+   .shb-mobile-v1 .shb-table-wrap{border:1.2px solid #94a3b8;border-radius:4px;overflow:hidden;background:#ffffff;}
+   .shb-mobile-v1 table{display:table!important;width:100%!important;border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;overflow:visible!important;margin:0;color:#0f172a;}
+   .shb-mobile-v1 thead{display:table-header-group!important;}
+   .shb-mobile-v1 tbody{display:table-row-group!important;}
+   .shb-mobile-v1 tfoot{display:table-footer-group!important;}
+   .shb-mobile-v1 tr{display:table-row!important;}
+   .shb-mobile-v1 th,.shb-mobile-v1 td{display:table-cell!important;}
+   .shb-mobile-v1 thead th{background:#14233c!important;color:#ffffff!important;font-size:clamp(9.5px,2.7vw,12px);font-weight:700;padding:5px 2px!important;text-align:center!important;vertical-align:middle!important;border-left:1px solid #334155!important;white-space:nowrap!important;line-height:1.25!important;}
+   .shb-mobile-v1 thead th:last-child{border-left:0!important;}
+   .shb-mobile-v1 thead .shb-rate-sub{display:block;font-size:clamp(8.5px,2.3vw,10.5px);font-weight:700;color:#f3d28c;margin-top:2px;}
+   .shb-mobile-v1 tbody td{padding:5px 2px!important;text-align:center!important;vertical-align:middle!important;border-top:1px solid #cbd5e1!important;border-left:1px solid #cbd5e1!important;background:#ffffff!important;color:#0f172a!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;}
+   .shb-mobile-v1 tbody tr.shb-row-alt td{background:#f8fafc!important;}
+   .shb-mobile-v1 tbody td:last-child{border-left:0!important;}
+   .shb-mobile-v1 td.shb-day{font-size:11px;font-weight:800;color:#1e293b!important;}
+   .shb-mobile-v1 td.shb-num{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;}
+   .shb-mobile-v1 td.shb-qty{font-size:11px;font-weight:700;}
+   .shb-mobile-v1 td.shb-amt{background:#eaf3fb!important;font-family:'Segoe UI',Arial,sans-serif;font-size:12px;font-weight:900;color:#0f172a!important;font-variant-numeric:tabular-nums;}
+   .shb-mobile-v1 tfoot td{background:#14233c!important;color:#ffffff!important;font-size:11.5px!important;font-weight:800!important;padding:6px 2px!important;border-left:1px solid #334155!important;white-space:nowrap!important;overflow:hidden!important;}
+   .shb-mobile-v1 tfoot td:last-child{border-left:0!important;}
+   .shb-mobile-v1 tfoot td.shb-foot-gold{color:#f3d28c!important;font-family:'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums;}
+   .shb-mobile-v1 tfoot td.shb-foot-maroon{background:#8f2432!important;color:#ffffff!important;font-family:'Segoe UI',Arial,sans-serif;font-size:13px!important;font-weight:900!important;font-variant-numeric:tabular-nums;}
+   .shb-mobile-v1 .shb-hisab-head{background:#eaf3fb;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;margin:8px 0 5px;font-size:12.5px;font-weight:800;color:#0f172a;}
+   .shb-mobile-v1 .shb-hisab-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1.2px solid #94a3b8;border-radius:4px;overflow:hidden;background:#ffffff;}
+   .shb-mobile-v1 .shb-h-cell{display:flex;flex-direction:column;border-left:1px solid #cbd5e1;min-width:0;overflow:hidden;}
+   .shb-mobile-v1 .shb-h-cell:last-child{border-left:0;}
+   .shb-mobile-v1 .shb-h-lbl{background:#eaf3fb;color:#0f172a;font-size:clamp(8px,2.3vw,10.5px);font-weight:700;padding:4px 1px;border-bottom:1px solid #cbd5e1;line-height:1.25;white-space:nowrap;overflow:hidden;}
+   .shb-mobile-v1 .shb-h-val{background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;font-size:clamp(11.5px,3.2vw,14.5px);font-weight:900;padding:7px 2px;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;}
+   .shb-mobile-v1 .shb-h-cell.shb-h-rem{background:#8f2432;}
+   .shb-mobile-v1 .shb-h-cell.shb-h-rem .shb-h-lbl{background:#8f2432;color:#ffffff;border-bottom-color:rgba(255,255,255,.25);}
+   .shb-mobile-v1 .shb-h-cell.shb-h-rem .shb-h-val{background:#8f2432;color:#ffffff;}
+   .shb-mobile-v1 .shb-footer{font-size:11.5px;font-weight:800;color:#0f172a;margin-top:7px;line-height:1.35;}
+   .shb-mobile-v1 .shb-footer bdi{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;letter-spacing:.2px;}
+  </style><div class="shb-brand">LEATHER RIGHT SHOES BY ABID</div><div class="shb-pill">شوز ڈبہ ہفتہ وار حساب</div><div class="shb-info-bar"><div class="shb-info-cell">شبیر گجر — شوز ڈبے والا</div><div class="shb-info-cell shb-info-date">${esc(periodText)}</div></div><div class="shb-table-wrap"><table><colgroup><col style="width:20%"><col style="width:11%"><col style="width:18%"><col style="width:18%"><col style="width:17%"><col style="width:16%"></colgroup><thead><tr><th>تاریخ / دن</th><th>رکشہ چکر</th><th>بڑا ڈبہ<span class="shb-rate-sub">${rateSub('bara')}</span></th><th>AHR ڈبہ<span class="shb-rate-sub">${rateSub('ahr')}</span></th><th>چھوٹا ڈبہ<span class="shb-rate-sub">${rateSub('chhota')}</span></th><th>ٹوٹل رقم</th></tr></thead><tbody>${bodyHtml}</tbody><tfoot><tr><td>ٹوٹل وصول</td><td class="shb-foot-gold"><bdi dir="ltr">${esc(fmtPlain(totalChakkar))}</bdi></td><td><bdi dir="ltr">${esc(fmtPlain(totalBara))}</bdi> ${esc(bucketMeta.bara.unit)}</td><td><bdi dir="ltr">${esc(fmtPlain(totalAhr))}</bdi> ${esc(bucketMeta.ahr.unit)}</td><td><bdi dir="ltr">${esc(fmtPlain(totalChhota))}</bdi> ${esc(bucketMeta.chhota.unit)}</td><td class="shb-foot-maroon"><bdi dir="ltr">${esc(fmtMoney(weekAmount))}</bdi></td></tr></tfoot></table></div><div class="shb-hisab-head">رقم کا حساب</div><div class="shb-hisab-grid"><div class="shb-h-cell"><span class="shb-h-lbl">اس ہفتے کی رقم</span><strong class="shb-h-val"><bdi dir="ltr">${esc(fmtMoney(weekAmount))}</bdi></strong></div><div class="shb-h-cell"><span class="shb-h-lbl">پچھلی رقم</span><strong class="shb-h-val"><bdi dir="ltr">${esc(fmtMoney(prevAmount))}</bdi></strong></div><div class="shb-h-cell"><span class="shb-h-lbl">ٹوٹل رقم</span><strong class="shb-h-val"><bdi dir="ltr">${esc(fmtMoney(totalAmount))}</bdi></strong></div><div class="shb-h-cell"><span class="shb-h-lbl">ادا شدہ رقم</span><strong class="shb-h-val"><bdi dir="ltr">${esc(fmtMoney(paidAmount))}</bdi></strong></div><div class="shb-h-cell shb-h-rem"><span class="shb-h-lbl">بقایا رقم</span><strong class="shb-h-val"><bdi dir="ltr">${esc(fmtMoney(baqayaAmount))}</bdi></strong></div></div><div class="shb-footer">رابطے کے لیے ڈائل کریں <bdi dir="ltr">03226574565</bdi></div></div>`;
+}
+
+function openMobileShabbirDabbaWeeklyModal(baseDate=new Date()){
+  let cursorDate=new Date(baseDate||Date.now());
+  modal(`<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="mobileShabbirPeriodBar" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:640px;margin:0 auto 8px;flex-wrap:nowrap;"><button type="button" class="btn ghost small" id="mobileShabbirPrev" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">◀ Prev</button><button type="button" class="btn ghost small" id="mobileShabbirNext" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">Next ▶</button></div><div id="mobileShabbirDabbaArea" data-voucher-canvas-width="640px" style="width:100%;max-width:640px;margin:auto;padding:0;border:0;background:transparent;">${renderMobileShabbirDabbaWeeklyHtml(cursorDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;padding-top:8px;"><button type="button" class="btn brass" id="mobileShabbirSave">💾 Save</button><button type="button" class="btn ghost" id="mobileShabbirClose">Close</button></div></div>`);
+  const dialog=document.querySelector('#modalRoot .modal');
+  if(dialog){
+    dialog.style.width='calc(100vw - 12px)';
+    dialog.style.maxWidth='640px';
+    dialog.style.setProperty('height','min(94dvh, calc(100dvh - 16px))','important');
+    dialog.style.setProperty('max-height','calc(100dvh - 16px)','important');
+    dialog.style.setProperty('padding','8px 6px','important');
+    dialog.style.setProperty('overflow-y','auto','important');
+  }
+  const fitShabbirText=()=>{
+    const area=document.getElementById('mobileShabbirDabbaArea');
+    if(!area)return;
+    const fitNode=(el,availW)=>{
+      if(!el||!el.textContent.trim()||!Number.isFinite(availW)||availW<=4)return;
+      el.style.removeProperty('font-size');
+      let size=parseFloat(getComputedStyle(el).fontSize);
+      if(!Number.isFinite(size)||size<=6.5)return;
+      const range=document.createRange();
+      const contentW=()=>{range.selectNodeContents(el);return range.getBoundingClientRect().width;};
+      let guard=0;
+      while(contentW()>availW-0.5&&size>6.5&&guard<40){
+        size=Math.max(6.5,Math.round((size-0.5)*10)/10);
+        el.style.fontSize=size+'px';
+        guard++;
+      }
+    };
+    area.querySelectorAll('.shb-mobile-v1 .shb-info-cell,.shb-mobile-v1 thead th,.shb-mobile-v1 tbody td,.shb-mobile-v1 tfoot td,.shb-mobile-v1 .shb-h-lbl,.shb-mobile-v1 .shb-h-val').forEach(cell=>{
+      const cs=getComputedStyle(cell);
+      const innerW=cell.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+      fitNode(cell,innerW);
+    });
+  };
+  fitShabbirText();
+  requestAnimationFrame(fitShabbirText);
+  if(document.fonts?.ready)document.fonts.ready.then(fitShabbirText);
+  const refreshShabbir=()=>{
+    const area=document.getElementById('mobileShabbirDabbaArea');
+    if(area){area.innerHTML=renderMobileShabbirDabbaWeeklyHtml(cursorDate);fitShabbirText();}
+  };
+  document.getElementById('mobileShabbirPrev').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()-7);cursorDate=d;refreshShabbir();};
+  document.getElementById('mobileShabbirNext').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()+7);cursorDate=d;refreshShabbir();};
+  document.getElementById('mobileShabbirSave').onclick=()=>{
+    const wKey=String(document.querySelector('#mobileShabbirDabbaArea .shb-mobile-v1')?.dataset?.shbWeekKey||upperLocalDateKey(cursorDate)).replace(/[^a-z0-9_-]+/gi,'-');
+    saveMobileWeeklySalaryVoucherImage('#mobileShabbirDabbaArea',`shabbir-dabba-weekly-${wKey}.png`,'Shabbir Gujjar Weekly Account');
+  };
+  document.getElementById('mobileShabbirClose').onclick=closeModal;
+}
+
 function renderFinishedGasWeeklySummaryHtml(baseDate=new Date()){
   const now = new Date(baseDate || Date.now());
   const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'});
@@ -33912,9 +34202,9 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
         goto('workers');
         return;
       }
-      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"],[data-dashboard-live-card="gas"]');
+      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"],[data-dashboard-live-card="gas"],[data-dashboard-live-card="labelShabbir"]');
       const kind=breakdownCard?.dataset?.dashboardLiveCard||'';
-      if(kind==='upper'||kind==='batam'||kind==='finished'||kind==='gas'){
+      if(kind==='upper'||kind==='batam'||kind==='finished'||kind==='gas'||kind==='labelShabbir'){
         const now=Date.now();
         if(lastTap.kind===kind&&now-lastTap.time<=500){
           lastTap={kind:'',time:0};
@@ -33922,6 +34212,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
           else if(kind==='batam') openBatamWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
           else if(kind==='finished') openFinishedWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
           else if(kind==='gas') openMobileGasWeeklySummaryModal(new Date());
+          else if(kind==='labelShabbir') openMobileShabbirDabbaWeeklyModal(new Date());
         }else{
           lastTap={kind,time:now};
         }
