@@ -9970,7 +9970,6 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
     body:has(#mainArea .dashboard-stats-grid) #appBody > nav,
     body:has(#mainArea .dashboard-stats-grid) #mobileMenuToggle,
     body:has(#mainArea .dashboard-stats-grid) #mainArea:has(> .dashboard-stats-grid) > div:first-child:has(#dashSearchInput),
-    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-cyl,
     body:has(#mainArea .dashboard-stats-grid) #mainArea > .dashboard-stats-grid + .card,
     body:has(#mainArea .dashboard-stats-grid) #mainArea > .dashboard-stats-grid + .card + .card{
       display:none!important;
@@ -10265,10 +10264,14 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
       line-height:1.15!important;
     }
 
-    /* Switchable Gas card (full-width rows, cylinder hidden, eye slot reserved, zero clipping) */
+    /* Switchable Gas card (full-width single navy header, eye over navy, cylinder restored, zero clipping) */
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs{
       padding-left:52px!important;
       background:#eef1f6!important;
+    }
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs.dlc-gas-tabs-single{
+      padding-left:0!important;
+      background:#13223d!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tab{
       min-height:46px!important;
@@ -10279,14 +10282,33 @@ function bindMB20(){mb20BindReceiveReport();document.querySelectorAll('[data-mb2
       justify-content:center!important;
       touch-action:manipulation!important;
     }
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-tabs.dlc-gas-tabs-single .dlc-gas-tab{
+      width:100%!important;
+      padding:8px 46px!important;
+      background:#13223d!important;
+      color:#ffffff!important;
+      font-size:16px!important;
+    }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-body{
       flex:1 1 auto!important;
       padding:12px 14px!important;
-      gap:0!important;
+      gap:12px!important;
+      align-items:center!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-rows{
-      width:100%!important;
+      flex:1 1 auto!important;
+      width:auto!important;
+      min-width:0!important;
       gap:6px!important;
+    }
+    body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-cyl{
+      display:flex!important;
+      width:48px!important;
+      height:74px!important;
+      min-width:44px!important;
+      flex:0 0 auto!important;
+      align-items:center!important;
+      justify-content:center!important;
     }
     body:has(#mainArea .dashboard-stats-grid) #mainArea [data-dashboard-live-card="gas"] .dlc-gas-lbl{
       font-size:15.5px!important;
