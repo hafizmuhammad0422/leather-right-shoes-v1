@@ -14368,12 +14368,25 @@ function dashboardLiveCardHtml(kind){
    const supTotal=supMissingRate?null:Math.round(((supPrev+(supGasAmount||0)+supUnbilledExtra)+Number.EPSILON)*100)/100;
    const hasHistory=(gasVouchers||[]).some(r=>owned(r)&&!r.voided&&!r.deletedAt&&r.deleted!==true&&r.status!=='Deleted')||supBills.some(b=>!b.billingDeleted)||allExtras.some(e=>owned(e)&&!e.voided&&!e.deletedAt&&e.deleted!==true&&e.status!=='Deleted');
    const hasData=supPrev!==0||supUnpaidKg>0||supUnbilledExtra>0||hasHistory;
-   return {supId,label:supUrduLabel(sup,idx),prev:supPrev,unpaidKg:supUnpaidKg,gasAmount:supGasAmount,extra:supUnbilledExtra,total:supTotal,missingRate:supMissingRate,hasData};
+   return {supId,rawName:String(sup?.name||''),urduName:String(sup?.urduName||''),label:supUrduLabel(sup,idx),prev:supPrev,unpaidKg:supUnpaidKg,gasAmount:supGasAmount,extra:supUnbilledExtra,total:supTotal,missingRate:supMissingRate,hasData};
   });
   const withData=summaries.filter(x=>x.hasData);
-  const tabSups=summaries.length<=1?summaries:(withData.length>=1?withData:summaries);
+  const isMobileGasCard=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(max-width:768px)').matches;
+  const isMolviSup=item=>/molvi|maulvi|moulvi|مولوی/i.test(`${item?.rawName||''} ${item?.urduName||''} ${item?.label||''}`);
+  const isNazimSup=item=>/nazim|ناظم/i.test(`${item?.rawName||''} ${item?.urduName||''} ${item?.label||''}`);
+  let tabSups=summaries.length<=1?summaries:(withData.length>=1?withData:summaries);
   const chosenId=typeof window!=='undefined'?String(window.__dashGasCardSupplierId||''):'';
-  const selected=tabSups.find(x=>x.supId===chosenId)||tabSups.find(x=>x.supId===activeSupId)||tabSups[0];
+  let selected;
+  if(isMobileGasCard){
+   const nonMolvi=tabSups.filter(x=>!isMolviSup(x));
+   if(nonMolvi.length)tabSups=nonMolvi;
+   tabSups=tabSups.map(x=>isNazimSup(x)?{...x,label:'ناظم گیس والا'}:x);
+   const nazimSup=tabSups.find(isNazimSup);
+   const chosenMobile=(chosenId&&tabSups.find(x=>x.supId===chosenId))||null;
+   selected=nazimSup||chosenMobile||tabSups.find(x=>x.supId===activeSupId)||tabSups[0];
+  }else{
+   selected=tabSups.find(x=>x.supId===chosenId)||tabSups.find(x=>x.supId===activeSupId)||tabSups[0];
+  }
   const prevText=fmtNum(selected.prev);
   const newGasText=selected.missingRate?'—':fmtNum(selected.gasAmount||0);
   const extraText=fmtNum(selected.extra);
@@ -29956,6 +29969,335 @@ function openGasWeeklyTotalSummaryModal(){
   document.getElementById('gasTotalSummaryClose').onclick=closeModal;
 }
 
+function resolveMobileGasSummarySupplier(){
+  const allSups=(typeof getGasSuppliers==='function'?getGasSuppliers():[settings.gasSupplier].filter(Boolean))
+    .filter(s=>s&&String(s.status||'Active').toLowerCase()!=='inactive');
+  const pool=allSups.length?allSups:[getActiveGasSupplier()||settings.gasSupplier||{}];
+  const isMolvi=s=>/molvi|maulvi|moulvi|مولوی/i.test(`${s?.name||''} ${s?.urduName||''} ${s?.ownerName||''}`);
+  const isNazim=s=>/nazim|ناظم/i.test(`${s?.name||''} ${s?.urduName||''} ${s?.ownerName||''}`);
+  const nonMolvi=pool.filter(s=>!isMolvi(s));
+  const list=nonMolvi.length?nonMolvi:pool;
+  const activeId=String(settings.gasSupplier?.activeSupplierId||settings.gasSupplier?.id||'');
+  return list.find(isNazim)||list.find(s=>String(s?.id||'')===activeId)||list[0]||{};
+}
+
+function renderMobileGasWeeklySummaryHtml(baseDate=new Date()){
+  const now=new Date(baseDate||Date.now());
+  const range=(typeof getUpperWorkWeekRange==='function')
+    ?getUpperWorkWeekRange(now)
+    :(()=>{
+      const d=new Date(now);d.setHours(0,0,0,0);
+      const start=new Date(d);start.setDate(start.getDate()-((d.getDay()+1)%7));
+      const end=new Date(start);end.setDate(end.getDate()+7);
+      return {start,end};
+    })();
+  const curRange=(typeof getUpperWorkWeekRange==='function')?getUpperWorkWeekRange(new Date()):range;
+  const isCurrentWeek=upperLocalDateKey(range.start)===upperLocalDateKey(curRange.start);
+  const thuEnd=new Date(range.start);thuEnd.setDate(thuEnd.getDate()+5);
+  const urduMonths=['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+  const periodText=range.start.getMonth()===thuEnd.getMonth()
+    ?`ہفتہ ${range.start.getDate()} ${urduMonths[range.start.getMonth()]} تا جمعرات ${thuEnd.getDate()} ${urduMonths[thuEnd.getMonth()]} ${thuEnd.getFullYear()}`
+    :`ہفتہ ${range.start.getDate()} ${urduMonths[range.start.getMonth()]} تا جمعرات ${thuEnd.getDate()} ${urduMonths[thuEnd.getMonth()]} ${thuEnd.getFullYear()}`;
+  const weekKey=upperLocalDateKey(range.start);
+  const sup=resolveMobileGasSummarySupplier();
+  const owned=r=>typeof gasRecordBelongsToSupplier==='function'?gasRecordBelongsToSupplier(r,sup):true;
+  const activeSupId=String(settings.gasSupplier?.activeSupplierId||settings.gasSupplier?.id||'');
+  const isActiveSup=!sup?.id||(activeSupId&&String(sup.id)===activeSupId);
+  const billAccounts=(settings.gasSupplier&&typeof settings.gasSupplier.billAccounts==='object'&&settings.gasSupplier.billAccounts)?settings.gasSupplier.billAccounts:{};
+  const account=(isActiveSup&&settings.gasSupplierBillAccount&&typeof settings.gasSupplierBillAccount==='object')
+    ?settings.gasSupplierBillAccount
+    :(sup?.id&&billAccounts[String(sup.id)]&&typeof billAccounts[String(sup.id)]==='object'?billAccounts[String(sup.id)]:null);
+  const billedExtrasMap=(settings.gasSupplier&&typeof settings.gasSupplier.billedExtraIdsBySupplier==='object'&&settings.gasSupplier.billedExtraIdsBySupplier)?settings.gasSupplier.billedExtraIdsBySupplier:{};
+  const billedExtraList=(isActiveSup&&Array.isArray(settings.gasSupplierBilledExtraBalanceIds))
+    ?settings.gasSupplierBilledExtraBalanceIds
+    :(sup?.id&&Array.isArray(billedExtrasMap[String(sup.id)])?billedExtrasMap[String(sup.id)]:[]);
+  const billedExtraIds=new Set(billedExtraList.map(String));
+  const savedBills=(Array.isArray(settings.gasSupplierBills)?settings.gasSupplierBills:[]).filter(b=>b&&!b.billingDeleted&&owned(b)&&String(b.id)!==String(typeof gasReceivingBillCommitId!=='undefined'?gasReceivingBillCommitId:''));
+  const rateBill=savedBills
+    .filter(b=>Number(b.totalGasKg)>0&&b.pricePerKg!=null&&String(b.pricePerKg).trim()!==''&&Number.isFinite(Number(b.pricePerKg))&&Number(b.pricePerKg)>=0&&new Date(b.date)<=range.end)
+    .slice()
+    .sort((a,b)=>new Date(b.date)-new Date(a.date))[0]
+    ||savedBills
+      .filter(b=>Number(b.totalGasKg)>0&&b.pricePerKg!=null&&String(b.pricePerKg).trim()!==''&&Number.isFinite(Number(b.pricePerKg))&&Number(b.pricePerKg)>=0)
+      .slice()
+      .sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+  const fallbackRate=rateBill?Number(rateBill.pricePerKg):(Number(sup?.perKgPrice)>0?Number(sup.perKgPrice):0);
+
+  const grouped=new Map();
+  let totalGasAmountCents=0;
+  (gasVouchers||[]).forEach(v=>{
+    if(!v||v.voided||v.deletedAt||v.deleted===true||v.status==='Deleted')return;
+    if(!owned(v))return;
+    const d=new Date(v.date||0);
+    if(!Number.isFinite(d.getTime())||d<range.start||d>=range.end||d.getDay()===5)return;
+    const qty=Number(v.qtyKg)||0;
+    if(!(qty>0))return;
+    const snapRate=v.pricePerKg;
+    const rate=(snapRate!=null&&String(snapRate).trim()!==''&&Number.isFinite(Number(snapRate))&&Number(snapRate)>=0)?Number(snapRate):fallbackRate;
+    totalGasAmountCents+=Math.round((qty*rate+Number.EPSILON)*100);
+    const recWid=String(v.workerRecordId||'').trim();
+    const recName=String(v.workerName||'').trim();
+    const matchedWorker=(workers||[]).find(w=>{
+      if(recWid&&String(w.id)===recWid)return true;
+      return recName&&String(w.name||'').trim().toLowerCase()===recName.toLowerCase();
+    })||null;
+    const key=matchedWorker?'id:'+String(matchedWorker.id):(recWid?'id:'+recWid:'name:'+(recName.toLowerCase()||'worker'));
+    const displayName=matchedWorker?.name||recName||'Worker';
+    const workerId=matchedWorker?String(matchedWorker.id):recWid;
+    const cur=grouped.get(key)||{name:displayName,workerId,qty:0};
+    if(!cur.workerId&&workerId)cur.workerId=workerId;
+    cur.qty+=qty;
+    grouped.set(key,cur);
+  });
+
+  const dateOfProd=r=>r.workDate?new Date(r.workDate+'T00:00:00'):new Date(r.date||r.createdAt||0);
+  const inProdWeek=d=>Number.isFinite(d.getTime())&&d>=range.start&&d<range.end&&d.getDay()!==5;
+  const entryUnit=r=>(typeof bfArticleUnit==='function'?bfArticleUnit(r):(r?.unit==='SET'?'SET':'ATOMS'));
+  const batamVouchers=settings.batamMansProductionVouchers||[];
+  const finVouchers=settings.finishedMansProductionVouchers||[];
+  const isAct=r=>!!r&&!r.deletedAt&&r.deleted!==true;
+  const getWorkerWeeklyProd=wid=>{
+    if(!wid)return {atoms:0,sets:0};
+    const idStr=String(wid);
+    let atoms=0,sets=0;
+    const addQty=(qty,unit)=>{
+      const q=Math.max(0,Number(qty)||0);
+      if(!(q>0))return;
+      if(unit==='SET')sets+=q;else atoms+=q;
+    };
+    const bEntries=(settings.batamMansProduction||[]).filter(r=>{
+      if(!isAct(r)||String(r.workerId)!==idStr)return false;
+      const p=r.voucherId?batamVouchers.find(v=>String(v.id)===String(r.voucherId)):null;
+      if(r.voucherId&&(!p||!isAct(p)||String(p.workerId)!==idStr))return false;
+      return inProdWeek(dateOfProd(r.workDate?r:p||r));
+    });
+    if(bEntries.some(r=>(Number(r.reportedQty)||0)>0)){
+      bEntries.forEach(r=>addQty(r.reportedQty,entryUnit(r)));
+    }else if(typeof batamWorkerWeekSummary==='function'){
+      const s=batamWorkerWeekSummary(idStr,now,now);
+      if(Array.isArray(s?.vouchers)&&s.vouchers.length){
+        s.vouchers.forEach(v=>(v.items||[]).forEach(it=>addQty(it.reportedQty,entryUnit(it))));
+      }else addQty(s?.totalAtoms||0,'ATOMS');
+    }
+    const fEntries=(settings.finishedMansProduction||[]).filter(r=>{
+      if(!isAct(r)||String(r.workerId)!==idStr)return false;
+      const p=r.voucherId?finVouchers.find(v=>String(v.id)===String(r.voucherId)):null;
+      if(r.voucherId&&(!p||!isAct(p)||String(p.workerId)!==idStr))return false;
+      return inProdWeek(dateOfProd(r.workDate?r:p||r));
+    });
+    if(fEntries.some(r=>(Number(r.reportedQty)||0)>0)){
+      fEntries.forEach(r=>addQty(r.reportedQty,entryUnit(r)));
+    }else if(typeof finishedWorkerWeekSummary==='function'){
+      const s=finishedWorkerWeekSummary(idStr,now,now);
+      if(Array.isArray(s?.vouchers)&&s.vouchers.length){
+        s.vouchers.forEach(v=>(v.items||[]).forEach(it=>addQty(it.reportedQty,entryUnit(it))));
+      }else addQty(s?.totalAtoms||0,'ATOMS');
+    }
+    const uEntries=(settings.upperDistributions||[]).filter(r=>isAct(r)&&String(r.workerId)===idStr&&inProdWeek(typeof upperWorkTimestamp==='function'?upperWorkTimestamp(r):dateOfProd(r)));
+    uEntries.forEach(r=>{
+      if(r.workflowVersion===1&&Array.isArray(r.lines)&&r.lines.length){
+        r.lines.forEach(line=>{
+          if(!line||(!line.articleId&&!line.articleName))return;
+          const disp=upperLineDisplay(line);
+          addQty(disp.received,disp.unit);
+        });
+      }else{
+        addQty(r.totalItems,'ATOMS');
+      }
+    });
+    return {
+      atoms:Math.round((atoms+Number.EPSILON)*100)/100,
+      sets:Math.round((sets+Number.EPSILON)*100)/100
+    };
+  };
+
+  const fmtPlain=v=>{const n=Math.round(((Number(v)||0)+Number.EPSILON)*100)/100;return n.toLocaleString('en-US',{maximumFractionDigits:2});};
+  const fmtMoney=v=>Math.round(Number(v)||0).toLocaleString('en-US');
+  const fmtAvg=v=>{const n=Math.round(((Number(v)||0)+Number.EPSILON)*10)/10;return n>0?(Number.isInteger(n)?String(n):n.toFixed(1)):'0';};
+  const fmtProd=(atoms,sets)=>{
+    const parts=[];
+    if(atoms>0)parts.push(`${fmtPlain(atoms)} آئٹمز`);
+    if(sets>0)parts.push(`${fmtPlain(sets)} سیٹ`);
+    return parts.length?parts.join('، '):'0 آئٹمز';
+  };
+  const workerUrdu=name=>{
+    if(typeof weeklySalaryUrduName==='function')return weeklySalaryUrduName(name||'');
+    if(typeof productionWeeklyUrduText==='function')return productionWeeklyUrduText(name||'',true);
+    return String(name||'');
+  };
+  const gasExtraUrdu=raw=>{
+    const s=String(raw||'').trim();
+    if(!s)return 'سامان';
+    const k=s.toLowerCase().replace(/\s+/g,' ');
+    const exact={'gas peti':'گیس پیٹی','gas cylinder':'گیس سلنڈر','regulator':'ریگولیٹر','gas pipe':'گیس پائپ','pipe':'گیس پائپ','burner':'برنر','valve':'والو','gas gun':'گیس گن','gun':'گیس گن','lighter':'لائٹر','stove':'چولہا','chulha':'چولہا'};
+    if(exact[k])return exact[k];
+    if(typeof productionWeeklyUrduText==='function'){
+      const u=String(productionWeeklyUrduText(s,true)||'').trim();
+      if(u)return u;
+    }
+    return s;
+  };
+
+  const workerRows=[...grouped.values()]
+    .map(r=>{
+      const qty=Math.round((r.qty+Number.EPSILON)*100)/100;
+      const prod=getWorkerWeeklyProd(r.workerId);
+      const effectiveItems=Math.round(((prod.atoms+prod.sets*2)+Number.EPSILON)*100)/100;
+      const avg=(qty>0&&effectiveItems>0)?Math.round((effectiveItems/qty)*10)/10:0;
+      return {
+        name:r.name,
+        urduName:workerUrdu(r.name),
+        qty,
+        atoms:prod.atoms,
+        sets:prod.sets,
+        effectiveItems,
+        prodText:fmtProd(prod.atoms,prod.sets),
+        avgText:fmtAvg(avg)
+      };
+    })
+    .filter(r=>r.qty>0)
+    .sort((a,b)=>(b.qty-a.qty)||a.name.localeCompare(b.name));
+
+  const seenExtraIds=new Set();
+  const extraItems=(Array.isArray(settings.gasExtraBalances)?settings.gasExtraBalances:[])
+    .filter(e=>{
+      if(!e||e.voided||e.deletedAt||e.deleted===true||e.status==='Deleted')return false;
+      if(!owned(e))return false;
+      if(!(Number(e.amount)>0))return false;
+      const eid=String(e.id||'');
+      if(eid&&seenExtraIds.has(eid))return false;
+      const d=new Date(e.date||0);
+      const inWk=Number.isFinite(d.getTime())&&d>=range.start&&d<range.end;
+      const unbilledCurrent=isCurrentWeek&&(!eid||!billedExtraIds.has(eid));
+      if(!inWk&&!unbilledCurrent)return false;
+      if(eid)seenExtraIds.add(eid);
+      return true;
+    })
+    .map(e=>({
+      label:gasExtraUrdu(e.details||e.item||'سامان'),
+      amount:Math.round(((Number(e.amount)||0)+Number.EPSILON)*100)/100
+    }));
+
+  const grandKg=Math.round((workerRows.reduce((s,r)=>s+r.qty,0)+Number.EPSILON)*100)/100;
+  const grandAtoms=Math.round((workerRows.reduce((s,r)=>s+r.atoms,0)+Number.EPSILON)*100)/100;
+  const grandSets=Math.round((workerRows.reduce((s,r)=>s+r.sets,0)+Number.EPSILON)*100)/100;
+  const grandEffective=Math.round(((grandAtoms+grandSets*2)+Number.EPSILON)*100)/100;
+  const grandAvg=(grandKg>0&&grandEffective>0)?Math.round((grandEffective/grandKg)*10)/10:0;
+  const totalGasAmount=Math.round(totalGasAmountCents)/100;
+  const totalExtraAmount=Math.round((extraItems.reduce((s,x)=>s+x.amount,0)+Number.EPSILON)*100)/100;
+
+  const weekBills=savedBills.filter(b=>{
+    const d=new Date(b.date||0);
+    return Number.isFinite(d.getTime())&&d>=range.start&&d<range.end;
+  });
+  const paidAmount=Math.round((weekBills.reduce((s,b)=>s+Math.max(0,Number(b.paidAmount)||0),0)+Number.EPSILON)*100)/100;
+  const prevAmount=isCurrentWeek
+    ?Math.max(0,Math.round(((account&&Number.isFinite(Number(account.currentBalance))?Number(account.currentBalance):0)+Number.EPSILON)*100)/100)
+    :(weekBills.length?Math.max(0,Math.round(((Number(weekBills[0].openingAmount)||0)+Number.EPSILON)*100)/100):0);
+  const totalAmount=Math.round(((totalGasAmount+totalExtraAmount+prevAmount)+Number.EPSILON)*100)/100;
+  const remainingAmount=Math.max(0,Math.round(((totalAmount-paidAmount)+Number.EPSILON)*100)/100);
+
+  const rowCount=Math.max(workerRows.length,extraItems.length);
+  const bodyRowsHtml=rowCount?Array.from({length:rowCount},(_,idx)=>{
+    const w=workerRows[idx]||null;
+    const ex=extraItems[idx]||null;
+    const samanHtml=ex?`<td class="gws-saman gws-saman-has">${esc(ex.label)} — <bdi dir="ltr">${esc(fmtMoney(ex.amount))}</bdi></td>`:'<td class="gws-saman">—</td>';
+    if(w){
+      return `<tr><td class="gws-idx"><bdi dir="ltr">${idx+1}</bdi></td><td class="gws-name">${esc(w.urduName)}</td><td class="gws-kg"><bdi dir="ltr">${esc(fmtPlain(w.qty))}</bdi> کلو</td><td class="gws-prod">${esc(w.prodText)}</td><td class="gws-avg"><bdi dir="ltr">${esc(w.avgText)}</bdi></td>${samanHtml}</tr>`;
+    }
+    return `<tr><td class="gws-idx"><bdi dir="ltr">${idx+1}</bdi></td><td class="gws-name">—</td><td class="gws-kg">—</td><td class="gws-prod">—</td><td class="gws-avg">—</td>${samanHtml}</tr>`;
+  }).join(''):'<tr><td colspan="6" style="padding:14px;">اس ہفتے کوئی ریکارڈ موجود نہیں</td></tr>';
+
+  return `<div class="gws-mobile-v1" data-gws-week-key="${esc(weekKey)}"><style>
+   .gws-mobile-v1{box-sizing:border-box;width:100%;max-width:640px;margin:0 auto;padding:10px 6px 8px;color:#0f172a;background:#ffffff;border:1.5px solid #94a3b8;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Noto Naskh Arabic',serif;text-align:center;direction:rtl;line-height:1.35;}
+   .gws-mobile-v1 *{box-sizing:border-box;}
+   .gws-mobile-v1 .gws-brand{font-family:Georgia,'Times New Roman',serif;font-weight:900;font-size:clamp(13px,4.1vw,19px);letter-spacing:.35px;color:#111c33;direction:ltr;unicode-bidi:isolate;line-height:1.15;margin:0 0 6px;}
+   .gws-mobile-v1 .gws-pill-wrap{display:inline-block;padding:2px;border-radius:999px;background:#14233c;margin:0 auto 5px;}
+   .gws-mobile-v1 .gws-pill{display:block;padding:3px 20px;border-radius:999px;border:1.5px solid #d4b06a;color:#f3d79b;font-size:clamp(12px,3.6vw,15.5px);font-weight:800;line-height:1.45;white-space:nowrap;}
+   .gws-mobile-v1 .gws-period{font-size:clamp(10.5px,3vw,13px);font-weight:700;color:#1e293b;margin:2px 0 6px;}
+   .gws-mobile-v1 .gws-gold-rule{border:0;border-top:1.5px solid #d4b06a;margin:0 0 7px;}
+   .gws-mobile-v1 .gws-table-wrap{border:1.2px solid #94a3b8;border-radius:4px;overflow:hidden;background:#ffffff;}
+   .gws-mobile-v1 table{width:100%!important;border-collapse:collapse!important;border-spacing:0!important;table-layout:fixed!important;margin:0;color:#0f172a;}
+   .gws-mobile-v1 thead th{background:#14233c!important;color:#ffffff!important;font-size:clamp(9.5px,2.7vw,12.5px);font-weight:700;padding:5px 2px!important;text-align:center!important;border-left:1px solid #334155!important;white-space:nowrap!important;}
+   .gws-mobile-v1 thead th:last-child{border-left:0!important;}
+   .gws-mobile-v1 tbody td{padding:3.5px 2px!important;text-align:center!important;vertical-align:middle!important;border-top:1px solid #cbd5e1!important;border-left:1px solid #cbd5e1!important;background:#ffffff!important;color:#0f172a!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;}
+   .gws-mobile-v1 tbody td:last-child{border-left:0!important;}
+   .gws-mobile-v1 td.gws-idx{font-family:'Segoe UI',Arial,sans-serif;font-size:11px;font-weight:800;}
+   .gws-mobile-v1 td.gws-name{font-size:11.5px;font-weight:700;}
+   .gws-mobile-v1 td.gws-kg{font-size:11px;font-weight:700;}
+   .gws-mobile-v1 td.gws-prod{font-size:10.5px;font-weight:700;color:#1e293b!important;}
+   .gws-mobile-v1 td.gws-avg{font-family:'Segoe UI',Arial,sans-serif;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;}
+   .gws-mobile-v1 td.gws-saman{font-size:10.5px;font-weight:700;color:#475569!important;}
+   .gws-mobile-v1 td.gws-saman.gws-saman-has{background:#fef5dc!important;color:#0f172a!important;font-weight:800!important;}
+   .gws-mobile-v1 tfoot td{background:#14233c!important;color:#ffffff!important;font-size:11.5px!important;font-weight:800!important;padding:5px 2px!important;border-left:1px solid #334155!important;white-space:nowrap!important;overflow:hidden!important;}
+   .gws-mobile-v1 tfoot td:last-child{border-left:0!important;}
+   .gws-mobile-v1 tfoot td.gws-foot-num{font-family:'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums;}
+   .gws-mobile-v1 tfoot td.gws-foot-gold{color:#f3d28c!important;}
+   .gws-mobile-v1 .gws-hisab-head{background:#fef5dc;border:1px solid #e2cfa2;border-radius:6px;padding:3px 8px;margin:7px 0 5px;font-size:12.5px;font-weight:800;color:#0f172a;}
+   .gws-mobile-v1 .gws-hisab-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1.2px solid #94a3b8;border-radius:4px;overflow:hidden;background:#ffffff;}
+   .gws-mobile-v1 .gws-h-cell{display:flex;flex-direction:column;border-left:1px solid #cbd5e1;min-width:0;overflow:hidden;}
+   .gws-mobile-v1 .gws-h-cell:last-child{border-left:0;}
+   .gws-mobile-v1 .gws-h-lbl{background:#fef5dc;color:#0f172a;font-size:clamp(8.5px,2.3vw,10.5px);font-weight:700;padding:4px 2px;border-bottom:1px solid #cbd5e1;line-height:1.25;white-space:nowrap;overflow:hidden;}
+   .gws-mobile-v1 .gws-h-val{background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;font-size:clamp(11px,3vw,14px);font-weight:900;padding:6px 2px;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;}
+   .gws-mobile-v1 .gws-h-cell.gws-h-rem{background:#8f2432;}
+   .gws-mobile-v1 .gws-h-cell.gws-h-rem .gws-h-lbl{background:#8f2432;color:#ffffff;border-bottom-color:rgba(255,255,255,.24);}
+   .gws-mobile-v1 .gws-h-cell.gws-h-rem .gws-h-val{background:#8f2432;color:#ffffff;}
+   .gws-mobile-v1 .gws-footer{font-size:11.5px;font-weight:800;color:#0f172a;margin-top:6px;line-height:1.35;}
+   .gws-mobile-v1 .gws-footer bdi{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;letter-spacing:.2px;}
+  </style><div class="gws-brand">LEATHER RIGHT SHOES BY ABID</div><div class="gws-pill-wrap"><div class="gws-pill">ٹوٹل گیس ہفتہ وار خلاصہ</div></div><div class="gws-period">${esc(periodText)}</div><hr class="gws-gold-rule"><div class="gws-table-wrap"><table><colgroup><col style="width:6%"><col style="width:22%"><col style="width:14%"><col style="width:17%"><col style="width:11%"><col style="width:30%"></colgroup><thead><tr><th>#</th><th>کاریگر</th><th>ٹوٹل گیس</th><th>پروڈکشن</th><th>ایوریج</th><th>گیس کا سامان</th></tr></thead><tbody>${bodyRowsHtml}</tbody><tfoot><tr><td></td><td>ٹوٹل</td><td><bdi dir="ltr">${esc(fmtPlain(grandKg))}</bdi> کلو</td><td>${esc(fmtProd(grandAtoms,grandSets))}</td><td class="gws-foot-num"><bdi dir="ltr">${esc(fmtAvg(grandAvg))}</bdi></td><td class="gws-foot-num gws-foot-gold"><bdi dir="ltr">${esc(fmtMoney(totalExtraAmount))}</bdi></td></tr></tfoot></table></div><div class="gws-hisab-head">رقم کا حساب</div><div class="gws-hisab-grid"><div class="gws-h-cell"><span class="gws-h-lbl">ٹوٹل گیس کی رقم</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(totalGasAmount))}</bdi></strong></div><div class="gws-h-cell"><span class="gws-h-lbl">گیس کا سامان</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(totalExtraAmount))}</bdi></strong></div><div class="gws-h-cell"><span class="gws-h-lbl">پچھلی رقم</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(prevAmount))}</bdi></strong></div><div class="gws-h-cell"><span class="gws-h-lbl">ٹوٹل رقم</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(totalAmount))}</bdi></strong></div><div class="gws-h-cell"><span class="gws-h-lbl">ادا شدہ رقم</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(paidAmount))}</bdi></strong></div><div class="gws-h-cell gws-h-rem"><span class="gws-h-lbl">باقی رقم</span><strong class="gws-h-val"><bdi dir="ltr">${esc(fmtMoney(remainingAmount))}</bdi></strong></div></div><div class="gws-footer">رابطے کے لیے ڈائل کریں <bdi dir="ltr">03226574565</bdi></div></div>`;
+}
+
+function openMobileGasWeeklySummaryModal(baseDate=new Date()){
+  let cursorDate=new Date(baseDate||Date.now());
+  modal(`<div style="display:flex;flex-direction:column;align-items:center;width:100%;"><div id="mobileGasSummaryPeriodBar" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:640px;margin:0 auto 8px;flex-wrap:nowrap;"><button type="button" class="btn ghost small" id="mobileGasSummaryPrev" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">◀ Prev</button><button type="button" class="btn ghost small" id="mobileGasSummaryNext" style="min-height:32px!important;height:32px!important;padding:4px 12px!important;font-size:12.5px!important;white-space:nowrap;">Next ▶</button></div><div id="mobileGasWeeklySummaryArea" data-voucher-canvas-width="640px" style="width:100%;max-width:640px;margin:auto;padding:0;border:0;background:transparent;">${renderMobileGasWeeklySummaryHtml(cursorDate)}</div><div class="modal-actions" style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:nowrap;width:100%;clear:both;position:relative;margin-top:8px;padding-top:8px;"><button type="button" class="btn brass" id="mobileGasSummarySave">💾 Save</button><button type="button" class="btn ghost" id="mobileGasSummaryClose">Close</button></div></div>`);
+  const dialog=document.querySelector('#modalRoot .modal');
+  if(dialog){
+    dialog.style.width='calc(100vw - 12px)';
+    dialog.style.maxWidth='640px';
+    dialog.style.setProperty('height','min(94dvh, calc(100dvh - 16px))','important');
+    dialog.style.setProperty('max-height','calc(100dvh - 16px)','important');
+    dialog.style.setProperty('padding','8px 6px','important');
+    dialog.style.setProperty('overflow-y','auto','important');
+  }
+  const fitGasSummaryText=()=>{
+    const area=document.getElementById('mobileGasWeeklySummaryArea');
+    if(!area)return;
+    const fitNode=(el,availW)=>{
+      if(!el||!el.textContent.trim()||!Number.isFinite(availW)||availW<=4)return;
+      el.style.removeProperty('font-size');
+      let size=parseFloat(getComputedStyle(el).fontSize);
+      if(!Number.isFinite(size)||size<=8)return;
+      const range=document.createRange();
+      const contentW=()=>{range.selectNodeContents(el);return range.getBoundingClientRect().width;};
+      let guard=0;
+      while(contentW()>availW-0.5&&size>8&&guard<40){
+        size=Math.max(8,Math.round((size-0.5)*10)/10);
+        el.style.fontSize=size+'px';
+        guard++;
+      }
+    };
+    area.querySelectorAll('.gws-mobile-v1 thead th,.gws-mobile-v1 tbody td,.gws-mobile-v1 tfoot td,.gws-mobile-v1 .gws-h-lbl,.gws-mobile-v1 .gws-h-val').forEach(cell=>{
+      const cs=getComputedStyle(cell);
+      const innerW=cell.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+      fitNode(cell,innerW);
+    });
+  };
+  fitGasSummaryText();
+  requestAnimationFrame(fitGasSummaryText);
+  if(document.fonts?.ready)document.fonts.ready.then(fitGasSummaryText);
+  const refreshSummary=()=>{
+    const area=document.getElementById('mobileGasWeeklySummaryArea');
+    if(area){area.innerHTML=renderMobileGasWeeklySummaryHtml(cursorDate);fitGasSummaryText();}
+  };
+  document.getElementById('mobileGasSummaryPrev').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()-7);cursorDate=d;refreshSummary();};
+  document.getElementById('mobileGasSummaryNext').onclick=()=>{const d=new Date(cursorDate);d.setDate(d.getDate()+7);cursorDate=d;refreshSummary();};
+  document.getElementById('mobileGasSummarySave').onclick=()=>{
+    const wKey=String(document.querySelector('#mobileGasWeeklySummaryArea .gws-mobile-v1')?.dataset?.gwsWeekKey||upperLocalDateKey(cursorDate)).replace(/[^a-z0-9_-]+/gi,'-');
+    saveMobileWeeklySalaryVoucherImage('#mobileGasWeeklySummaryArea',`gas-weekly-summary-${wKey}.png`,'Gas Weekly Summary');
+  };
+  document.getElementById('mobileGasSummaryClose').onclick=closeModal;
+}
+
 function renderFinishedGasWeeklySummaryHtml(baseDate=new Date()){
   const now = new Date(baseDate || Date.now());
   const dateStr = now.toLocaleDateString('en-GB', {day:'2-digit', month:'short', year:'numeric'});
@@ -33565,15 +33907,16 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
         goto('workers');
         return;
       }
-      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"]');
+      const breakdownCard=targetEl.closest('[data-dashboard-live-card="upper"],[data-dashboard-live-card="batam"],[data-dashboard-live-card="finished"],[data-dashboard-live-card="gas"]');
       const kind=breakdownCard?.dataset?.dashboardLiveCard||'';
-      if(kind==='upper'||kind==='batam'||kind==='finished'){
+      if(kind==='upper'||kind==='batam'||kind==='finished'||kind==='gas'){
         const now=Date.now();
         if(lastTap.kind===kind&&now-lastTap.time<=500){
           lastTap={kind:'',time:0};
           if(kind==='upper') openUpperWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
           else if(kind==='batam') openBatamWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
           else if(kind==='finished') openFinishedWeeklySalaryKharchaVoucher(new Date(), { mobileBreakdown: true });
+          else if(kind==='gas') openMobileGasWeeklySummaryModal(new Date());
         }else{
           lastTap={kind,time:now};
         }
@@ -33582,7 +33925,7 @@ function bindCurrentWeekWorkerVoucherDoubleClick(){
       }
     }, true);
     const wkMq=window.matchMedia('(max-width:768px)');
-    const onWkViewportChange=()=>{ if(currentPage==='workers') render(); };
+    const onWkViewportChange=()=>{ if(currentPage==='workers'||currentPage==='dashboard') render(); };
     if(wkMq.addEventListener) wkMq.addEventListener('change', onWkViewportChange);
     else if(wkMq.addListener) wkMq.addListener(onWkViewportChange);
   }
